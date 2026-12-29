@@ -36,7 +36,7 @@ Scan is the first of several **visor modes**. Later modes (a thermal-style look,
 - **Camera frames:** OpenXR: Meta 2.5.1 (installed) supports AR Foundation image capture, CPU and GPU, after "Camera Image Support" is enabled on the *Meta Quest: Camera (Passthrough)* OpenXR feature. CPU capture needs Android API 32 (project min is 34). Horizon OS v74 or later. Permission `horizonos.permission.HEADSET_CAMERA`, asked at run time. Default 1280x960, narrower than the view; 20 to 40 ms latency. No simulator support. The package opens and closes the camera only by restarting passthrough, and once the permission is granted it would open the camera at launch unless the app clears the setting before the scene loads.
 - **Detector:** Sentis (`com.unity.ai.inference` 2.6.1). No NPU on Quest; inference runs on the main thread and must be sliced over frames. The model is **YOLOX-Tiny** (Apache-2.0, official ONNX release, 20 MB, 80 everyday classes, 416x416 input), so the repo stays MIT. YOLOX-Nano (3.7 MB) has the same shapes and is a drop-in fallback. The YOLOv9t file in Meta's sample is labelled MIT, but its node names and metadata match the GPL-3.0 YOLOv9 exporter, so it is not used. Speed on the headset is unmeasured; the target is two or more detections a second at 72 Hz.
 - **Position in the room:** `ARRaycastManager` ray casts against the depth sensor (trackable type Depth). They need the `com.oculus.permission.USE_SCENE` run-time permission.
-- **Server:** Unsloth Studio serves `/v1/chat/completions` (default port 8888) with `Authorization: Bearer <key>`, base64 `image_url` parts and `response_format` JSON schema. It needs `-H 0.0.0.0` and a multimodal model loaded. A LAN server is plain HTTP, so the app must allow cleartext.
+- **Server:** Unsloth Studio serves `/v1/chat/completions` (default port 8888) with `Authorization: Bearer <key>`, base64 `image_url` parts and `response_format` JSON schema. It needs `-H 0.0.0.0` and a multimodal model loaded. A LAN server is plain HTTP, so the app allows cleartext, but only to local IP addresses.
 - **Project rules** (CLAUDE.md): HUD built from code; logic in `Hud.Core` with tests; one source of truth each; files under 300 to 400 lines; C# 9; no long coroutines on `HudApp`; the centre layer is built with `HudApp.FlatUi`.
 
 ## Approaches considered
@@ -131,8 +131,10 @@ For camera access, Meta's own SDK (MRUK `PassthroughCameraAccess`) was rejected:
 
 ### Data and privacy
 
-- Catalog: `<persistentDataPath>/scans/catalog.json` plus one JPEG per entry.
-- Key: `<persistentDataPath>/scan-secrets.json`.
+- Catalog (`scans/catalog.json` plus one JPEG per entry) and key (`scan-secrets.json`) are kept in the app's internal no-backup folder on the headset: other apps and a USB file browser cannot read it, and it is left out of cloud backup. In the editor they fall back to the persistent data folder.
+- The key is stored with the server it was typed for and is sent only there. Changing the address means typing the key again.
+- Plain HTTP is accepted only for a local IP address or `localhost`; a named server needs https. Redirects are refused and replies are capped at 256 KB.
+- A private IP address is someone else's machine on another network, so the server should be switched off away from home. The app cannot tell networks apart.
 - With no server set, no image leaves the headset. With one set, a crop of the scanned object goes to that server only, on each completed scan.
 
 ## Verification

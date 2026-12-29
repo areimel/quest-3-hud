@@ -210,7 +210,7 @@ Free-form dragging, a layer tree and nested groups are not in this version.
 
 ### 6.7 Visor modes and the Scan mode
 
-The visor has one active **mode**. **Standard** is the HUD as described above. A mode adds an overlay in a flat, head-locked layer and may use the camera; the app always starts in Standard. Edit mode and emergency alerts suspend a mode's overlay. Adding a mode is one file plus one registry line. Full design: `docs/superpowers/specs/2026-12-29-scan-visor-design.md`.
+The visor has one active **mode**. **Standard** is the HUD as described above. A mode adds an overlay in a flat, head-locked layer and may use the camera; the app always starts in Standard. Edit mode and emergency alerts suspend a mode's overlay. Adding a mode that only draws an overlay is one file plus one registry line; a mode that draws the camera image will also need a layer behind the HUD. Full design: `docs/superpowers/specs/2026-12-29-scan-visor-design.md`.
 
 **Scan mode** identifies real objects.
 - A reticle sits in the centre. An on-device detector (about 80 everyday classes) brackets what it finds. The object under the reticle locks and shows its label.
@@ -264,7 +264,8 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 ### 7.4 Data and privacy
 
 - All data stays on the headset, with two exceptions the wearer sets up: Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
-- Saved scans and their pictures are kept in the headset's persistent data folder. The server key is stored on the headset in its own file, apart from other settings.
+- Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
+- Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
 - Later integrations that need tokens (GitHub) store them only on the headset, never in the repo.
 
 ## 8. Build phases
@@ -284,6 +285,8 @@ If Phase 1 fails on Linux, work stops and the owner chooses between running Unit
 **Progress (2026-12-29).** Unity 6000.3.31f1 builds the APK on Linux from the command line (55 MB, about 8 minutes). Phases 2 to 5 are implemented. At the owner's request the build went ahead before a headset was connected, so the on-headset half of Phase 1 (passthrough visible, controllers tracked, text readable) and every on-headset check in later phases are still open. Phase 6 has not started.
 
 **Visor overhaul (2026-12-29).** The curved visor, sections, groups, sway, the etched-glass look and group editing are implemented and pass 378 logic tests and 6 scene tests. It has **not been tested on a headset**, and the APK has not been rebuilt since.
+
+**Scan mode (2026-12-29).** Visor modes, the Scan mode (YOLOX-Tiny through Sentis, camera frames through AR Foundation, depth distance), the optional server description, the catalog and the Scan settings page are implemented and pass 608 logic tests and 20 scene tests, including the real detector on a test photo. The camera, permissions, detector speed, bracket alignment, depth and the server round trip have **not been tested on a headset**.
 
 ## 9. Verification
 
