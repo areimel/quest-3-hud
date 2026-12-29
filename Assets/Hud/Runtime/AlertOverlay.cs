@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Hud.Core;
 using TMPro;
@@ -8,8 +9,8 @@ namespace Hud
 {
     /// <summary>
     /// The two ways the HUD speaks up. A notice is a brief line under the top strip. An alert is an
-    /// emergency: it takes the head-locked centre with sound and haptics until it is acknowledged or
-    /// times out, then stays as a line until acknowledged. Alerts queue, and notices never replace them.
+    /// emergency: it takes the head-locked centre with sound and haptics until it is acknowledged. One
+    /// that times out unseen stays as a line until acknowledged. Alerts queue, and notices never replace them.
     /// </summary>
     public sealed class AlertOverlay
     {
@@ -22,7 +23,9 @@ namespace Hud
 
         struct Message
         {
+            public int Id;
             public string Title, Text;
+            public Action OnAcknowledged;
             public string Line { get { return string.IsNullOrEmpty(Title) ? Text : Title + ": " + Text; } }
         }
 
@@ -36,7 +39,9 @@ namespace Hud
         Message? current;           // the alert in the centre
         RectTransform currentBody;
         float currentSince;
-        string notice, unseen;      // a brief notice, and the last alert not yet acknowledged
+        string notice;              // a brief notice
+        Message? unseen;            // the last alert that timed out without being acknowledged
+        int lastId;
         float noticeUntil;
 
         /// <summary>Whether an alert is in the centre now.</summary>
@@ -79,9 +84,32 @@ namespace Hud
         }
 
         /// <summary>An emergency in the centre. Waits its turn if another is showing.</summary>
-        public void Alert(string title, string message)
+        /// <param name="onAcknowledged">Called when the wearer acknowledges this alert, not another.</param>
+        /// <returns>An id for <see cref="Withdraw"/>.</returns>
+        public int Alert(string title, string message, Action onAcknowledged = null)
         {
-            waiting.Enqueue(new Message { Title = title, Text = message });
+            waiting.Enqueue(new Message { Id = ++lastId, Title = title, Text = message, OnAcknowledged = onAcknowledged });
+            return lastId;
+        }
+
+        /// <summary>Takes back an alert that no longer applies, wherever it is; nothing is acknowledged.</summary>
+        public void Withdraw(int id)
+        {
+            if (current.HasValue && current.Value.Id == id)
+            {
+                current = null;
+                DrawAlert();
+            }
+            if (unseen.HasValue && unseen.Value.Id == id)
+            {
+                unseen = null;
+                DrawLine();
+            }
+            for (int i = waiting.Count; i > 0; i--)
+            {
+                var message = waiting.Dequeue();
+                if (message.Id != id) waiting.Enqueue(message);
+            }
         }
 
         /// <summary>For callers that predate the two kinds. Alerts are held for the theme's time instead.</summary>
@@ -91,15 +119,15 @@ namespace Hud
             else Notify(new Message { Title = title, Text = message }.Line);
         }
 
-        /// <summary>The wearer has seen it: collapses the alert in the centre, or clears its leftover line.</summary>
+        /// <summary>The wearer has seen it: clears the alert in the centre, or else the line one left behind.</summary>
         public void Acknowledge()
         {
-            if (current.HasValue) Collapse();
-            else if (unseen != null)
-            {
-                unseen = null;
-                DrawLine();
-            }
+            Message? seen = current ?? unseen;
+            if (!seen.HasValue) return;
+            if (current.HasValue) current = null;
+            else unseen = null;
+            Redraw();
+            if (seen.Value.OnAcknowledged != null) seen.Value.OnAcknowledged();
         }
 
         // ---- Running ---------------------------------------------------------------------
@@ -135,7 +163,7 @@ namespace Hud
 
         void Collapse()
         {
-            unseen = current.Value.Line;
+            unseen = current;
             current = null;
             DrawAlert();
             DrawLine();
@@ -179,7 +207,7 @@ namespace Hud
         {
             Ui.Clear(line);
             var ui = app.Ui;
-            string text = notice ?? unseen;
+            string text = notice ?? (unseen.HasValue ? unseen.Value.Line : null);
             if (text == null || ui == null)
             {
                 lineGroup.alpha = 0f;

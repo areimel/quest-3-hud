@@ -77,9 +77,14 @@ namespace Hud.Core
         /// </summary>
         public static bool ApplyDefaultMode(TimerState s, string profileId, string modeName, long nowUtcMs)
         {
-            string key = profileId + "/" + modeName;
-            if (s.DefaultModeKey == key) return false;
-            s.DefaultModeKey = key;
+            profileId = profileId ?? "";
+            modeName = modeName ?? "";
+            // Checked every frame, so the key is compared in parts and only built when it changes.
+            string key = s.DefaultModeKey;
+            if (key != null && key.Length == profileId.Length + 1 + modeName.Length && key[profileId.Length] == '/'
+                && key.StartsWith(profileId, StringComparison.Ordinal) && key.EndsWith(modeName, StringComparison.Ordinal))
+                return false;
+            s.DefaultModeKey = profileId + "/" + modeName;
 
             TimerMode mode;
             if (!s.Running && s.AccumulatedMs == 0 && Enum.TryParse(modeName, true, out mode)

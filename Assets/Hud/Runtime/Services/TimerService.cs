@@ -11,7 +11,7 @@ namespace Hud
         readonly HudApp app;
         /// <summary>The finish time of the alert already raised in this run of the app.</summary>
         long alertedDueUtcMs;
-        bool listening;
+        int alertId;
 
         public TimerService(HudApp app) { this.app = app; }
 
@@ -19,7 +19,6 @@ namespace Hud
 
         public void Tick(HudTime now)
         {
-            Listen();
             ApplyProfileMode(now);
 
             var timer = State;
@@ -27,10 +26,24 @@ namespace Hud
 
             // The alert stays pending until the wearer acknowledges it, so one that was never seen
             // is raised again after a restart.
-            if (!timer.AlertPending || timer.AlertDueUtcMs == alertedDueUtcMs) return;
+            if (!timer.AlertPending)
+            {
+                // Reset or restarted from the widget: the wearer has dealt with it, so it goes.
+                Withdraw();
+                return;
+            }
+            if (timer.AlertDueUtcMs == alertedDueUtcMs) return;
+            Withdraw();
             alertedDueUtcMs = timer.AlertDueUtcMs;
             var text = TimerAlertText.For(timer, now.UtcMs);
-            app.Alerts.Alert(text.Title, text.Message);
+            alertId = app.Alerts.Alert(text.Title, text.Message, Acknowledged);
+        }
+
+        void Withdraw()
+        {
+            if (alertId == 0) return;
+            app.Alerts.Withdraw(alertId);
+            alertId = 0;
         }
 
         public void Toggle()
@@ -88,21 +101,11 @@ namespace Hud
             if (TimerEngine.ApplyDefaultMode(State, app.Active.Id, mode, now.UtcMs)) app.MarkStateDirty();
         }
 
-        /// <summary>
-        /// The overlay reports no acknowledgement, so this follows the two presses that make the app
-        /// call <see cref="AlertOverlay.Acknowledge"/>. The input does not exist yet at construction.
-        /// </summary>
-        void Listen()
-        {
-            if (listening || app.Input == null) return;
-            listening = true;
-            app.Input.RecentrePressed += Acknowledged;
-            app.Input.EditModePressed += Acknowledged;
-        }
-
+        /// <summary>Called by the overlay when the wearer acknowledges this timer's own alert.</summary>
         void Acknowledged()
         {
-            if (!State.AlertPending || State.AlertDueUtcMs != alertedDueUtcMs) return;
+            alertId = 0;
+            if (!State.AlertPending) return;
             TimerEngine.Acknowledge(State);
             app.MarkStateDirty();
         }
