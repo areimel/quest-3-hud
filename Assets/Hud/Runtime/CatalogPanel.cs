@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Hud.Core;
 using TMPro;
 using UnityEngine;
@@ -12,7 +11,7 @@ namespace Hud
     /// </summary>
     public sealed class CatalogPanel : ICatalogPanel
     {
-        const float Width = 360f, MaxHeight = 360f;
+        const float Width = HudRig.ToolPanelSize, MaxHeight = HudRig.ToolPanelSize;
         const float Inner = Width - 2f * Ui.Padding;
         const int MaxRows = 4;
 
@@ -48,11 +47,7 @@ namespace Hud
         {
             if (catalog != null) catalog.Changed -= Redraw;
             catalog = null;
-            if (root != null)
-            {
-                root.SetParent(null, false);
-                UnityEngine.Object.Destroy(root.gameObject);
-            }
+            Ui.Remove(root);
             root = null;
             onClosed = null;
         }
@@ -152,13 +147,13 @@ namespace Hud
             Ui.Layout(facts, width: 0f, flexWidth: 1f);
             var description = entry.Description;
             if (description != null) Fact(ui, facts, description.Category);
-            Fact(ui, facts, Join(ScanFormat.Confidence(entry.Confidence), ScanFormat.Distance(entry.DistanceMetres)));
+            Fact(ui, facts, ScanFormat.Facts(ScanFormat.Confidence(entry.Confidence), ScanFormat.Distance(entry.DistanceMetres)));
             Fact(ui, facts, Date(entry));
 
             float textHeight = listHeight - side - ui.Theme.Gap;
             var holder = Ui.Node(body, "Text");
             Ui.Layout(holder, height: textHeight, flexHeight: 0f);
-            var label = ui.Label(holder, Describe(description), TextStyle.Body);
+            var label = ui.Label(holder, ScanFormat.Body(description), TextStyle.Body);
             // Sized by hand: layout has not run yet, and the page count needs the size now.
             var rt = label.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
@@ -181,19 +176,6 @@ namespace Hud
             Pager(ui, footer, textPage, pages, index => textPage = index);
             Ui.Spacer(footer);
             ui.Button(footer, armed ? "Sure?" : "Delete", Delete, armed);
-        }
-
-        static string Describe(ScanDescription description)
-        {
-            var lines = new List<string>();
-            if (description != null)
-            {
-                if (!string.IsNullOrWhiteSpace(description.Summary)) lines.Add(description.Summary.Trim());
-                if (description.Details != null)
-                    foreach (string detail in description.Details)
-                        if (!string.IsNullOrWhiteSpace(detail)) lines.Add("- " + detail.Trim());
-            }
-            return lines.Count > 0 ? string.Join("\n", lines) : "No description was saved.";
         }
 
         // ---- Presses ---------------------------------------------------------------------
@@ -265,12 +247,6 @@ namespace Hud
             ui.Button(footer, "<", () => go(-1));
             Line(ui, footer, (index + 1) + " of " + pages, TextStyle.Small);
             ui.Button(footer, ">", () => go(1));
-        }
-
-        static string Join(string first, string second)
-        {
-            if (string.IsNullOrEmpty(first)) return second;
-            return string.IsNullOrEmpty(second) ? first : first + ", " + second;
         }
 
         static string Date(ScanEntry entry)

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Hud.Core;
 using TMPro;
 using UnityEngine;
@@ -14,7 +13,7 @@ namespace Hud
     /// </summary>
     public sealed class ScanReadout
     {
-        const float Width = 360f, MaxHeight = 360f;
+        const float Width = HudRig.ToolPanelSize, MaxHeight = HudRig.ToolPanelSize;
         const float TextWidth = Width - 2f * Ui.Padding;
         const int SummaryLines = 4, ErrorLines = 2, MaxDetails = 3;
 
@@ -82,11 +81,7 @@ namespace Hud
 
         void Remove()
         {
-            if (root != null)
-            {
-                root.SetParent(null, false);
-                UnityEngine.Object.Destroy(root.gameObject);
-            }
+            Ui.Remove(root);
             root = null;
             group = null;
         }
@@ -95,16 +90,8 @@ namespace Hud
 
         static string Meta(ScanResult result)
         {
-            var parts = new List<string>();
-            if (result.Description != null) Add(parts, result.Description.Category);
-            Add(parts, ScanFormat.Confidence(result.Confidence));
-            Add(parts, ScanFormat.Distance(result.DistanceMetres));
-            return string.Join(", ", parts);
-        }
-
-        static void Add(List<string> parts, string part)
-        {
-            if (!string.IsNullOrWhiteSpace(part)) parts.Add(part.Trim());
+            return ScanFormat.Facts(result.Description?.Category,
+                ScanFormat.Confidence(result.Confidence), ScanFormat.Distance(result.DistanceMetres));
         }
 
         static void DrawBody(Ui ui, RectTransform column, ScanResult result)

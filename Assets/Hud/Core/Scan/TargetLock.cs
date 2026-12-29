@@ -56,7 +56,9 @@ namespace Hud.Core
     {
         private const float DefaultMaxDistance = 0.12f;
         private const long DefaultGraceMs = 600;
-        private const float SameObjectIou = 0.3f;
+
+        /// <summary>Overlap at which two boxes of one class are taken to be the same object.</summary>
+        public const float SameObjectIou = 0.3f;
 
         /// <summary>How far the smoothed box moves towards each new detection.</summary>
         private const float Smoothing = 0.5f;

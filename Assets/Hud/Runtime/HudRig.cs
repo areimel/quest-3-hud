@@ -22,7 +22,8 @@ namespace Hud
         const int ToolPanelSortingOrder = 25;
         /// <summary>The tool panel's distance as a share of the centre zone's, so that its ray wins over the visor.</summary>
         const float ToolPanelDepth = 0.9f;
-        const float ToolPanelSize = 360f;
+        /// <summary>The width and height of the tool panel, which its panels may fill.</summary>
+        public const float ToolPanelSize = 360f;
 
         struct PlacedCanvas
         {
@@ -41,7 +42,7 @@ namespace Hud
         float curveRadius = VisorSettings.DefaultCurveRadius;
         float maxScale = SectionLayout.MaxScale(VisorSettings.DefaultCurveRadius);
 
-        /// <summary>The flat, head-locked canvas for emergencies and tool overlays.</summary>
+        /// <summary>The flat, head-locked canvas for alerts and emergencies.</summary>
         public RectTransform CentreZone { get; private set; }
 
         /// <summary>

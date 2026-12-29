@@ -106,12 +106,18 @@ namespace Hud
         /// <summary>Removes everything under <paramref name="parent"/>.</summary>
         public static void Clear(Transform parent)
         {
-            for (int i = parent.childCount - 1; i >= 0; i--)
-            {
-                var child = parent.GetChild(i).gameObject;
-                child.transform.SetParent(null, false);
-                UnityEngine.Object.Destroy(child);
-            }
+            for (int i = parent.childCount - 1; i >= 0; i--) Remove(parent.GetChild(i));
+        }
+
+        /// <summary>
+        /// Destroys a node, detaching it first so that its parent's layout and child count drop it at
+        /// once rather than at the end of the frame. Does nothing for a null or destroyed node.
+        /// </summary>
+        public static void Remove(Transform node)
+        {
+            if (node == null) return;
+            node.SetParent(null, false);
+            UnityEngine.Object.Destroy(node.gameObject);
         }
 
         /// <summary>
@@ -129,8 +135,9 @@ namespace Hud
         }
 
         /// <summary>
-        /// The themed plate and outline, for settings and edit overlays only. It stops the ray reaching
-        /// what is underneath. Returns the padded area to put content in.
+        /// The themed opaque plate and outline, for what is read and pressed over everything else:
+        /// settings, edit overlays and a visor mode's panels. It stops the ray reaching what is
+        /// underneath. Returns the padded area to put content in.
         /// </summary>
         public RectTransform Dialog(RectTransform parent, float padding = Padding)
         {

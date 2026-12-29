@@ -19,8 +19,6 @@ namespace Hud
         const float MinBoxSize = 40f;
         /// <summary>Length of a bracket's arms, as a share of a control's height.</summary>
         const float BracketShare = 0.5f;
-        /// <summary>Overlap at which a detection is taken to be the locked object itself.</summary>
-        const float SameObjectIou = 0.3f;
         const float SettleScale = 1.15f;
         const float StatusWidth = 320f, StatusHeight = 80f, StatusDrop = 40f;
         const float BarWidth = 160f, BarHeight = 8f;
@@ -64,11 +62,7 @@ namespace Hud
 
         public void Hide()
         {
-            if (root != null)
-            {
-                root.SetParent(null, false);
-                Object.Destroy(root.gameObject);
-            }
+            Ui.Remove(root);
             root = null;
             nameLine = null;
             hintLine = null;
@@ -195,7 +189,7 @@ namespace Hud
             {
                 var detection = detections[i];
                 if (locked && detection.ClassId == targets.Target.ClassId
-                    && Detection.Iou(detection, targets.Target) >= SameObjectIou) continue;
+                    && Detection.Iou(detection, targets.Target) >= TargetLock.SameObjectIou) continue;
                 if (Place(boxes[next], detection, view)) next++;
             }
             for (; next < boxes.Length; next++) SetActive(boxes[next].Root, false);

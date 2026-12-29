@@ -114,5 +114,28 @@ namespace Hud.Core
             }
             catch (ArgumentOutOfRangeException) { return ""; }
         }
+
+        /// <summary>Short facts on one line, trimmed and joined with commas; blank ones are left out.</summary>
+        public static string Facts(params string[] parts)
+        {
+            var kept = new List<string>();
+            foreach (string part in parts)
+                if (!string.IsNullOrWhiteSpace(part)) kept.Add(part.Trim());
+            return string.Join(", ", kept);
+        }
+
+        /// <summary>A saved description in full: the summary, then a line per detail.</summary>
+        public static string Body(ScanDescription description)
+        {
+            var lines = new List<string>();
+            if (description != null)
+            {
+                if (!string.IsNullOrWhiteSpace(description.Summary)) lines.Add(description.Summary.Trim());
+                if (description.Details != null)
+                    foreach (string detail in description.Details)
+                        if (!string.IsNullOrWhiteSpace(detail)) lines.Add("- " + detail.Trim());
+            }
+            return lines.Count > 0 ? string.Join("\n", lines) : "No description was saved.";
+        }
     }
 }

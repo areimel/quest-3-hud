@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Hud.Core;
 using NUnit.Framework;
 
@@ -44,6 +45,31 @@ namespace Hud.Tests
             Assert.AreEqual("30 Dec 2026", ScanFormat.Date(ms, TimeSpan.FromHours(1)));
             Assert.AreEqual("", ScanFormat.Date(0, TimeSpan.Zero));
             Assert.AreEqual("", ScanFormat.Date(long.MaxValue, TimeSpan.Zero));
+        }
+
+        [Test]
+        public void Facts_JoinsWhatThereIs()
+        {
+            Assert.AreEqual("Kitchenware, 87%, 1.4 m", ScanFormat.Facts(" Kitchenware ", "87%", "1.4 m"));
+            Assert.AreEqual("87%", ScanFormat.Facts(null, "87%", "", "  "));
+            Assert.AreEqual("", ScanFormat.Facts(null, ""));
+            Assert.AreEqual("", ScanFormat.Facts());
+        }
+
+        [Test]
+        public void Body_IsTheSummaryThenTheDetails()
+        {
+            var d = new ScanDescription { Summary = " A mug. ", Details = new List<string> { " Ceramic ", null, "  ", "Blue" } };
+
+            Assert.AreEqual("A mug.\n- Ceramic\n- Blue", ScanFormat.Body(d));
+            Assert.AreEqual("A mug.", ScanFormat.Body(new ScanDescription { Summary = "A mug.", Details = null }));
+        }
+
+        [Test]
+        public void Body_SaysWhenNothingWasSaved()
+        {
+            Assert.AreEqual("No description was saved.", ScanFormat.Body(null));
+            Assert.AreEqual("No description was saved.", ScanFormat.Body(new ScanDescription { Name = "Mug" }));
         }
 
         [Test]

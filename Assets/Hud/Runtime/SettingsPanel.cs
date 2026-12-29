@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Hud.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,8 +29,7 @@ namespace Hud
         static readonly string[] Labels =
         {
             "Profile", "Theme", "Follow", "Sway", "Dead zone", "Ease", "Distance", "Size",
-            "Curve", "Brightness", "Bright room", "Effects", "Sound", "Clock", "Temperature",
-            "Server", "Address", "Model", "API key"
+            "Curve", "Brightness", "Bright room", "Effects", "Sound", "Clock", "Temperature"
         };
         static readonly string[] ActionNames = { "Duplicate", "Rename", "Reset", "Delete", "Sure?" };
         /// <summary>The widest each stepper's value can get.</summary>
@@ -87,7 +87,7 @@ namespace Hud
             Ui.Clear(canvas);
             var ui = app.Ui;
             float labelWidth, controlWidth;
-            float width = SettingsRows.Measure(ui, canvas, MaxWidth, Labels, ValueNames(),
+            float width = SettingsRows.Measure(ui, canvas, MaxWidth, Labels.Concat(ScanSettingsPage.Labels), ValueNames(),
                 SteppedNames, ActionNames, out labelWidth, out controlWidth);
 
             // Every page is as tall as the longest, so that More and Back stay under the ray. The
