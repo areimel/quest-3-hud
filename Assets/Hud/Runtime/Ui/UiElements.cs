@@ -25,7 +25,7 @@ namespace Hud
             var rt = Node(parent, "Label");
             var label = rt.gameObject.AddComponent<TextMeshProUGUI>();
             bool figures = style == TextStyle.Value || style == TextStyle.Hero;
-            SetFont(label, figures || style == TextStyle.Title);
+            SetFont(label, figures || style == TextStyle.Title, style);
             if (figures) label.fontFeatures = NoFontFeatures;
             label.fontSize = FontSize(style);
             label.alignment = align;
@@ -44,11 +44,11 @@ namespace Hud
         }
 
         /// <summary>Always sets the material too: a font on its own has no halo and is not bent.</summary>
-        void SetFont(TMP_Text label, bool heavy)
+        void SetFont(TMP_Text label, bool heavy, TextStyle style)
         {
             var asset = heavy ? fontBold : font;
             label.font = asset;
-            var material = VisorMaterials.Text(asset, Theme, bent);
+            var material = VisorMaterials.Text(asset, Theme, bent, FontSize(style));
             if (material != null) label.fontSharedMaterial = material;
         }
 
@@ -163,7 +163,7 @@ namespace Hud
             fill.raycastTarget = false;
 
             var text = Label(rt, label, style, TextAlignmentOptions.Center, emphasised ? LiveColor : Text);
-            if (emphasised) SetFont(text, true);
+            if (emphasised) SetFont(text, true, style);
             Stretch(text.rectTransform, ButtonPadding * 0.5f, 0f, ButtonPadding * 0.5f, 0f);
 
             float height = Mathf.Max(Theme.ControlHeight, FontSize(style) + ButtonPadding);

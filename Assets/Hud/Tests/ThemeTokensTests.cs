@@ -14,6 +14,7 @@ namespace Hud.Tests
             return new ThemeTokens
             {
                 RailWidth = v, RailOpacity = v, HaloWidth = v, HaloOpacity = v,
+                RailTaper = v, RailBreak = v, RailSkew = v, RailIdle = v, PatchFeather = v,
                 PatchOpacity = v, PatchOpacityBright = v, GlowStrength = v,
                 SizeCaption = v, SizeBody = v, SizeValue = v, SizeHero = v,
                 ControlHeight = v, RowHeight = v, Gap = v, AlertSeconds = v
@@ -29,6 +30,11 @@ namespace Hud.Tests
 
             Assert.AreEqual(1f, t.RailWidth);
             Assert.AreEqual(0.2f, t.RailOpacity);
+            Assert.AreEqual(0f, t.RailTaper);
+            Assert.AreEqual(4f, t.RailBreak);
+            Assert.AreEqual(-60f, t.RailSkew);
+            Assert.AreEqual(0f, t.RailIdle);
+            Assert.AreEqual(8f, t.PatchFeather);
             Assert.AreEqual(0f, t.HaloWidth);
             Assert.AreEqual(0f, t.HaloOpacity);
             Assert.AreEqual(0f, t.PatchOpacity);
@@ -53,6 +59,11 @@ namespace Hud.Tests
 
             Assert.AreEqual(4f, t.RailWidth);
             Assert.AreEqual(1f, t.RailOpacity);
+            Assert.AreEqual(120f, t.RailTaper);
+            Assert.AreEqual(60f, t.RailBreak);
+            Assert.AreEqual(60f, t.RailSkew);
+            Assert.AreEqual(0.6f, t.RailIdle);
+            Assert.AreEqual(60f, t.PatchFeather);
             Assert.AreEqual(0.4f, t.HaloWidth);
             Assert.AreEqual(1f, t.HaloOpacity);
             Assert.AreEqual(0.8f, t.PatchOpacity);
@@ -112,6 +123,12 @@ namespace Hud.Tests
             Assert.AreEqual("#0E1A1E", t.Halo);
             Assert.AreEqual(1.6f, t.RailWidth);
             Assert.AreEqual(0.7f, t.RailOpacity);
+            Assert.AreEqual(40f, t.RailTaper);
+            Assert.AreEqual(12f, t.RailBreak);
+            Assert.AreEqual(0f, t.RailSkew);
+            Assert.AreEqual(0.35f, t.RailIdle);
+            Assert.AreEqual(34f, t.PatchFeather);
+            Assert.AreEqual(RailDetail.Echo, t.RailDetail);
             Assert.AreEqual(0.2f, t.HaloWidth);
             Assert.AreEqual(0.85f, t.HaloOpacity);
             Assert.AreEqual(0.4f, t.PatchOpacity);

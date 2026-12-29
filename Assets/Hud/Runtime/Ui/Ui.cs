@@ -28,9 +28,6 @@ namespace Hud
         /// <summary>The soft patch behind readouts. Never lightened by brightness.</summary>
         public readonly Color PatchColor;
 
-        /// <summary>Width of the patch's soft edge, as a share of a list row.</summary>
-        const float FeatherRows = 0.65f;
-
         readonly bool bent;
         readonly TMP_FontAsset font, fontBold;
         readonly Sprite fillSprite, outlineSprite, smallFill, smallOutline;
@@ -118,17 +115,16 @@ namespace Hud
         }
 
         /// <summary>
-        /// A readout area drawn straight on the glass: no card and no border, only a soft dark patch
-        /// that hugs whatever is put inside. Returns the padded area to put content in.
+        /// A readout area drawn straight on the glass: no card and no border, only soft dark smoke
+        /// that hugs each piece of text put inside. Returns the padded area to put content in.
         /// </summary>
         public RectTransform Panel(RectTransform parent, float padding = Padding)
         {
-            float feather = Theme.RowHeight * FeatherRows;
             var patch = AddImage(Node(parent, "Patch"));
-            Shape(patch, ShapeSprites.Feather(feather), PatchColor);
+            patch.color = PatchColor;
             patch.raycastTarget = false;
             var content = Stretch(Node(parent, "Content"), padding, padding, padding, padding);
-            patch.gameObject.AddComponent<PatchFit>().Follow(content, patch, feather);
+            patch.gameObject.AddComponent<PatchFit>().Follow(content, patch, Theme.PatchFeather);
             return content;
         }
 

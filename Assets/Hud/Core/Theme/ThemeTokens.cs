@@ -2,6 +2,8 @@ namespace Hud.Core
 {
     public enum CornerStyle { Rounded, Notched, Square }
     public enum EnterMotion { Fade, Sequence, Glitch, TypeOn }
+    /// <summary>The one instrument detail beside the brow and sill: a fainter second line, or a degree scale.</summary>
+    public enum RailDetail { None, Echo, Scale }
     public enum TextRole { Caption, Body, Value, Hero }
 
     /// <summary>
@@ -53,11 +55,25 @@ namespace Hud.Core
         /// <summary>Rail thickness in canvas units (mm at 1 m).</summary>
         public float RailWidth { get; set; } = 1.6f;
         public float RailOpacity { get; set; } = 0.7f;
-        /// <summary>TextMeshPro outline thickness of the dark halo around glyphs.</summary>
+        /// <summary>Length over which the ends of a rail narrow and fade, in canvas units; 0 cuts them square.</summary>
+        public float RailTaper { get; set; } = 40f;
+        /// <summary>Width of the breaks between the sections along the brow and sill.</summary>
+        public float RailBreak { get; set; } = 12f;
+        /// <summary>Moves the breaks right on the brow and left on the sill, for a lopsided frame.</summary>
+        public float RailSkew { get; set; } = 0f;
+        /// <summary>Share of the rail opacity left beside a section that is empty.</summary>
+        public float RailIdle { get; set; } = 0.35f;
+        public RailDetail RailDetail { get; set; } = RailDetail.Echo;
+        /// <summary>
+        /// TextMeshPro outline thickness of the dark halo around body text, as a share of its size.
+        /// Larger text gets a smaller share, so the halo is equally thick on the glass.
+        /// </summary>
         public float HaloWidth { get; set; } = 0.2f;
         public float HaloOpacity { get; set; } = 0.85f;
         /// <summary>Opacity of the soft dark patch behind text groups.</summary>
         public float PatchOpacity { get; set; } = 0.4f;
+        /// <summary>How far the patch reaches beyond the text before it is gone, in canvas units.</summary>
+        public float PatchFeather { get; set; } = 34f;
         /// <summary>Patch opacity when the wearer turns on "bright room".</summary>
         public float PatchOpacityBright { get; set; } = 0.8f;
         public float GlowStrength { get; set; } = 0.25f;
@@ -98,6 +114,11 @@ namespace Hud.Core
 
             RailWidth = FollowMath.Clamp(RailWidth, 1f, 4f);
             RailOpacity = FollowMath.Clamp(RailOpacity, 0.2f, 1f);
+            RailTaper = FollowMath.Clamp(RailTaper, 0f, 120f);
+            RailBreak = FollowMath.Clamp(RailBreak, 4f, 60f);
+            RailSkew = FollowMath.Clamp(RailSkew, -60f, 60f);
+            RailIdle = FollowMath.Clamp(RailIdle, 0f, 0.6f);
+            PatchFeather = FollowMath.Clamp(PatchFeather, 8f, 60f);
             HaloWidth = FollowMath.Clamp(HaloWidth, 0f, 0.4f);
             HaloOpacity = FollowMath.Clamp(HaloOpacity, 0f, 1f);
             PatchOpacity = FollowMath.Clamp(PatchOpacity, 0f, 0.8f);

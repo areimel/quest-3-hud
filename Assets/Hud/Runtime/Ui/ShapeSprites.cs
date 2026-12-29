@@ -20,9 +20,11 @@ namespace Hud
         /// Share of a line sprite's width that is the line itself. The rest is a faint dark edge, which
         /// keeps the line visible against a bright wall and stops it shimmering as the head moves.
         /// </summary>
-        public const float LineCore = 0.4f;
-        const float LineEdgeAlpha = 0.6f;
-        const int LineLength = 128, LineWidth = 16;    // texels
+        public const float LineCore = 0.5f;
+        const float LineEdgeAlpha = 0.45f;
+        const int LineLength = 32, PlainLength = 4, LineWidth = 16;    // texels
+        /// <summary>How much of its thickness a tapered line keeps at the very tip.</summary>
+        const float TipCore = 0.3f;
         /// <summary>Share of a line's length that fades, at each end or at the only fading end.</summary>
         const float BothEndsFade = 0.35f, OneEndFade = 0.6f;
 
@@ -54,7 +56,7 @@ namespace Hud
                     pixels[y * size + x] = White(Mathf.SmoothStep(0f, 1f, -d / reach));
                 }
             }
-            sprite = Create("HudFeather", pixels, size, size, border * Density);
+            sprite = Create("HudFeather", pixels, size, size, Vector4.one * (border * Density));
             Cache[key] = sprite;
             return sprite;
         }
@@ -66,24 +68,58 @@ namespace Hud
             Sprite sprite;
             if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
 
-            int width = vertical ? LineWidth : LineLength, height = vertical ? LineLength : LineWidth;
+            // Few texels along the line: squeezing many into a short tick would pick a tiny mip level,
+            // in which the line and its dark edge blur into one grey smudge.
+            int length = fade == LineFade.None ? PlainLength : LineLength;
+            int width = vertical ? LineWidth : length, height = vertical ? length : LineWidth;
             var pixels = new Color32[width * height];
             for (int y = 0; y < height; y++)
-            {
                 for (int x = 0; x < width; x++)
-                {
-                    float along = ((vertical ? y : x) + 0.5f) / LineLength;
-                    float across = Mathf.Abs(((vertical ? x : y) + 0.5f) / LineWidth * 2f - 1f);
-                    bool core = across < LineCore;
-                    float alpha = core ? 1f : LineEdgeAlpha * (1f - across) / (1f - LineCore);
-                    // Black stays black under any tint, so one quad draws both the line and its edge.
-                    byte tone = core ? (byte)255 : (byte)0;
-                    pixels[y * width + x] = new Color32(tone, tone, tone, White(alpha * FadeAt(along, fade)).a);
-                }
-            }
-            sprite = Create("HudLine", pixels, width, height, 0);
+                    pixels[y * width + x] = LineTexel(vertical ? x : y, FadeAt(((vertical ? y : x) + 0.5f) / length, fade), LineCore);
+            sprite = Create("HudLine", pixels, width, height, Vector4.zero);
             Cache[key] = sprite;
             return sprite;
+        }
+
+        /// <summary>
+        /// A horizontal line whose fading ends stay <paramref name="taper"/> canvas units long and
+        /// narrow to a point. Draw it sliced.
+        /// </summary>
+        public static Sprite Taper(float taper, LineFade fade)
+        {
+            int ends = Mathf.Max(1, Mathf.RoundToInt(taper));
+            string key = "Taper/" + ends + "/" + fade;
+            Sprite sprite;
+            if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
+
+            int start = fade == LineFade.Both || fade == LineFade.Start ? ends : 0;
+            int end = fade == LineFade.Both || fade == LineFade.End ? ends : 0;
+            int width = start + PlainLength + end;    // one texel per canvas unit
+            var pixels = new Color32[width * LineWidth];
+            for (int x = 0; x < width; x++)
+            {
+                float along = 1f;
+                if (x < start) along = (x + 0.5f) / start;
+                else if (x >= width - end) along = (width - x - 0.5f) / end;
+                float alpha = Mathf.SmoothStep(0f, 1f, along), core = LineCore * Mathf.Lerp(TipCore, 1f, along);
+                for (int y = 0; y < LineWidth; y++) pixels[y * width + x] = LineTexel(y, alpha, core);
+            }
+            sprite = Create("HudTaper", pixels, width, LineWidth, new Vector4(start, 0f, end, 0f), 1);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>
+        /// Black stays black under any tint, so one quad draws both the line and its dark edge.
+        /// <paramref name="core"/> is the share of the width that is the line itself.
+        /// </summary>
+        static Color32 LineTexel(int texel, float alpha, float core)
+        {
+            float across = Mathf.Abs((texel + 0.5f) / LineWidth * 2f - 1f);
+            float line = Mathf.Clamp01((core - across) * LineWidth * 0.5f + 0.5f);
+            float edge = LineEdgeAlpha * Mathf.Clamp01((1f - across) / (1f - core));
+            byte tone = (byte)Mathf.RoundToInt(line * 255f);
+            return new Color32(tone, tone, tone, White(alpha * Mathf.Lerp(edge, 1f, line)).a);
         }
 
         static float FadeAt(float along, LineFade fade)
@@ -128,13 +164,14 @@ namespace Hud
                 }
             }
 
-            return Create("HudShape " + corner, pixels, size, size, border * Density);
+            return Create("HudShape " + corner, pixels, size, size, Vector4.one * (border * Density));
         }
 
         static Color32 White(float alpha) { return new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f)); }
 
-        /// <summary><paramref name="border"/> is the nine-slice border in texels.</summary>
-        static Sprite Create(string name, Color32[] pixels, int width, int height, int border)
+        /// <summary><paramref name="border"/> is the nine-slice border in texels: left, bottom, right, top.</summary>
+        static Sprite Create(string name, Color32[] pixels, int width, int height, Vector4 border,
+            int density = Density)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
@@ -147,7 +184,7 @@ namespace Hud
             texture.Apply(true, true);
 
             var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f),
-                100f * Density, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+                100f * density, 0, SpriteMeshType.FullRect, border);
             sprite.hideFlags = HideFlags.HideAndDontSave;
             return sprite;
         }

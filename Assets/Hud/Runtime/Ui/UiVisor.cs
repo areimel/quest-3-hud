@@ -12,6 +12,8 @@ namespace Hud
     {
         /// <summary>How much of a bracket its angled part takes. Square themes have none.</summary>
         const float BracketChamfer = 0.4f;
+        /// <summary>Lines inside a readout are quieter than the frame around the visor.</summary>
+        const float InnerLineStrength = 0.6f;
 
         // ---- Lines -----------------------------------------------------------------------
 
@@ -25,6 +27,7 @@ namespace Hud
         public Image Rail(Transform parent, bool vertical = false, LineFade fade = LineFade.Both)
         {
             var image = LineImage(parent, "Rail", vertical, fade);
+            image.color = RailAt(InnerLineStrength);
             var rt = image.rectTransform;
             rt.anchorMin = vertical ? new Vector2(0.5f, 0f) : new Vector2(0f, 0.5f);
             rt.anchorMax = vertical ? new Vector2(0.5f, 1f) : new Vector2(1f, 0.5f);
@@ -72,12 +75,38 @@ namespace Hud
         /// <summary>A line between two points, measured from the parent's own origin (its pivot).</summary>
         internal Image Line(RectTransform parent, Vector2 from, Vector2 to, LineFade fade)
         {
-            var image = LineImage(parent, "Line", false, fade);
+            return Span(LineImage(parent, "Line", false, fade), parent, from, to, LineThickness);
+        }
+
+        /// <summary>
+        /// A stretch of the visor's frame. Its fading ends are <paramref name="taper"/> units long and
+        /// narrow to a point, however long the line is. Strength and weight are shares of the theme's
+        /// rail opacity and thickness.
+        /// </summary>
+        internal Image FrameLine(RectTransform parent, Vector2 from, Vector2 to, LineFade fade, float taper,
+            float strength = 1f, float weight = 1f)
+        {
+            bool tapered = fade != LineFade.None && taper >= 1f;
+            var image = LineImage(parent, "Frame line", false, LineFade.None);
+            if (tapered) Shape(image, ShapeSprites.Taper(taper, fade), RailColor);
+            image.color = RailAt(strength);
+            return Span(image, parent, from, to, LineThickness * weight);
+        }
+
+        Color RailAt(float strength)
+        {
+            var color = RailColor;
+            color.a *= strength;
+            return color;
+        }
+
+        static Image Span(Image image, RectTransform parent, Vector2 from, Vector2 to, float thickness)
+        {
             var rt = image.rectTransform;
             Vector2 along = to - from;
             rt.anchorMin = rt.anchorMax = parent.pivot;
             rt.anchoredPosition = (from + to) * 0.5f;
-            rt.sizeDelta = new Vector2(along.magnitude, LineThickness);
+            rt.sizeDelta = new Vector2(along.magnitude, thickness);
             rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(along.y, along.x) * Mathf.Rad2Deg);
             return image;
         }
