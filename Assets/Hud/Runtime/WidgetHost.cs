@@ -83,13 +83,14 @@ namespace Hud
             root.sizeDelta = new Vector2(rect.Width, rect.Height);
             root.anchoredPosition = new Vector2(rect.X - spec.Rect.X, rect.Y - spec.Rect.Y);
 
-            var widget = WidgetRegistry.Find(placement.Widget).Create();
+            var definition = WidgetRegistry.Find(placement.Widget);
+            var widget = definition.Create();
             try
             {
                 var content = ui.Panel(root);
                 widget.Attach(new WidgetContext
                 {
-                    App = app, Ui = ui, Section = spec.Id, Anchor = spec.Anchor, Size = spec.Form, Rect = rect,
+                    App = app, Ui = ui, Section = spec.Id, Anchor = spec.Anchor, Size = definition.FormIn(spec.Form), Rect = rect,
                     ContentSize = content.rect.size, Placement = placement, PlacementId = placementId
                 }, content);
                 entries.Add(new Entry { Widget = widget, Root = root, Name = placement.Widget });
@@ -168,13 +169,22 @@ namespace Hud
             if (play) app.StartCoroutine(Enter(theme.EnterSeconds, theme.EnterStaggerSeconds));
         }
 
-        /// <summary>Fades the widgets right back so edit-mode overlays are readable on top of them.</summary>
+        /// <summary>
+        /// Fades the widgets right back and stops them taking the ray, so edit-mode overlays are
+        /// readable and pressable on top of them. The section canvases outlive rebuilds, so it lasts.
+        /// </summary>
         public void SetDimmed(bool value)
         {
             dimmed = value;
             app.StopAllCoroutines();
             FrameGroup.alpha = 1f;
             SetSectionAlpha(RestingAlpha);
+            foreach (var spec in SectionLayout.All)
+            {
+                var group = Group(spec.Id);
+                group.interactable = !value;
+                group.blocksRaycasts = !value;
+            }
         }
 
         /// <summary>The frame fades in first, then the sections one after another.</summary>

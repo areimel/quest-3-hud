@@ -23,7 +23,7 @@ namespace Hud.Tests
             string path = WriteUserFile("alpha.json", Version1);
             string backup = Path.Combine(userDir, "alpha.v1.bak");
             var store = Store();
-            Assert.AreEqual("timers", store.Get("alpha").At(SlotId.Right).Widget);
+            Assert.AreEqual("timers", store.Get("alpha").FirstIn(SectionId.Right).Widget);
             Assert.IsFalse(File.Exists(backup), "Loading alone must not write anything.");
 
             Assert.IsTrue(store.Save(store.Get("alpha")));

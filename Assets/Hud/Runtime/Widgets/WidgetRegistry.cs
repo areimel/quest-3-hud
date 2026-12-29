@@ -28,9 +28,21 @@ namespace Hud
                 | (strip.HasValue ? SlotSize.Strip : SlotSize.None);
         }
 
-        public Vector2? MinSize(SlotSize form)
+        /// <summary>
+        /// The layout this widget uses in a section of the given form, or None if it cannot go there.
+        /// A side section is as wide as a corner, so a widget with no tall layout uses its corner
+        /// layout there; that lets small readouts stack beside a list.
+        /// </summary>
+        public SlotSize FormIn(SlotSize sectionForm)
         {
-            switch (form)
+            if ((Sizes & sectionForm) != 0) return sectionForm;
+            return sectionForm == SlotSize.Edge && corner.HasValue ? SlotSize.Corner : SlotSize.None;
+        }
+
+        /// <summary>The least room needed in a section of the given form.</summary>
+        public Vector2? MinSize(SlotSize sectionForm)
+        {
+            switch (FormIn(sectionForm))
             {
                 case SlotSize.Corner: return corner;
                 case SlotSize.Edge: return edge;
@@ -42,25 +54,24 @@ namespace Hud
 
     /// <summary>
     /// The single list of widgets that exist. Adding a widget is one class plus one line here.
-    /// The sizes say where it may be placed (PRD section 6.1). Alone, a widget must fit every section
-    /// of a form it supports: 244 x 139 for corners, 174 x 296 for edges and 314 x 104 for strips.
+    /// The sizes say where it may be placed and how much room it needs, so several can share a section.
     /// </summary>
     public static class WidgetRegistry
     {
         public static readonly IReadOnlyList<WidgetDefinition> All = new[]
         {
             new WidgetDefinition("clock", "Clock", () => new ClockWidget(),
-                corner: new Vector2(180f, 100f), strip: new Vector2(240f, 50f)),
+                corner: new Vector2(150f, 115f), strip: new Vector2(225f, 62f)),
             new WidgetDefinition("timers", "Timers", () => new TimersWidget(),
-                corner: new Vector2(240f, 138f), edge: new Vector2(172f, 210f), strip: new Vector2(312f, 60f)),
+                corner: new Vector2(230f, 136f), edge: new Vector2(220f, 235f), strip: new Vector2(320f, 76f)),
             new WidgetDefinition("battery", "Battery", () => new BatteryWidget(),
-                corner: new Vector2(205f, 112f), strip: new Vector2(312f, 50f)),
+                corner: new Vector2(135f, 90f), strip: new Vector2(285f, 62f)),
             new WidgetDefinition("notes", "Notes", () => new NotesWidget(),
-                corner: new Vector2(160f, 118f), edge: new Vector2(160f, 152f)),
+                corner: new Vector2(210f, 138f), edge: new Vector2(210f, 138f)),
             new WidgetDefinition("weather", "Weather", () => new WeatherWidget(),
-                corner: new Vector2(230f, 138f), strip: new Vector2(312f, 76f)),
+                corner: new Vector2(220f, 116f), strip: new Vector2(310f, 96f)),
             new WidgetDefinition("heading", "Heading", () => new HeadingWidget(),
-                strip: new Vector2(280f, 76f)),
+                strip: new Vector2(290f, 92f)),
         };
 
         public static WidgetDefinition Find(string id)
@@ -80,11 +91,5 @@ namespace Hud
             return size.HasValue;
         }
 
-        /// <summary>Whether the widget has a layout for this slot's form. For edit mode, until it handles groups.</summary>
-        public static bool Fits(string widgetId, SlotId slot)
-        {
-            var def = Find(widgetId);
-            return def != null && SlotLayout.Fits(def.Sizes, slot);
-        }
     }
 }

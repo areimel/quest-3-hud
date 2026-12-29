@@ -6,6 +6,10 @@ namespace Hud.Core
     /// <summary>The visor regions. Centre is reserved for tool overlays and emergency alerts.</summary>
     public enum SectionId { TopLeft, TopCenter, TopRight, Left, Right, BottomLeft, BottomCenter, BottomRight, Centre }
 
+    /// <summary>Section shapes. A widget declares which of these it can render in.</summary>
+    [Flags]
+    public enum SlotSize { None = 0, Corner = 1, Edge = 2, Strip = 4, Any = Corner | Edge | Strip }
+
     public enum FlowAxis { Vertical, Horizontal }
 
     /// <summary>The edge a section's content is aligned to.</summary>
@@ -47,11 +51,11 @@ namespace Hud.Core
         public static readonly IReadOnlyList<SectionSpec> All = new[]
         {
             //   id                      form             yaw   pitch  width height flow                 anchor
-            Make(SectionId.TopLeft,      SlotSize.Corner, -17.5f,   5f,   14f,  9f,  FlowAxis.Vertical,   SectionAnchor.Left),
+            Make(SectionId.TopLeft,      SlotSize.Corner, -17.5f,   3f,   14f, 13f,  FlowAxis.Vertical,   SectionAnchor.Left),
             Make(SectionId.TopCenter,    SlotSize.Strip,    0f,   6.5f, 20f,  6f,  FlowAxis.Horizontal, SectionAnchor.Top),
-            Make(SectionId.TopRight,     SlotSize.Corner,  17.5f,   5f,   14f,  9f,  FlowAxis.Vertical,   SectionAnchor.Right),
-            Make(SectionId.Left,         SlotSize.Edge,   -19.5f, -9.5f, 13f, 17f,  FlowAxis.Vertical,   SectionAnchor.Left),
-            Make(SectionId.Right,        SlotSize.Edge,    19.5f, -9.5f, 13f, 17f,  FlowAxis.Vertical,   SectionAnchor.Right),
+            Make(SectionId.TopRight,     SlotSize.Corner,  17.5f,   3f,   14f, 13f,  FlowAxis.Vertical,   SectionAnchor.Right),
+            Make(SectionId.Left,         SlotSize.Edge,   -19.5f, -13f, 13f, 15f,  FlowAxis.Vertical,   SectionAnchor.Left),
+            Make(SectionId.Right,        SlotSize.Edge,    19.5f, -13f, 13f, 15f,  FlowAxis.Vertical,   SectionAnchor.Right),
             Make(SectionId.BottomLeft,   SlotSize.Corner, -17.5f, -25f,   14f,  8f,  FlowAxis.Vertical,   SectionAnchor.Left),
             Make(SectionId.BottomCenter, SlotSize.Strip,    0f, -26.5f, 20f,  6f,  FlowAxis.Horizontal, SectionAnchor.Bottom),
             Make(SectionId.BottomRight,  SlotSize.Corner,  17.5f, -25f,   14f,  8f,  FlowAxis.Vertical,   SectionAnchor.Right),

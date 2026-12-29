@@ -81,11 +81,39 @@ namespace Hud.Tests
             Assert.IsFalse(SectionLayout.TryParse(name, out id));
         }
 
-        [Test]
-        public void Fits_UsesTheSectionForm()
+        [TestCase(SlotSize.Corner, SectionId.TopLeft, true)]
+        [TestCase(SlotSize.Corner, SectionId.TopCenter, false)]
+        [TestCase(SlotSize.Edge, SectionId.Left, true)]
+        [TestCase(SlotSize.Strip, SectionId.BottomRight, false)]
+        [TestCase(SlotSize.Corner | SlotSize.Strip, SectionId.TopCenter, true)]
+        [TestCase(SlotSize.Corner | SlotSize.Strip, SectionId.Right, false)]
+        [TestCase(SlotSize.Any, SectionId.Right, true)]
+        [TestCase(SlotSize.None, SectionId.TopLeft, false)]
+        public void Fits_UsesTheSectionForm(SlotSize supported, SectionId section, bool expected)
         {
-            Assert.IsTrue(SectionLayout.Fits(SlotSize.Edge, SectionId.Left));
-            Assert.IsFalse(SectionLayout.Fits(SlotSize.Corner, SectionId.TopCenter));
+            Assert.AreEqual(expected, SectionLayout.Fits(supported, section));
+        }
+
+        [TestCase(SectionId.TopLeft, SectionId.TopRight)]
+        [TestCase(SectionId.Left, SectionId.Right)]
+        [TestCase(SectionId.BottomLeft, SectionId.BottomRight)]
+        public void LeftAndRightSections_Mirror(SectionId leftId, SectionId rightId)
+        {
+            SectionSpec left = SectionLayout.Get(leftId), right = SectionLayout.Get(rightId);
+            Assert.Less(left.Rect.X, 0f);
+            Assert.AreEqual(-left.Rect.X, right.Rect.X, Eps);
+            Assert.AreEqual(left.Rect.Y, right.Rect.Y, Eps);
+            Assert.AreEqual(left.Rect.Width, right.Rect.Width, Eps);
+            Assert.AreEqual(left.Rect.Height, right.Rect.Height, Eps);
+            Assert.AreEqual(left.Form, right.Form);
+        }
+
+        [TestCase(SectionId.TopCenter)]
+        [TestCase(SectionId.BottomCenter)]
+        [TestCase(SectionId.Centre)]
+        public void MiddleSections_SitOnTheCentreLine(SectionId id)
+        {
+            Assert.AreEqual(0f, SectionLayout.Get(id).Rect.X, Eps);
         }
 
         [Test]

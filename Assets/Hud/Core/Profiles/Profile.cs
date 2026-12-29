@@ -147,57 +147,19 @@ namespace Hud.Core
             return FreeId(section.ToString(), used);
         }
 
-        // Legacy one-widget-per-section view, removed when the runtime moves to groups.
-        public WidgetPlacement At(SlotId slot)
-        {
-            foreach (var group in GroupsIn(SectionOf(slot)))
-                return group.Widgets != null && group.Widgets.Count > 0 ? group.Widgets[0] : null;
-            return null;
-        }
-
         /// <summary>
-        /// Moves the groups in <paramref name="from"/> to <paramref name="to"/>, swapping if occupied.
-        /// <paramref name="fits"/> answers whether a widget id may sit in a slot; the move is refused
-        /// if either widget would end up somewhere it cannot render.
+        /// A copy to try an edit on: its groups can be rearranged without changing this profile. The
+        /// widget placements themselves are shared, so do not edit their options.
         /// </summary>
-        // Legacy one-widget-per-section view, removed when the runtime moves to groups.
-        public bool Move(SlotId from, SlotId to, Func<string, SlotId, bool> fits)
+        public Profile CopyForTrial()
         {
-            if (from == to) return false;
-            var moving = At(from);
-            if (moving == null || !fits(moving.Widget, to)) return false;
-            var displaced = At(to);
-            if (displaced != null && !fits(displaced.Widget, from)) return false;
-            var source = new List<WidgetGroup>(GroupsIn(SectionOf(from)));
-            var target = new List<WidgetGroup>(GroupsIn(SectionOf(to)));
-            foreach (var group in source) group.Section = to.ToString();
-            foreach (var group in target) group.Section = from.ToString();
-            return true;
+            var copy = new Profile { Id = Id, Name = Name, ThemeId = ThemeId, Follow = Follow, Unplaced = Unplaced };
+            foreach (var group in Groups)
+                copy.Groups.Add(new WidgetGroup
+                {
+                    Id = group.Id, Section = group.Section, Widgets = new List<WidgetPlacement>(group.Widgets)
+                });
+            return copy;
         }
-
-        // Legacy one-widget-per-section view, removed when the runtime moves to groups.
-        public bool Place(SlotId slot, string widgetId, Func<string, SlotId, bool> fits)
-        {
-            if (string.IsNullOrEmpty(widgetId) || !fits(widgetId, slot)) return false;
-            Clear(slot);
-            Groups.Add(new WidgetGroup
-            {
-                Id = NewGroupId(SectionOf(slot)),
-                Section = slot.ToString(),
-                Widgets = new List<WidgetPlacement> { new WidgetPlacement { Widget = widgetId } }
-            });
-            return true;
-        }
-
-        // Legacy one-widget-per-section view, removed when the runtime moves to groups.
-        public bool Clear(SlotId slot)
-        {
-            var doomed = new List<WidgetGroup>(GroupsIn(SectionOf(slot)));
-            foreach (var group in doomed) Groups.Remove(group);
-            return doomed.Count > 0;
-        }
-
-        /// <summary>The first eight section names are the slot names.</summary>
-        static SectionId SectionOf(SlotId slot) { return (SectionId)Enum.Parse(typeof(SectionId), slot.ToString()); }
     }
 }

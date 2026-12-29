@@ -98,22 +98,78 @@ namespace Hud.PlayTests
         }
 
         [UnityTest]
-        public IEnumerator EditModeOpensAndCloses()
+        public IEnumerator EditModeMovesAGroup()
         {
             var app = HudApp.Instance;
             Assert.IsNotNull(app);
-            app.SwitchProfile(app.Profiles.Ids[0]);
+            // Shipped with notes on the left and nothing on the right.
+            app.SwitchProfile("workbench");
+            Assert.IsTrue(app.ResetActiveProfile());
             yield return null;
 
-            app.Edit.Enter();
-            yield return new WaitForSecondsRealtime(0.5f);
-            Assert.IsTrue(app.Edit.IsActive);
-            Directory.CreateDirectory(ShotFolder);
-            Capture(app, ShotFolder + "/edit-mode.png");
+            try
+            {
+                app.Edit.Enter();
+                Assert.IsTrue(app.Edit.IsActive);
+                Assert.AreEqual(0, app.Rig.transform.Find("Visor/Notice line").childCount,
+                    "The profile notice should be cleared.");
+                foreach (var spec in SectionLayout.All)
+                {
+                    var overlay = app.Edit.Overlay(spec.Id);
+                    if (spec.OverlayOnly) Assert.IsNull(overlay, "The centre belongs to the settings.");
+                    else Assert.IsTrue(overlay != null && overlay.gameObject.activeInHierarchy, "No overlay for " + spec.Id);
+                }
+                Assert.IsFalse(app.Rig.Section(SectionId.Left).GetComponent<CanvasGroup>().interactable);
 
-            app.Edit.Exit();
-            yield return null;
-            Assert.IsFalse(app.Edit.IsActive);
+                var group = new List<WidgetGroup>(app.Active.GroupsIn(SectionId.Left))[0];
+                app.Edit.Select(group.Id);
+                yield return new WaitForSecondsRealtime(0.5f);
+                Assert.IsTrue(HasButton(app, SectionId.Left, "Move"));
+                Directory.CreateDirectory(ShotFolder);
+                Capture(app, ShotFolder + "/edit-mode.png");
+
+                app.Edit.StartMove();
+                yield return new WaitForSecondsRealtime(0.5f);
+                Assert.IsTrue(HasButton(app, SectionId.Left, "Cancel"));
+                Assert.IsTrue(HasButton(app, SectionId.Right, "Place here"));
+                Assert.IsFalse(HasButton(app, SectionId.TopCenter, "Place here"), "Notes has no strip layout.");
+                Capture(app, ShotFolder + "/edit-move.png");
+
+                int rebuilds = 0;
+                System.Action count = () => rebuilds++;
+                app.Rebuilt += count;
+                Assert.IsFalse(app.Edit.Place(SectionId.TopCenter).Ok);
+                Assert.AreEqual(0, rebuilds, "A refused move should change nothing.");
+                Assert.IsTrue(app.Edit.IsMoving, "Another section can still be picked.");
+                Assert.IsTrue(app.Edit.Place(SectionId.Right).Ok);
+                app.Rebuilt -= count;
+
+                Assert.AreEqual(1, rebuilds);
+                Assert.AreEqual("Right", group.Section);
+                Assert.AreEqual(0, app.Rig.Section(SectionId.Left).childCount);
+                Assert.AreEqual(1, app.Rig.Section(SectionId.Right).childCount);
+                Assert.IsNull(app.Edit.Selected);
+                Assert.IsFalse(app.Rig.Section(SectionId.Right).GetComponent<CanvasGroup>().interactable,
+                    "Widgets should stay inactive after a rebuild.");
+
+                app.Edit.Exit();
+                yield return null;
+                Assert.IsFalse(app.Edit.IsActive);
+                Assert.IsFalse(app.Edit.Overlay(SectionId.Right).gameObject.activeSelf);
+                Assert.IsTrue(app.Rig.Section(SectionId.Right).GetComponent<CanvasGroup>().interactable);
+            }
+            finally
+            {
+                app.Edit.Exit();
+                app.ResetActiveProfile();
+            }
+        }
+
+        static bool HasButton(HudApp app, SectionId section, string label)
+        {
+            foreach (var button in app.Edit.Overlay(section).GetComponentsInChildren<Button>())
+                if (button.name == "Button " + label) return true;
+            return false;
         }
 
         [Test]

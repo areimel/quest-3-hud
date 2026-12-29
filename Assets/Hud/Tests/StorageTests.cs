@@ -26,7 +26,7 @@ namespace Hud.Tests
         private static string Shipped(string id, string name)
         {
             var p = new Profile { Id = id, Name = name };
-            Assert.IsTrue(p.Place(SlotId.TopLeft, "clock", (w, slot) => true));
+            p.Put(SectionId.TopLeft, "clock");
             return HudJson.Write(p);
         }
 
@@ -43,8 +43,7 @@ namespace Hud.Tests
         {
             var p = new Profile { Id = "p", Name = "P", ThemeId = "ember" };
             p.Follow.Mode = FollowMode.RoomPinned;
-            p.Place(SlotId.TopLeft, "notes", (w, slot) => true);
-            p.At(SlotId.TopLeft).Options["List"] = "Bench";
+            p.Put(SectionId.TopLeft, "notes").Options["List"] = "Bench";
 
             string json = HudJson.Write(p);
             Profile back;
@@ -56,8 +55,8 @@ namespace Hud.Tests
             StringAssert.Contains("\"List\"", json);
             Assert.AreEqual("ember", back.ThemeId);
             Assert.AreEqual(FollowMode.RoomPinned, back.Follow.Mode);
-            Assert.AreEqual("notes", back.At(SlotId.TopLeft).Widget);
-            Assert.AreEqual("Bench", back.At(SlotId.TopLeft).Option("List", "x"));
+            Assert.AreEqual("notes", back.FirstIn(SectionId.TopLeft).Widget);
+            Assert.AreEqual("Bench", back.FirstIn(SectionId.TopLeft).Option("List", "x"));
         }
 
         [Test]
@@ -123,12 +122,12 @@ namespace Hud.Tests
         {
             var store = Store();
             var p = store.Get("alpha");
-            p.Place(SlotId.Right, "timer", (w, slot) => true);
+            p.Put(SectionId.Right, "timer");
 
             Assert.IsTrue(store.Save(p));
             var reloaded = Store();
 
-            Assert.AreEqual("timer", reloaded.Get("alpha").At(SlotId.Right).Widget);
+            Assert.AreEqual("timer", reloaded.Get("alpha").FirstIn(SectionId.Right).Widget);
             Assert.IsTrue(reloaded.IsShipped("alpha"));
             CollectionAssert.AreEqual(new[] { "zulu", "alpha" }, reloaded.Ids);
         }
@@ -138,16 +137,16 @@ namespace Hud.Tests
         {
             var store = Store();
             var p = store.Get("alpha");
-            p.Clear(SlotId.TopLeft);
+            p.Groups.Clear();
             store.Save(p);
             string path = Path.Combine(userDir, "alpha.json");
             Assert.IsTrue(File.Exists(path));
 
             Assert.IsTrue(store.Reset("alpha"));
 
-            Assert.AreEqual("clock", store.Get("alpha").At(SlotId.TopLeft).Widget);
+            Assert.AreEqual("clock", store.Get("alpha").FirstIn(SectionId.TopLeft).Widget);
             Assert.IsFalse(File.Exists(path));
-            Assert.AreEqual("clock", Store().Get("alpha").At(SlotId.TopLeft).Widget);
+            Assert.AreEqual("clock", Store().Get("alpha").FirstIn(SectionId.TopLeft).Widget);
         }
 
         [Test]
@@ -157,15 +156,15 @@ namespace Hud.Tests
 
             var first = store.Duplicate("alpha", null);
             var second = store.Duplicate("alpha", null);
-            first.Clear(SlotId.TopLeft);
+            first.Groups.Clear();
 
             Assert.AreEqual("Alpha copy", first.Name);
             Assert.AreNotEqual(first.Id, second.Id);
             Assert.IsFalse(store.IsShipped(first.Id));
-            Assert.IsNotNull(store.Get("alpha").At(SlotId.TopLeft));
+            Assert.IsNotNull(store.Get("alpha").FirstIn(SectionId.TopLeft));
             var reloaded = Store();
             Assert.AreEqual(4, reloaded.Ids.Count);
-            Assert.AreEqual("clock", reloaded.Get(second.Id).At(SlotId.TopLeft).Widget);
+            Assert.AreEqual("clock", reloaded.Get(second.Id).FirstIn(SectionId.TopLeft).Widget);
         }
 
         [Test]

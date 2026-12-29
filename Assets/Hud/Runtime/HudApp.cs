@@ -182,7 +182,7 @@ namespace Hud
             if (handler != null) handler();
         }
 
-        /// <summary>Fades the widgets right back so edit-mode overlays are readable on top of them.</summary>
+        /// <summary>Fades the widgets back and stops them taking the ray, for edit mode.</summary>
         public void SetWidgetsDimmed(bool dimmed) { widgets.SetDimmed(dimmed); }
     }
 }

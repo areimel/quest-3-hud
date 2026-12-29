@@ -1,35 +1,38 @@
 using System;
 using System.Collections.Generic;
 using Hud.Core;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Hud
 {
     /// <summary>
-    /// Rearranging the HUD with the controller ray (PRD sections 6.5 and 6.6): every slot gets an
-    /// overlay with move, remove and add buttons, and the settings panel appears in the centre.
-    /// Moving is click-to-move: pick a widget up, then press the slot it should go to. Every change
-    /// is saved at once.
+    /// Rearranging the HUD with the controller ray (PRD sections 6.5 and 6.6). Every section gets a
+    /// light <see cref="SectionOverlay"/>, and the settings panel appears in the centre. The wearer
+    /// selects a group, then moves, reorders, splits or removes it. <see cref="ProfileEditor"/> decides
+    /// what is allowed; every change is saved at once. The overlays and the tests use the same actions.
     /// </summary>
     public sealed class EditMode
     {
-        const float OverlayDepth = 0.9f;
-        const int OverlaySortingOrder = 10;
-        const float OverlayAlpha = 0.7f;
-        const float RowSpacing = 4f;
-
         readonly HudApp app;
         readonly SettingsPanel settings;
-        readonly Dictionary<SlotId, RectTransform> overlays = new Dictionary<SlotId, RectTransform>();
+        readonly Dictionary<SectionId, SectionOverlay> overlays = new Dictionary<SectionId, SectionOverlay>();
 
-        SlotId? moving;          // the slot whose widget is picked up
-        SlotId? adding;          // the slot showing its list of widgets
-        int addPage;
+        string selectedId;
         Profile shownProfile;    // a different object means the profile was switched, reset or deleted
 
         public bool IsActive { get; private set; }
+
+        /// <summary>The group whose actions are showing, or which is being moved. Null when there is none.</summary>
+        public WidgetGroup Selected
+        {
+            get { return selectedId == null ? null : app.Active.Groups.Find(group => group.Id == selectedId); }
+        }
+
+        /// <summary>Whether the wearer is picking where the selected group should go.</summary>
+        public bool IsMoving { get; private set; }
+
+        /// <summary>The section showing its list of widgets to add.</summary>
+        public SectionId? AddingTo { get; private set; }
 
         public EditMode(HudApp app)
         {
@@ -37,6 +40,8 @@ namespace Hud
             settings = new SettingsPanel(app, Exit);
             app.Rebuilt += OnRebuilt;
         }
+
+        // ---- Opening and closing ---------------------------------------------------------
 
         public void Toggle()
         {
@@ -49,21 +54,16 @@ namespace Hud
             IsActive = true;
             ResetSelection();
             shownProfile = app.Active;
+            // An empty notice clears a profile name still showing, which would sit over the overlays.
+            app.Alerts.Notify(null);
             app.SetWidgetsDimmed(true);
             app.Rig.Frozen = true;
 
-            foreach (var spec in SlotLayout.All)
-            {
-                RectTransform overlay;
-                if (!overlays.TryGetValue(spec.Id, out overlay))
-                {
-                    overlay = app.Rig.AddCanvas("Edit " + spec.Id, SectionRect(spec.Id), OverlayDepth, OverlaySortingOrder);
-                    overlays[spec.Id] = overlay;
-                }
-                overlay.gameObject.SetActive(true);
-            }
+            foreach (var spec in SectionLayout.All)
+                if (!spec.OverlayOnly && !overlays.ContainsKey(spec.Id))
+                    overlays[spec.Id] = new SectionOverlay(app, this, spec);
 
-            RefreshOverlays();
+            Refresh();
             settings.Show();
         }
 
@@ -74,16 +74,19 @@ namespace Hud
             ResetSelection();
             app.SetWidgetsDimmed(false);
             app.Rig.Frozen = false;
-            foreach (var overlay in overlays.Values)
-            {
-                Ui.Clear(overlay);
-                overlay.gameObject.SetActive(false);
-            }
+            foreach (var overlay in overlays.Values) overlay.Hide();
             settings.Hide();
         }
 
         /// <summary>Called every frame by the app. Edit mode is entirely event-driven.</summary>
         public void Tick() { }
+
+        /// <summary>The overlay canvas of a section, or null before edit mode has first been opened.</summary>
+        public RectTransform Overlay(SectionId section)
+        {
+            SectionOverlay overlay;
+            return overlays.TryGetValue(section, out overlay) ? overlay.Canvas : null;
+        }
 
         // Never call app.Rebuild() from here: this runs from inside it.
         void OnRebuilt()
@@ -94,219 +97,156 @@ namespace Hud
                 shownProfile = app.Active;
                 ResetSelection();
             }
-            RefreshOverlays();
+            Refresh();
             settings.Refresh();
+        }
+
+        void Refresh()
+        {
+            if (!IsActive) return;
+            if (selectedId != null && Selected == null) ResetSelection();
+            foreach (var overlay in overlays.Values) overlay.Draw();
         }
 
         void ResetSelection()
         {
-            moving = null;
-            adding = null;
-            addPage = 0;
+            selectedId = null;
+            IsMoving = false;
+            AddingTo = null;
         }
 
-        // ---- Actions ---------------------------------------------------------------------
+        // ---- Choosing --------------------------------------------------------------------
 
-        void PickUp(SlotId slot)
+        /// <summary>Shows a group's actions, or hides them if they are already showing.</summary>
+        public void Select(string groupId)
+        {
+            bool showing = selectedId == groupId && !IsMoving;
+            ResetSelection();
+            if (!showing) selectedId = groupId;
+            Refresh();
+        }
+
+        /// <summary>Starts picking a new section for the selected group.</summary>
+        public void StartMove()
+        {
+            if (Selected == null) return;
+            IsMoving = true;
+            Refresh();
+        }
+
+        /// <summary>Lists the widgets that can be added to a section.</summary>
+        public void StartAdd(SectionId section)
         {
             ResetSelection();
-            moving = slot;
-            RefreshOverlays();
+            AddingTo = section;
+            Refresh();
         }
 
-        void OpenAddMenu(SlotId slot)
+        public void Cancel()
         {
             ResetSelection();
-            adding = slot;
-            RefreshOverlays();
+            Refresh();
         }
 
-        void Cancel()
+        // ---- Changing the profile --------------------------------------------------------
+
+        /// <summary>Moves the selected group to another section.</summary>
+        public EditResult Place(SectionId target)
         {
-            ResetSelection();
-            RefreshOverlays();
+            return Commit(profile => ProfileEditor.MoveGroup(profile, selectedId, target, WidgetRegistry.Fit));
         }
 
-        void Remove(SlotId slot)
+        /// <summary>Puts the selected group's widgets into another group.</summary>
+        public EditResult Join(string targetGroupId)
         {
-            ResetSelection();
-            if (app.Active.Clear(slot)) Commit(); else RefreshOverlays();
+            return Commit(profile => ProfileEditor.MergeGroups(profile, selectedId, targetGroupId, WidgetRegistry.Fit));
         }
 
-        void Add(SlotId slot, string widgetId)
+        /// <summary>Moves the selected group earlier (negative) or later in its section. It stays selected.</summary>
+        public EditResult Shift(int delta)
         {
-            ResetSelection();
-            if (app.Active.Place(slot, widgetId, WidgetRegistry.Fits)) Commit(); else RefreshOverlays();
+            return Commit(profile => ProfileEditor.Reorder(profile, selectedId, delta), true);
         }
 
-        void MoveTo(SlotId to)
+        /// <summary>Moves the last widget of the selected group into its own group in the same section.</summary>
+        public EditResult Split()
         {
-            if (!moving.HasValue) return;
-            var from = moving.Value;
-            ResetSelection();
-            if (app.Active.Move(from, to, WidgetRegistry.Fits)) Commit(); else RefreshOverlays();
+            return Commit(profile => SplitLast(profile, Selected), true);
         }
 
-        /// <summary>Autosaves and rebuilds; <see cref="OnRebuilt"/> then redraws the overlays.</summary>
-        void Commit()
+        /// <summary>Removes the selected group and its widgets.</summary>
+        public EditResult Remove()
         {
+            return Commit(profile => ProfileEditor.RemoveGroup(profile, selectedId));
+        }
+
+        /// <summary>Adds a widget as a new group in the section chosen with <see cref="StartAdd"/>.</summary>
+        public EditResult Add(string widgetId)
+        {
+            if (!AddingTo.HasValue) return EditResult.Refused(ProfileEditor.CannotGoThere);
+            var section = AddingTo.Value;
+            return Commit(profile => AddGroup(profile, section, widgetId));
+        }
+
+        /// <summary>
+        /// Makes a change, saves and rebuilds; <see cref="OnRebuilt"/> then redraws the overlays. A
+        /// refused change says why and leaves everything as it was, so another choice can be made.
+        /// </summary>
+        EditResult Commit(Func<Profile, EditResult> change, bool keepSelection = false)
+        {
+            var result = change(app.Active);
+            if (!result.Ok)
+            {
+                app.Alerts.Notify(result.Reason);
+                return result;
+            }
+            if (!keepSelection) ResetSelection();
             app.SaveActiveProfile();
             app.Rebuild();
+            return result;
         }
 
-        // ---- Overlays --------------------------------------------------------------------
+        // ---- What is allowed -------------------------------------------------------------
 
-        void RefreshOverlays()
+        /// <summary>Whether <see cref="Place"/> would be allowed, without doing it.</summary>
+        public EditResult CanPlace(SectionId target)
         {
-            if (moving.HasValue && app.Active.At(moving.Value) == null) moving = null;
-
-            var ui = app.Ui;
-            foreach (var spec in SlotLayout.All)
-            {
-                RectTransform overlay;
-                if (!overlays.TryGetValue(spec.Id, out overlay)) continue;
-                Ui.Clear(overlay);
-
-                // A themed panel made see-through: it outlines the slot and stops the ray reaching
-                // the widget underneath.
-                var content = ui.Dialog(overlay);
-                Color tint = ui.Backplate;
-                tint.a = OverlayAlpha;
-                var plate = overlay.Find("Backplate");
-                if (plate != null) plate.GetComponent<Image>().color = tint;
-
-                var column = ui.Column(content, RowSpacing, TextAnchor.MiddleCenter);
-                if (adding == spec.Id) BuildAddMenu(ui, column, spec);
-                else if (moving == spec.Id) BuildPickedUp(ui, column, spec.Id);
-                else if (moving.HasValue) BuildTarget(ui, column, spec.Id, moving.Value);
-                else BuildIdle(ui, column, spec.Id);
-            }
+            return ProfileEditor.MoveGroup(app.Active.CopyForTrial(), selectedId, target, WidgetRegistry.Fit);
         }
 
-        void BuildIdle(Ui ui, RectTransform column, SlotId slot)
+        /// <summary>Whether <see cref="Join"/> would be allowed, without doing it.</summary>
+        public EditResult CanJoin(string targetGroupId)
         {
-            Caption(ui, column, SlotName(slot), TextStyle.Small);
-            var placement = app.Active.At(slot);
-            if (placement == null)
-            {
-                var addRow = ui.Row(column, RowSpacing, TextAnchor.MiddleCenter);
-                ui.Button(addRow, "ADD", () => OpenAddMenu(slot));
-                return;
-            }
-
-            Caption(ui, column, WidgetName(placement), TextStyle.Title);
-            var row = ui.Row(column, 8f, TextAnchor.MiddleCenter);
-            ui.Button(row, "MOVE", () => PickUp(slot));
-            ui.Button(row, "REMOVE", () => Remove(slot));
+            return ProfileEditor.MergeGroups(app.Active.CopyForTrial(), selectedId, targetGroupId, WidgetRegistry.Fit);
         }
 
-        void BuildPickedUp(Ui ui, RectTransform column, SlotId slot)
+        /// <summary>The widgets there is room for in a section.</summary>
+        public List<WidgetDefinition> Choices(SectionId section)
         {
-            Caption(ui, column, SlotName(slot), TextStyle.Small);
-            Caption(ui, column, "MOVING: " + WidgetName(app.Active.At(slot)), TextStyle.Title);
-            var row = ui.Row(column, RowSpacing, TextAnchor.MiddleCenter);
-            ui.Button(row, "CANCEL", Cancel);
-        }
-
-        void BuildTarget(Ui ui, RectTransform column, SlotId to, SlotId from)
-        {
-            Caption(ui, column, SlotName(to), TextStyle.Small);
-            var target = app.Active.At(to);
-            if (target != null) Caption(ui, column, WidgetName(target), TextStyle.Title);
-
-            // The same test Profile.Move makes, without changing anything.
-            bool legal = WidgetRegistry.Fits(app.Active.At(from).Widget, to)
-                && (target == null || WidgetRegistry.Fits(target.Widget, from));
-            if (!legal)
-            {
-                Caption(ui, column, "DOES NOT FIT", TextStyle.Small);
-                return;
-            }
-            var row = ui.Row(column, RowSpacing, TextAnchor.MiddleCenter);
-            ui.Button(row, target == null ? "PLACE HERE" : "SWAP", () => MoveTo(to), true);
-        }
-
-        /// <summary>A header with CANCEL, then the widgets that fit this slot, paged if necessary.</summary>
-        void BuildAddMenu(Ui ui, RectTransform column, SlotSpec spec)
-        {
-            var slot = spec.Id;
-            var header = ui.Row(column, RowSpacing);
-            global::Hud.Ui.Layout(header, flexHeight: 0f);
-            ui.Label(header, SlotName(slot), TextStyle.Small);
-            global::Hud.Ui.Spacer(header);
-            ui.Button(header, "CANCEL", Cancel);
-
             var choices = new List<WidgetDefinition>();
-            foreach (var def in WidgetRegistry.All)
-                if (SlotLayout.Fits(def.Sizes, slot)) choices.Add(def);
-
-            int perRow, maxRows;
-            switch (spec.Size)
-            {
-                case SlotSize.Edge: perRow = 1; maxRows = 8; break;
-                case SlotSize.Strip: perRow = 3; maxRows = 2; break;
-                default: perRow = 2; maxRows = 4; break;
-            }
-
-            // When they do not all fit, the last button on each page is MORE.
-            bool paged = choices.Count > perRow * maxRows;
-            int pageSize = paged ? perRow * maxRows - 1 : choices.Count;
-            int start = paged && addPage * pageSize < choices.Count ? addPage * pageSize : 0;
-            int shown = Mathf.Min(pageSize, choices.Count - start);
-            int buttons = paged ? shown + 1 : shown;
-
-            RectTransform row = null;
-            for (int i = 0; i < buttons; i++)
-            {
-                if (i % perRow == 0) row = ui.Row(column, RowSpacing, TextAnchor.MiddleCenter);
-                Button button;
-                if (i < shown)
-                {
-                    var def = choices[start + i];
-                    button = ui.Button(row, def.Name, () => Add(slot, def.Id));
-                }
-                else
-                {
-                    int next = start + shown < choices.Count ? addPage + 1 : 0;
-                    button = ui.Button(row, "MORE", () => { addPage = next; RefreshOverlays(); });
-                }
-                // Equal columns, so long names are cut short rather than pushed off the slot.
-                global::Hud.Ui.Layout(button, width: 0f, flexWidth: 1f);
-            }
+            foreach (var widget in WidgetRegistry.All)
+                if (AddGroup(app.Active.CopyForTrial(), section, widget.Id).Ok) choices.Add(widget);
+            return choices;
         }
 
-        static void Caption(Ui ui, Transform parent, string text, TextStyle style)
+        // ---- Edits made of editor operations ---------------------------------------------
+
+        /// <summary>The editor adds to the section's last group, so a widget that joined one is split off.</summary>
+        static EditResult AddGroup(Profile profile, SectionId section, string widgetId)
         {
-            ui.Label(parent, text, style, TextAlignmentOptions.Center);
+            var added = ProfileEditor.AddWidget(profile, section, widgetId, WidgetRegistry.Fit);
+            if (!added.Ok) return added;
+            WidgetGroup last = null;
+            foreach (var group in profile.GroupsIn(section)) last = group;
+            return last.Widgets.Count > 1 ? SplitLast(profile, last) : added;
         }
 
-        static string WidgetName(WidgetPlacement placement)
-        {
-            var def = WidgetRegistry.Find(placement.Widget);
-            return def != null ? def.Name : placement.Widget;
-        }
-
-        /// <summary>Slots are named after the sections that replaced them.</summary>
-        static FlatRect SectionRect(SlotId slot)
+        static EditResult SplitLast(Profile profile, WidgetGroup group)
         {
             SectionId section;
-            SectionLayout.TryParse(slot.ToString(), out section);
-            return SectionLayout.Get(section).Rect;
-        }
-
-        static string SlotName(SlotId slot)
-        {
-            switch (slot)
-            {
-                case SlotId.TopLeft: return "TOP LEFT";
-                case SlotId.TopCenter: return "TOP CENTRE";
-                case SlotId.TopRight: return "TOP RIGHT";
-                case SlotId.Left: return "LEFT";
-                case SlotId.Right: return "RIGHT";
-                case SlotId.BottomLeft: return "BOTTOM LEFT";
-                case SlotId.BottomCenter: return "BOTTOM CENTRE";
-                default: return "BOTTOM RIGHT";
-            }
+            if (group == null || !SectionLayout.TryParse(group.Section, out section))
+                return EditResult.Refused(ProfileEditor.NoSuchGroup);
+            return ProfileEditor.MoveWidgetToSection(profile, group.Id, group.Widgets.Count - 1, section, WidgetRegistry.Fit);
         }
     }
 }
