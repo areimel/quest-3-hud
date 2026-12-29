@@ -1,16 +1,16 @@
 # Quest 3 HUD
 
-A video-game-style heads-up display for the real world. A Unity app for Meta Quest 3 that pins productivity widgets around the edges of your view over passthrough, with switchable themes and saved profiles.
+A video-game-style heads-up display for the real world. A Unity app for Meta Quest 3 that draws a curved visor over passthrough, with productivity widgets around the edges of your view, switchable themes and saved profiles.
 
-> **Status: first build, not yet tested on a headset.** The six widgets, three themes, three profiles and edit mode are implemented and pass automated tests, and the APK builds. On-headset testing and polish are next. See [PRD.md](PRD.md) for the full plan.
+> **Status: not yet tested on a headset.** The visor, six widgets, three themes, three profiles and edit mode are implemented and pass automated tests. A fresh APK build and on-headset testing are next. See [PRD.md](PRD.md) for the full plan.
 
 ```
- ┌ 12:47 Tue ──────────────── ◄ N ─ NE ─ E ► ─────────── 18°C ☁ ┐
- │ TODO                                                         │
- │ ☑ flash fw                                                   │
- │ ☐ print case             (centre kept clear)                 │
- │                                                              │
- └ NOTES ────────────── ⏱ 04:32 solder cure ──────────── 🔋 82% ┘
+  ╭────────────────╴  ╶────────────────╴  ╶────────────────╮
+  │ 15:22                W · NW · N                18°C   │
+  │ TO-DO                                                 │
+  │ ☐ print case         (centre kept clear)              │
+  │ 82%                       04:32                       │
+  ╰────────────────╴  ╶────────────────╴  ╶────────────────╯
 ```
 
 ## What it is for
@@ -20,9 +20,10 @@ For developers, techies and DIY makers who want glanceable information while the
 ## In the first release (v0.1.0)
 
 - **Widgets:** clock, timers (countdown, stopwatch, Pomodoro), headset battery and session time, notes and checklists, weather, heading strip.
-- **Themes:** Aegis (calm cyan visor), Neon Fault (red and cyan glitch), Phosphor (green terminal).
-- **Profiles:** Workbench, Desk and Roam, each with its own layout, theme and follow behaviour. Edit them and save your own.
-- **Follow modes:** lazy follow (default), locked to your head, or pinned in the room.
+- **Visor:** one curved surface with thin rails, no cards, and a clear centre for emergency alerts.
+- **Themes:** Aegis (calm teal), Neon Fault (violet street hacker), Phosphor (green terminal).
+- **Profiles:** Workbench, Desk and Roam, each with its own layout, theme and follow behaviour. Widgets sit in groups that you move between sections. Changes save automatically.
+- **Follow modes:** sway (locked to your head with a little play, default), lazy follow, locked, or pinned in the room.
 - **Controls:** Quest controllers. Hand tracking comes later.
 
 Limit to know about: Quest does not let apps draw over other apps, so the HUD is visible only while this app is open.
@@ -39,9 +40,11 @@ Limit to know about: Quest does not let apps draw over other apps, so the HUD is
 | Control | Action |
 | --- | --- |
 | Trigger on a widget button | Press it |
-| Left menu button | Edit mode: move, add and remove widgets; settings panel |
+| Left menu button | Edit mode: add, move, join, split, reorder and remove groups; settings panel |
 | Left thumbstick click | Next profile |
 | Right thumbstick click | Recentre the HUD in front of you |
+
+The menu button and right thumbstick click also acknowledge an alert.
 
 ## Building
 
@@ -49,7 +52,7 @@ You need Unity 6000.3.31f1 with Android Build Support, the [Unity CLI](https://u
 
 ```bash
 tools/test.sh             # logic tests
-tools/test.sh PlayMode    # scene tests; saves pictures of each profile to Logs/shots/
+tools/test.sh PlayMode    # scene tests; saves pictures to Logs/shots/
 tools/build.sh            # builds Builds/quest3hud.apk (about 8 minutes)
 tools/deploy.sh           # installs and launches on the connected headset
 ```
