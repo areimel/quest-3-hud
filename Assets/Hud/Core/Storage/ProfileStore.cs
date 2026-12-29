@@ -67,7 +67,7 @@ namespace Hud.Core
         /// <summary>False if the profile could not be written; it is still updated in memory.</summary>
         public bool Save(Profile p)
         {
-            if (p == null || string.IsNullOrEmpty(p.Id)) return false;
+            if (p == null || !IsSafeId(p.Id)) return false;
             p.Normalise();
             Add(p);
             if (userDir == null) return true;
@@ -93,7 +93,11 @@ namespace Hud.Core
             if (!HudJson.TryRead(HudJson.Write(Get(id)), out copy)) return null;
             copy.Name = string.IsNullOrWhiteSpace(newName) ? Get(id).Name + " copy" : newName.Trim();
             copy.Id = UniqueId(copy.Name);
-            return Save(copy) ? copy : null;
+            if (Save(copy)) return copy;
+            // Not on disk, so it must not stay in the list either.
+            profiles.Remove(copy.Id);
+            order.Remove(copy.Id);
+            return null;
         }
 
         public bool Rename(string id, string newName)
@@ -143,6 +147,16 @@ namespace Hud.Core
 
         string PathFor(string id) { return Path.Combine(userDir, id + ".json"); }
 
+        /// <summary>An id becomes a file name, so it may only hold letters, digits, '-' and '_'.</summary>
+        public static bool IsSafeId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 64) return false;
+            foreach (char c in id)
+                if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '-' && c != '_')
+                    return false;
+            return true;
+        }
+
         void Report(string message)
         {
             errors.Add(message);
@@ -151,7 +165,8 @@ namespace Hud.Core
 
         /// <summary>
         /// Copies a file that is about to be replaced or removed, if doing so would lose something:
-        /// a version 1 file to ".v1.bak", an unreadable one to ".bad". Each is written only once.
+        /// a version 1 file to ".v1.bak", one from a newer app to ".v3.bak" (its own number), an
+        /// unreadable one to ".bad". Each is written only once.
         /// False if the copy was needed and failed, so the original must be left alone.
         /// </summary>
         static bool KeepOriginal(string path)
@@ -163,6 +178,7 @@ namespace Hud.Core
                 string suffix;
                 if (!HudJson.TryReadFile(path, out old)) suffix = ".bad";
                 else if (old.Slots != null || old.Version < Profile.CurrentVersion) suffix = ".v1.bak";
+                else if (old.Version > Profile.CurrentVersion) suffix = ".v" + old.Version + ".bak";
                 else return true;
                 string backup = Path.ChangeExtension(path, suffix);
                 if (!File.Exists(backup)) File.Copy(path, backup);
@@ -204,9 +220,15 @@ namespace Hud.Core
             {
                 Profile p;
                 string error;
-                if (!HudJson.TryReadFile(path, out p, out error) || string.IsNullOrEmpty(p.Id))
+                if (!HudJson.TryReadFile(path, out p, out error) || !IsSafeId(p.Id))
                 {
-                    Report("Skipped " + Path.GetFileName(path) + ": " + (error ?? "it has no id."));
+                    Report("Skipped " + Path.GetFileName(path) + ": " + (error ?? "it has no usable id."));
+                    continue;
+                }
+                if (p.Version > Profile.CurrentVersion)
+                {
+                    // Reading it here would drop whatever the newer format added.
+                    Report("Skipped " + Path.GetFileName(path) + ": it was saved by a newer version of the app.");
                     continue;
                 }
                 p.Normalise();

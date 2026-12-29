@@ -22,9 +22,27 @@ namespace Hud
         public static AppState LoadState()
         {
             AppState state;
-            if (!HudJson.TryReadFile(StatePath, out state)) state = new AppState();
+            string error;
+            if (!HudJson.TryReadFile(StatePath, out state, out error))
+            {
+                KeepUnreadableState(error);
+                state = new AppState();
+            }
             state.Normalise();
             return state;
+        }
+
+        /// <summary>Notes and the timer live in this file, so one that cannot be read is kept, not overwritten.</summary>
+        static void KeepUnreadableState(string error)
+        {
+            try
+            {
+                if (!File.Exists(StatePath)) return;
+                File.Copy(StatePath, Path.ChangeExtension(StatePath, ".bad"), true);
+                Debug.LogWarning("[HUD] Could not read state.json (" + error + "). A copy was kept as state.bad.");
+            }
+            catch (IOException e) { Debug.LogWarning("[HUD] Could not read or copy state.json: " + e.Message); }
+            catch (UnauthorizedAccessException e) { Debug.LogWarning("[HUD] Could not read or copy state.json: " + e.Message); }
         }
 
         public static bool SaveState(AppState state) { return HudJson.TryWriteFile(StatePath, state); }

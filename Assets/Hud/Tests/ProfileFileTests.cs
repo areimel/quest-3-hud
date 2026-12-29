@@ -96,5 +96,50 @@ namespace Hud.Tests
                 Assert.AreEqual(groups, p.Groups.Count, file);
             }
         }
+
+        [Test]
+        public void Profiles_FromANewerApp_AreLeftAloneAndBackedUpBeforeAnOverwrite()
+        {
+            Directory.CreateDirectory(userDir);
+            string path = Path.Combine(userDir, "alpha.json");
+            string newer = "{ \"version\": 3, \"id\": \"alpha\", \"name\": \"From the future\", \"layers\": [ 1 ] }";
+            File.WriteAllText(path, newer);
+
+            var store = Store();
+            Assert.AreEqual("Alpha", store.Get("alpha").Name, "The shipped profile is used instead.");
+            Assert.AreEqual(1, store.Errors.Count);
+            Assert.AreEqual(newer, File.ReadAllText(path));
+
+            Assert.IsTrue(store.Save(store.Get("alpha")));
+            Assert.AreEqual(newer, File.ReadAllText(Path.Combine(userDir, "alpha.v3.bak")));
+        }
+
+        [TestCase("../state")]
+        [TestCase("a/b")]
+        [TestCase("a.b")]
+        [TestCase("")]
+        public void Profiles_AnIdThatIsNotAPlainFileName_IsNeverLoadedOrSaved(string id)
+        {
+            Directory.CreateDirectory(userDir);
+            File.WriteAllText(Path.Combine(userDir, "odd.json"), HudJson.Write(new Profile { Id = id, Name = "Odd" }));
+
+            var store = Store();
+            Assert.AreEqual(2, store.Ids.Count);
+            Assert.IsFalse(store.Save(new Profile { Id = id, Name = "Odd" }));
+            Assert.AreEqual(2, store.Ids.Count);
+            Assert.IsFalse(File.Exists(Path.Combine(root, "state.json")));
+        }
+
+        [Test]
+        public void Profiles_Duplicate_ThatCannotBeWritten_LeavesNoCopyBehind()
+        {
+            // A file where the folder should be makes every write fail.
+            Directory.CreateDirectory(root);
+            File.WriteAllText(userDir, "in the way");
+
+            var store = Store();
+            Assert.IsNull(store.Duplicate("alpha", "Copy"));
+            Assert.AreEqual(2, store.Ids.Count);
+        }
     }
 }

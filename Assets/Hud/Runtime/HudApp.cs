@@ -39,7 +39,8 @@ namespace Hud
 
         WidgetHost widgets;
         bool stateDirty;
-        float saveAt, nextTick;
+        float saveAt, nextTick, profileSaveAt;
+        Profile unsavedProfile;     // the last layout that could not be written
 
         void Awake()
         {
@@ -91,11 +92,17 @@ namespace Hud
             }
 
             if (stateDirty && Time.unscaledTime >= saveAt) Flush();
+            if (unsavedProfile != null && Time.unscaledTime >= profileSaveAt) SaveProfile(unsavedProfile);
         }
 
         void OnApplicationPause(bool paused)
         {
-            if (paused) Flush(); else nextTick = 0f;
+            if (paused)
+            {
+                Flush();
+                if (unsavedProfile != null) SaveProfile(unsavedProfile);
+            }
+            else nextTick = 0f;
         }
 
         void OnApplicationQuit() { Flush(); }
@@ -109,7 +116,24 @@ namespace Hud
             stateDirty = true;
         }
 
-        public void SaveActiveProfile() { Profiles.Save(Active); }
+        /// <summary>Saves the layout now. A failed save is reported once and retried, like shared content.</summary>
+        public void SaveActiveProfile() { SaveProfile(Active); }
+
+        void SaveProfile(Profile profile)
+        {
+            if (Profiles.Save(profile))
+            {
+                if (unsavedProfile == profile) unsavedProfile = null;
+                return;
+            }
+            if (unsavedProfile != profile)
+            {
+                Debug.LogWarning("[HUD] Could not save profile " + profile.Id + " to " + HudStorage.ProfilesDir);
+                if (Alerts != null) Alerts.Notify("Could not save this layout.");
+            }
+            unsavedProfile = profile;
+            profileSaveAt = Time.unscaledTime + SaveRetrySeconds;
+        }
 
         void Flush()
         {
