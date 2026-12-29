@@ -18,6 +18,11 @@ namespace Hud
         const float FrameMargin = 40f;
         const int FrameSortingOrder = -10;
         const int CentreSortingOrder = 40;
+        const int ToolLayerSortingOrder = 5;
+        const int ToolPanelSortingOrder = 25;
+        /// <summary>The tool panel's distance as a share of the centre zone's, so that its ray wins over the visor.</summary>
+        const float ToolPanelDepth = 0.9f;
+        const float ToolPanelSize = 360f;
 
         struct PlacedCanvas
         {
@@ -38,6 +43,18 @@ namespace Hud
 
         /// <summary>The flat, head-locked canvas for emergencies and tool overlays.</summary>
         public RectTransform CentreZone { get; private set; }
+
+        /// <summary>
+        /// Flat and head-locked, for what a visor mode draws over the room. Ignores the size setting, so
+        /// its angles stay true. Never catches the ray.
+        /// </summary>
+        public RectTransform ToolLayer { get; private set; }
+
+        /// <summary>
+        /// Flat and head-locked, for a visor mode's panels. Catches the ray, and looks the same size and
+        /// direction as <see cref="CentreZone"/> from a little nearer.
+        /// </summary>
+        public RectTransform ToolPanel { get; private set; }
 
         /// <summary>Covers the whole visor, behind the sections. Never catches the ray.</summary>
         public RectTransform Frame { get; private set; }
@@ -77,6 +94,17 @@ namespace Hud
 
             var centreRect = SectionLayout.Get(SectionId.Centre).Rect;
             CentreZone = NewCanvas("Centre zone", centre, centreRect, CentreSortingOrder, false);
+
+            ToolLayer = NewCanvas("Tool layer", centre, new FlatRect(0f, 0f, ToolPlane.Width, ToolPlane.Height),
+                ToolLayerSortingOrder, false);
+            ToolLayer.GetComponent<BaseRaycaster>().enabled = false;
+            var toolRotation = Quaternion.Euler(-ToolPlane.PitchDegrees, 0f, 0f);
+            ToolLayer.localRotation = toolRotation;
+            ToolLayer.localPosition = toolRotation * Vector3.forward;
+            ToolLayer.localScale = Vector3.one * Ui.MetresPerUnit;
+            ToolPanel = NewCanvas("Tool panel", centre, new FlatRect(0f, 0f, ToolPanelSize, ToolPanelSize),
+                ToolPanelSortingOrder, false);
+
             PlaceCentreZone();
         }
 
@@ -175,6 +203,10 @@ namespace Hud
             CentreZone.localRotation = rotation;
             CentreZone.localPosition = rotation * Vector3.forward * distance;
             CentreZone.localScale = Vector3.one * (Ui.MetresPerUnit * Scale);
+
+            ToolPanel.localRotation = rotation;
+            ToolPanel.localPosition = CentreZone.localPosition * ToolPanelDepth;
+            ToolPanel.localScale = CentreZone.localScale * ToolPanelDepth;
         }
 
         /// <summary>Everything is hidden until the HUD has been placed in front of a tracked head.</summary>
@@ -245,6 +277,8 @@ namespace Hud
             eventCamera = cam;
             foreach (var canvas in canvases) canvas.Transform.GetComponent<Canvas>().worldCamera = cam;
             CentreZone.GetComponent<Canvas>().worldCamera = cam;
+            ToolLayer.GetComponent<Canvas>().worldCamera = cam;
+            ToolPanel.GetComponent<Canvas>().worldCamera = cam;
             return true;
         }
 
