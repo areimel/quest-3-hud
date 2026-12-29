@@ -33,9 +33,9 @@ Scan is the first of several **visor modes**. Later modes (a thermal-style look,
 
 ## Constraints and research
 
-- **Camera frames:** OpenXR: Meta 2.5.1 (installed) supports AR Foundation image capture, CPU and GPU, after "Camera Image Support" is enabled on the *Meta Quest: Camera (Passthrough)* OpenXR feature. CPU capture needs Android API 32 (project min is 34). Horizon OS v74 or later. Permission `horizonos.permission.HEADSET_CAMERA`, asked at run time. Default 1280x960, narrower than the view; 20 to 40 ms latency. No simulator support.
-- **Detector:** Sentis (`com.unity.ai.inference` 2.6.1). No NPU on Quest; inference runs on the main thread and must be sliced over frames. A YOLO-class model with 80 everyday classes. Meta's own sample ships YOLOv9t weights from MultimediaTechLab/YOLO under MIT, so the repo stays MIT. Speed on the headset is unmeasured; the target is two or more detections a second at 72 Hz.
-- **Position in the room:** `ARRaycastManager` ray casts against the depth sensor (trackable type Depth).
+- **Camera frames:** OpenXR: Meta 2.5.1 (installed) supports AR Foundation image capture, CPU and GPU, after "Camera Image Support" is enabled on the *Meta Quest: Camera (Passthrough)* OpenXR feature. CPU capture needs Android API 32 (project min is 34). Horizon OS v74 or later. Permission `horizonos.permission.HEADSET_CAMERA`, asked at run time. Default 1280x960, narrower than the view; 20 to 40 ms latency. No simulator support. The package opens and closes the camera only by restarting passthrough, and once the permission is granted it would open the camera at launch unless the app clears the setting before the scene loads.
+- **Detector:** Sentis (`com.unity.ai.inference` 2.6.1). No NPU on Quest; inference runs on the main thread and must be sliced over frames. The model is **YOLOX-Tiny** (Apache-2.0, official ONNX release, 20 MB, 80 everyday classes, 416x416 input), so the repo stays MIT. YOLOX-Nano (3.7 MB) has the same shapes and is a drop-in fallback. The YOLOv9t file in Meta's sample is labelled MIT, but its node names and metadata match the GPL-3.0 YOLOv9 exporter, so it is not used. Speed on the headset is unmeasured; the target is two or more detections a second at 72 Hz.
+- **Position in the room:** `ARRaycastManager` ray casts against the depth sensor (trackable type Depth). They need the `com.oculus.permission.USE_SCENE` run-time permission.
 - **Server:** Unsloth Studio serves `/v1/chat/completions` (default port 8888) with `Authorization: Bearer <key>`, base64 `image_url` parts and `response_format` JSON schema. It needs `-H 0.0.0.0` and a multimodal model loaded. A LAN server is plain HTTP, so the app must allow cleartext.
 - **Project rules** (CLAUDE.md): HUD built from code; logic in `Hud.Core` with tests; one source of truth each; files under 300 to 400 lines; C# 9; no long coroutines on `HudApp`; the centre layer is built with `HudApp.FlatUi`.
 
@@ -55,7 +55,7 @@ For camera access, Meta's own SDK (MRUK `PassthroughCameraAccess`) was rejected:
 - When the bar fills, a **readout** appears: label, confidence, distance if known, and, if a server is set, "Analysing…" replaced by name, category, summary and a few detail lines, or a one-line reason it failed.
 - The readout has **Save**, **Catalog** and **Dismiss**, pressed with the ray.
 - **Catalog** lists saved scans, newest first, with picture, name and date; an entry opens to its full text and can be deleted.
-- Edit mode and emergency alerts suspend the mode's overlay; the camera stops while suspended.
+- Edit mode and emergency alerts suspend the mode's overlay and stop frames being fetched. The camera itself closes when the wearer leaves Scan mode, because closing it restarts passthrough and may flash (developer's call, open to review).
 - If the camera permission is refused or the camera is unavailable, Scan mode says so in the centre and does nothing else.
 
 ## Code design
@@ -121,6 +121,14 @@ For camera access, Meta's own SDK (MRUK `PassthroughCameraAccess`) was rejected:
 `Editor/`
 - A build step that enables Camera Image Support, declares the camera permission and allows cleartext HTTP. `HudSceneBuilder` adds `ARRaycastManager` to the XR rig.
 
+### Decisions made while building
+
+- The overlay is not drawn in `Rig.CentreZone` (too small, and owned by `AlertOverlay`). `HudRig` has two flat head-locked canvases: `ToolLayer` (1200 x 800, reticle and brackets, no ray) and `ToolPanel` (360 x 360, readout and catalog, takes the ray).
+- `Core/Layout/ToolPlane.cs` maps a camera-image box to the tool layer and gives the image point under the reticle, which is not the image centre.
+- The seam between the mode and its parts is `Runtime/Scan/ScanSources.cs` (`ICameraFeed`, `IObjectDetector`, `ICatalogPanel`), so scene tests run the real mode with fakes.
+- `Core/Scan/YoloxHead.cs` turns YOLOX output into the layout `DetectionDecoder` reads.
+- A scan saved before its description arrives is updated when it does. A new scan abandons the previous request.
+
 ### Data and privacy
 
 - Catalog: `<persistentDataPath>/scans/catalog.json` plus one JPEG per entry.
@@ -136,6 +144,5 @@ For camera access, Meta's own SDK (MRUK `PassthroughCameraAccess`) was rejected:
 ## Left to the builder
 
 - The exact detector file and its tensor layout; input size; how many layers to run per frame.
-- Whether the mode overlay uses `Rig.CentreZone` or a larger flat tool layer added to `HudRig`.
 - Layout of the readout, catalog and settings page within the comfort limits.
 - Crop size and JPEG quality sent to the server and stored in the catalog.

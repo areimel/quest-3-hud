@@ -49,8 +49,24 @@ namespace Hud
 
         public static ScanSources Create(HudApp app)
         {
-            // The camera, detector, catalog and describer are connected here.
-            return new ScanSources { TriggerHeld = () => app.Input.ScanHeld };
+            var detector = new ObjectDetector();
+            var sources = new ScanSources
+            {
+                Detector = detector,
+                Catalog = new CatalogPanel(app),
+                Describe = app.Services.Get<DescriberService>().Describe,
+                Save = app.Services.Get<CatalogService>().Save,
+                TriggerHeld = () => app.Input.ScanHeld
+            };
+            if (Application.isMobilePlatform)
+            {
+                var camera = new QuestCameraFeed(() => detector.IsIdle, new DepthLocator());
+                sources.Feed = camera;
+                sources.Distance = camera.Distance;
+            }
+            // Off the headset there is no camera, so the editor and the scene tests scan a photo.
+            else sources.Feed = new StillCameraFeed(() => detector.IsIdle);
+            return sources;
         }
     }
 }
