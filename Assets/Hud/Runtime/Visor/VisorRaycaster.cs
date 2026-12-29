@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using Hud.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.XR.Interaction.Toolkit.UI;
+
+namespace Hud
+{
+    /// <summary>
+    /// Makes the controller ray hit HUD elements where they are drawn. UGUI only knows the flat layout,
+    /// so this finds where the ray meets the curved glass, asks the stock ray-caster what lies at the
+    /// matching flat point, and reports the hit back on the glass so the visible ray ends there.
+    /// </summary>
+    /// <remarks>
+    /// Poking with a finger or controller tip is passed on unchanged and would act on the flat layout.
+    /// Drags within an element (sliders, scroll views) would need the same treatment; the HUD has none.
+    /// </remarks>
+    public sealed class VisorRaycaster : TrackedDeviceGraphicRaycaster
+    {
+        /// <summary>Half the length, in metres, of the short probe pushed through the flat canvas.</summary>
+        const float ProbeHalfLength = 0.01f;
+
+        static readonly List<Vector3> Probe = new List<Vector3>(2);
+
+        public static Matrix4x4 WorldToSurface { get; private set; } = Matrix4x4.identity;
+        public static Matrix4x4 SurfaceToWorld { get; private set; } = Matrix4x4.identity;
+        /// <summary>0 means the HUD is drawn flat, so the stock ray-cast is already right.</summary>
+        public static float Radius { get; private set; }
+
+        /// <summary>Set by the rig together with the shader globals, so hits always match the picture.</summary>
+        public static void SetSurface(Matrix4x4 worldToSurface, Matrix4x4 surfaceToWorld, float radius)
+        {
+            WorldToSurface = worldToSurface;
+            SurfaceToWorld = surfaceToWorld;
+            Radius = radius;
+        }
+
+        public override void Raycast(PointerEventData eventData, List<RaycastResult> resultAppendList)
+        {
+            var tracked = eventData as TrackedDeviceEventData;
+            if (tracked == null || tracked.rayPoints == null || Radius <= 0f || IsPoke(tracked))
+            {
+                base.Raycast(eventData, resultAppendList);
+                return;
+            }
+
+            var rayPoints = tracked.rayPoints;
+            for (int i = 1; i < rayPoints.Count; i++)
+            {
+                if (!RaycastSegment(tracked, rayPoints[i - 1], rayPoints[i], resultAppendList)) continue;
+                tracked.rayHitIndex = i;
+                return;
+            }
+        }
+
+        static bool IsPoke(TrackedDeviceEventData eventData)
+        {
+            var interactor = eventData.interactor;
+            TrackedDeviceModel model;
+            return interactor != null && interactor.TryGetUIModel(out model)
+                && model.interactionType == UIInteractionType.Poke;
+        }
+
+        bool RaycastSegment(TrackedDeviceEventData eventData, Vector3 from, Vector3 to, List<RaycastResult> results)
+        {
+            float depth = WorldToSurface.MultiplyPoint3x4(transform.position).z;
+            Vector3 origin = WorldToSurface.MultiplyPoint3x4(from);
+            Vector3 segment = WorldToSurface.MultiplyPoint3x4(to) - origin;
+            float u, v, distance;
+            if (!VisorSurface.Raycast(ToCore(origin), ToCore(segment), depth, Radius, out u, out v, out distance)) return false;
+            if (distance > segment.magnitude) return false;
+
+            var flat = new Vector3(u / VisorSurface.UnitsPerMetre, v / VisorSurface.UnitsPerMetre, depth);
+            int firstNew = results.Count;
+            CastProbe(eventData, SurfaceToWorld.MultiplyPoint3x4(flat), results);
+            if (results.Count == firstNew) return false;
+
+            Vector3 bent = origin + segment.normalized * distance;
+            Vector3 worldPosition = SurfaceToWorld.MultiplyPoint3x4(bent);
+            Vector3 towardsCentre = new Vector3(0f, 0f, -Radius) - bent;
+            Vector3 worldNormal = SurfaceToWorld.MultiplyVector(towardsCentre).normalized;
+            float worldDistance = Vector3.Distance(from, worldPosition);
+            var viewer = eventCamera;
+            for (int i = firstNew; i < results.Count; i++)
+            {
+                var result = results[i];
+                result.worldPosition = worldPosition;
+                result.worldNormal = worldNormal;
+                result.distance = worldDistance;
+                if (viewer != null) result.screenPosition = viewer.WorldToScreenPoint(worldPosition);
+                results[i] = result;
+            }
+            return true;
+        }
+
+        /// <summary>Runs the stock ray-cast straight through one point of the flat canvas.</summary>
+        void CastProbe(TrackedDeviceEventData eventData, Vector3 flatWorldPoint, List<RaycastResult> results)
+        {
+            Vector3 offset = transform.forward * ProbeHalfLength;
+            Probe.Clear();
+            Probe.Add(flatWorldPoint - offset);
+            Probe.Add(flatWorldPoint + offset);
+
+            var rayPoints = eventData.rayPoints;
+            int rayHitIndex = eventData.rayHitIndex;
+            eventData.rayPoints = Probe;
+            try
+            {
+                base.Raycast(eventData, results);
+            }
+            finally
+            {
+                eventData.rayPoints = rayPoints;
+                eventData.rayHitIndex = rayHitIndex;
+            }
+        }
+
+        static System.Numerics.Vector3 ToCore(Vector3 v) { return new System.Numerics.Vector3(v.x, v.y, v.z); }
+    }
+}

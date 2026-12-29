@@ -2,13 +2,13 @@ using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace Hud
 {
     /// <summary>
-    /// The HUD's body in the world: one small world-space canvas per slot, arranged on a curve around
-    /// the wearer, plus the follow behaviour (lazy, locked or room-pinned).
+    /// The HUD's body in the world: one small world-space canvas per slot, all lying flat on one plane
+    /// that the visor shaders bend around the wearer, plus the follow behaviour (lazy, locked or
+    /// room-pinned).
     /// </summary>
     public sealed class HudRig : MonoBehaviour
     {
@@ -17,9 +17,19 @@ namespace Hud
         const float PositionEaseSeconds = 0.12f;
         /// <summary>Longest wait for head tracking before showing the HUD anyway.</summary>
         const float TrackingWaitSeconds = 8f;
+        const float DefaultCurveRadius = 0.8f;
+
+        /// <summary>A canvas and its place on the visor plane, in rig units before the HUD scale.</summary>
+        struct PlacedCanvas
+        {
+            public RectTransform Rect;
+            public Vector2 Position;
+            public float Depth;
+        }
 
         readonly Dictionary<SlotId, RectTransform> slots = new Dictionary<SlotId, RectTransform>();
-        readonly List<RectTransform> canvases = new List<RectTransform>();
+        readonly List<PlacedCanvas> canvases = new List<PlacedCanvas>();
+        Transform visor;
         Camera eventCamera;
         readonly FollowState followState = new FollowState();
         FollowSettings settings = new FollowSettings();
@@ -30,8 +40,18 @@ namespace Hud
 
         public RectTransform Slot(SlotId id) { return slots[id]; }
 
+        /// <summary>Radius of the curved visor in rig units; smaller curves more.</summary>
+        public float CurveRadius { get; set; } = DefaultCurveRadius;
+
         public void Build()
         {
+            // The surface frame: origin at the visor's apex, tilted down along the centre line.
+            visor = new GameObject("Visor").transform;
+            visor.gameObject.layer = gameObject.layer;
+            visor.SetParent(transform, false);
+            visor.localRotation = Quaternion.Euler(-VisorSurface.CentreLinePitchDegrees, 0f, 0f);
+            visor.localPosition = visor.localRotation * Vector3.forward * SlotLayout.ReferenceDistance;
+
             foreach (var spec in SlotLayout.All)
             {
                 var size = new Vector2(spec.WidthAt(SlotLayout.ReferenceDistance), spec.HeightAt(SlotLayout.ReferenceDistance)) / Ui.MetresPerUnit;
@@ -47,8 +67,7 @@ namespace Hud
         {
             settings = follow;
             if (placed) transform.localScale = Vector3.one * follow.Distance;
-            float canvasScale = Ui.MetresPerUnit * follow.Scale;
-            foreach (var canvas in canvases) canvas.localScale = Vector3.one * canvasScale;
+            foreach (var canvas in canvases) Place(canvas);
             Recentre();
         }
 
@@ -60,17 +79,17 @@ namespace Hud
         }
 
         /// <summary>
-        /// Adds a world-space canvas that moves with the HUD. Angles are from the HUD centre line;
+        /// Adds a world-space canvas that moves with the HUD. Angles are from the rig's forward axis;
         /// <paramref name="depth"/> below 1 brings it nearer than the widgets so it draws in front and
         /// takes the controller ray first (used by edit mode and the settings panel).
         /// </summary>
         public RectTransform AddCanvas(string name, float yaw, float pitch, Vector2 size, float depth = 1f, int sortingOrder = 0)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
-                typeof(TrackedDeviceGraphicRaycaster), typeof(CanvasGroup));
+                typeof(VisorRaycaster), typeof(CanvasGroup));
             go.layer = gameObject.layer;
             var rt = (RectTransform)go.transform;
-            rt.SetParent(transform, false);
+            rt.SetParent(visor, false);
 
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -80,17 +99,28 @@ namespace Hud
             scaler.dynamicPixelsPerUnit = 4f;
             scaler.referencePixelsPerUnit = 100f;
 
-            float x, y, z;
-            SlotLayout.Direction(yaw, pitch, out x, out y, out z);
-            var direction = new Vector3(x, y, z);
-            rt.localPosition = direction * (SlotLayout.ReferenceDistance * depth);
-            rt.localRotation = Quaternion.LookRotation(direction, Vector3.up);
             rt.sizeDelta = size;
-            rt.localScale = Vector3.one * (Ui.MetresPerUnit * settings.Scale);
+            var placement = new PlacedCanvas
+            {
+                Rect = rt,
+                Position = new Vector2(yaw, pitch - VisorSurface.CentreLinePitchDegrees)
+                    * (VisorSurface.UnitsPerDegree * Ui.MetresPerUnit),
+                Depth = (depth - 1f) * SlotLayout.ReferenceDistance
+            };
+            Place(placement);
             canvas.sortingOrder = sortingOrder;
             canvas.worldCamera = eventCamera;
-            canvases.Add(rt);
+            canvases.Add(placement);
             return rt;
+        }
+
+        /// <summary>Scaling moves canvases as well as resizing them, so the layout grows as a whole.</summary>
+        void Place(PlacedCanvas canvas)
+        {
+            Vector2 position = canvas.Position * settings.Scale;
+            canvas.Rect.localPosition = new Vector3(position.x, position.y, canvas.Depth);
+            canvas.Rect.localRotation = Quaternion.identity;
+            canvas.Rect.localScale = Vector3.one * (Ui.MetresPerUnit * settings.Scale);
         }
 
         /// <summary>Holds the HUD still, so aiming at a slot in edit mode does not make it move away.</summary>
@@ -100,6 +130,26 @@ namespace Hud
         void OnDisable() { Application.onBeforeRender -= OnBeforeRender; }
 
         void LateUpdate()
+        {
+            Follow();
+            PublishSurface();
+        }
+
+        /// <summary>
+        /// Tells the shaders and the ray-caster where the visor is. Must run after every change of
+        /// pose, or the HUD is bent around where the visor used to be.
+        /// </summary>
+        void PublishSurface()
+        {
+            // While hidden the rig has zero scale, which has no usable inverse.
+            if (!placed) return;
+            float radius = VisorMaterials.Available ? CurveRadius : 0f;
+            Matrix4x4 worldToSurface = visor.worldToLocalMatrix, surfaceToWorld = visor.localToWorldMatrix;
+            VisorMaterials.SetGlobals(worldToSurface, surfaceToWorld, radius);
+            VisorRaycaster.SetSurface(worldToSurface, surfaceToWorld, radius);
+        }
+
+        void Follow()
         {
             if (head == null)
             {
@@ -161,6 +211,7 @@ namespace Hud
         {
             if (placed && !Frozen && head != null && settings.Mode == FollowMode.Locked)
                 transform.SetPositionAndRotation(head.position, head.rotation);
+            PublishSurface();
         }
     }
 }

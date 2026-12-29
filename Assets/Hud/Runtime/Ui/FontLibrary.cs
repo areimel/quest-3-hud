@@ -18,7 +18,7 @@ namespace Hud
         /// <summary>Returns the named font, or TextMeshPro's default if it is missing.</summary>
         public static TMP_FontAsset Get(string name)
         {
-            if (string.IsNullOrEmpty(name)) return TMP_Settings.defaultFontAsset;
+            if (string.IsNullOrEmpty(name)) return Bent(TMP_Settings.defaultFontAsset);
             TMP_FontAsset asset;
             if (Cache.TryGetValue(name, out asset) && asset != null) return asset;
 
@@ -40,7 +40,13 @@ namespace Hud
                 var fallback = TMP_Settings.defaultFontAsset;
                 if (fallback != null) asset.fallbackFontAssetTable = new List<TMP_FontAsset> { fallback };
             }
-            Cache[name] = asset;
+            Cache[name] = Bent(asset);
+            return asset;
+        }
+
+        static TMP_FontAsset Bent(TMP_FontAsset asset)
+        {
+            VisorMaterials.ApplyTo(asset);
             return asset;
         }
     }

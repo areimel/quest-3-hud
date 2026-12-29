@@ -105,13 +105,13 @@ namespace Hud
         public RectTransform Panel(RectTransform parent, float padding = Padding)
         {
             var plate = Stretch(Node(parent, "Backplate"));
-            var plateImage = plate.gameObject.AddComponent<Image>();
+            var plateImage = AddImage(plate);
             Shape(plateImage, fillSprite, Backplate);
 
             if (Theme.StrokeWidth > 0f)
             {
                 var outline = Stretch(Node(parent, "Outline"));
-                var outlineImage = outline.gameObject.AddComponent<Image>();
+                var outlineImage = AddImage(outline);
                 Shape(outlineImage, outlineSprite, Primary);
                 outlineImage.raycastTarget = false;
             }
@@ -198,7 +198,7 @@ namespace Hud
         public Image Block(Transform parent, Color color, bool shaped = false)
         {
             var rt = Node(parent, "Block");
-            var image = rt.gameObject.AddComponent<Image>();
+            var image = AddImage(rt);
             if (shaped) Shape(image, smallFill, color); else image.color = color;
             image.raycastTarget = false;
             return image;
@@ -242,13 +242,13 @@ namespace Hud
         public Button Button(Transform parent, string label, Action onClick, bool emphasised = false, TextStyle style = TextStyle.Small)
         {
             var rt = Node(parent, "Button " + label);
-            var background = rt.gameObject.AddComponent<Image>();
+            var background = AddImage(rt);
             Color resting = emphasised ? Primary : new Color(Primary.r, Primary.g, Primary.b, 0.16f);
             Shape(background, emphasised ? smallFill : smallOutline, emphasised ? Primary : Primary);
             if (!emphasised)
             {
                 // Outline plus a faint fill so the whole area reads as pressable and catches the ray.
-                var fill = Stretch(Node(rt, "Fill")).gameObject.AddComponent<Image>();
+                var fill = AddImage(Stretch(Node(rt, "Fill")));
                 Shape(fill, smallFill, resting);
             }
 
@@ -283,11 +283,11 @@ namespace Hud
         public Button Checkbox(Transform parent, bool on, Action onClick, float size = 14f)
         {
             var rt = Node(parent, "Checkbox");
-            var box = rt.gameObject.AddComponent<Image>();
+            var box = AddImage(rt);
             Shape(box, smallOutline, Primary);
-            var hit = Stretch(Node(rt, "Hit"), -4f, -4f, -4f, -4f).gameObject.AddComponent<Image>();
+            var hit = AddImage(Stretch(Node(rt, "Hit"), -4f, -4f, -4f, -4f));
             hit.color = Color.clear;                         // larger invisible target for the ray
-            var mark = Stretch(Node(rt, "Mark"), 3f, 3f, 3f, 3f).gameObject.AddComponent<Image>();
+            var mark = AddImage(Stretch(Node(rt, "Mark"), 3f, 3f, 3f, 3f));
             Shape(mark, smallFill, Primary);
             mark.raycastTarget = false;
             mark.enabled = on;
@@ -306,6 +306,15 @@ namespace Hud
         {
             var mark = checkbox.transform.Find("Mark");
             if (mark != null) mark.GetComponent<Image>().enabled = on;
+        }
+
+        /// <summary>The only way the kit makes an Image, so that every one follows the visor's curve.</summary>
+        static Image AddImage(RectTransform rt)
+        {
+            var image = rt.gameObject.AddComponent<Image>();
+            image.material = VisorMaterials.Ui;
+            rt.gameObject.AddComponent<VisorMeshEffect>();
+            return image;
         }
 
         static void Shape(Image image, Sprite sprite, Color color)
