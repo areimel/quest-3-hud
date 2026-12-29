@@ -267,7 +267,11 @@ namespace Hud
             if (onClick != null) button.onClick.AddListener(() => onClick());
 
             var text = Label(rt, label, style, TextAlignmentOptions.Center, emphasised ? Backplate : Accent);
-            if (emphasised) text.color = new Color(Backplate.r, Backplate.g, Backplate.b, 1f);
+            if (emphasised)
+            {
+                text.color = new Color(Backplate.r, Backplate.g, Backplate.b, 1f);
+                text.font = fontBold;
+            }
             Stretch(text.rectTransform, 4f, 1f, 4f, 1f);
 
             float height = FontSize(style) + 10f;

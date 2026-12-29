@@ -78,7 +78,7 @@ namespace Hud.Tests
         [TestCase(18f)]
         public void InsideTheDeadZone_HoldsStill(float headYaw)
         {
-            var settings = new FollowSettings();
+            var settings = new FollowSettings { DeadZoneDegrees = 18f };
             var state = StartAt(0f, settings);
 
             Run(state, headYaw, settings, 144);
@@ -91,7 +91,7 @@ namespace Hud.Tests
         [TestCase(-19f)]
         public void BeyondTheDeadZone_StartsRecentring(float headYaw)
         {
-            var settings = new FollowSettings();
+            var settings = new FollowSettings { DeadZoneDegrees = 18f };
             var state = StartAt(0f, settings);
 
             float yaw = FollowMath.StepLazyYaw(state, headYaw, settings, Frame);
@@ -103,7 +103,7 @@ namespace Hud.Tests
         [Test]
         public void Recentring_ConvergesThenStops_AndIgnoresASmallTurn()
         {
-            var settings = new FollowSettings();
+            var settings = new FollowSettings { DeadZoneDegrees = 18f };
             var state = StartAt(0f, settings);
 
             Run(state, 40f, settings, 144);
@@ -120,7 +120,7 @@ namespace Hud.Tests
         [Test]
         public void Recentring_KeepsGoingInsideTheDeadZone_UntilSettled()
         {
-            var settings = new FollowSettings();
+            var settings = new FollowSettings { DeadZoneDegrees = 18f };
             var state = StartAt(0f, settings);
             Run(state, 30f, settings, 10);
             Assert.That(FollowMath.DeltaAngle(state.YawDegrees, 30f), Is.InRange(FollowMath.SettleDegrees, 18f));
@@ -132,7 +132,7 @@ namespace Hud.Tests
         [TestCase(10f, 340f)]
         public void Recentring_TakesTheShortWayAcrossTheWrap(float start, float target)
         {
-            var settings = new FollowSettings();
+            var settings = new FollowSettings { DeadZoneDegrees = 18f };
             var state = StartAt(start, settings);
             float total = Math.Abs(FollowMath.DeltaAngle(start, target));
 
@@ -174,6 +174,42 @@ namespace Hud.Tests
             Assert.AreEqual(3f, high.EaseSeconds);
             Assert.AreEqual(FollowSettings.MaxDistance, high.Distance);
             Assert.AreEqual(FollowSettings.MaxScale, high.Scale);
+        }
+
+        [Test]
+        public void LazyPitch_HoldsInsideDeadZone_ThenFollowsAndSettles()
+        {
+            var settings = new FollowSettings { PitchDeadZoneDegrees = 15f, EaseSeconds = 0.4f };
+            var state = new FollowState();
+            FollowMath.Snap(state, 0f, 0f);
+
+            for (int i = 0; i < 72; i++) FollowMath.StepLazyPitch(state, -10f, settings, 1f / 72f);
+            Assert.AreEqual(0f, state.PitchDegrees, 0.001f, "A small nod must not move the HUD.");
+
+            for (int i = 0; i < 144; i++) FollowMath.StepLazyPitch(state, -45f, settings, 1f / 72f);
+            Assert.AreEqual(-45f, state.PitchDegrees, FollowMath.SettleDegrees + 0.01f);
+            Assert.IsFalse(state.PitchRecentering);
+        }
+
+        [Test]
+        public void LazyPitch_IsClampedSoTheHudNeverGoesOverheadOrUnderfoot()
+        {
+            var settings = new FollowSettings();
+            var state = new FollowState();
+            FollowMath.Snap(state, 0f, 0f);
+            for (int i = 0; i < 300; i++) FollowMath.StepLazyPitch(state, -89f, settings, 1f / 72f);
+            Assert.GreaterOrEqual(state.PitchDegrees, FollowMath.MinPitch - 0.01f);
+            for (int i = 0; i < 300; i++) FollowMath.StepLazyPitch(state, 80f, settings, 1f / 72f);
+            Assert.LessOrEqual(state.PitchDegrees, FollowMath.MaxPitch + 0.01f);
+        }
+
+        [Test]
+        public void Snap_ClampsPitch()
+        {
+            var state = new FollowState();
+            FollowMath.Snap(state, 90f, -85f);
+            Assert.AreEqual(FollowMath.MinPitch, state.PitchDegrees, 0.001f);
+            Assert.AreEqual(90f, state.YawDegrees, 0.001f);
         }
     }
 }

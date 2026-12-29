@@ -10,6 +10,7 @@ namespace Hud
     public sealed class TextEntryService : IHudService
     {
         TouchScreenKeyboard keyboard;
+        string initialText;
         Action<string> onDone;
 
         public bool IsOpen { get { return keyboard != null; } }
@@ -24,6 +25,7 @@ namespace Hud
             keyboard = TouchScreenKeyboard.Open(initial ?? "", TouchScreenKeyboardType.Default, false, false, false, false, "", maxLength);
             if (keyboard == null) return false;
             onDone = done;
+            initialText = initial ?? "";
             return true;
         }
 
@@ -37,7 +39,12 @@ namespace Hud
             var callback = onDone;
             keyboard = null;
             onDone = null;
-            if (status == TouchScreenKeyboard.Status.Done && callback != null) callback(text);
+            // Some headset keyboards report LostFocus rather than Done when dismissed; keep what was
+            // typed in that case instead of silently dropping it.
+            bool accepted = status == TouchScreenKeyboard.Status.Done
+                || (status == TouchScreenKeyboard.Status.LostFocus && !string.IsNullOrEmpty(text) && text != initialText);
+            Debug.Log("[HUD] Keyboard closed with status " + status);
+            if (accepted && callback != null) callback(text);
         }
     }
 }

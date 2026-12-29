@@ -2,7 +2,7 @@
   "id": "workbench",
   "name": "Workbench",
   "themeId": "aegis",
-  "follow": { "mode": "Lazy", "deadZoneDegrees": 18, "easeSeconds": 0.4, "distance": 1.0, "scale": 1.0 },
+  "follow": { "mode": "Lazy", "deadZoneDegrees": 30, "easeSeconds": 0.4, "distance": 1.0, "scale": 1.0 },
   "slots": {
     "TopLeft": { "widget": "clock" },
     "TopRight": { "widget": "battery" },

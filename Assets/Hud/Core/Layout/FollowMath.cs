@@ -9,7 +9,9 @@ namespace Hud.Core
     {
         public FollowMode Mode { get; set; } = FollowMode.Lazy;
         /// <summary>How far the head may turn before a lazy HUD starts to re-centre.</summary>
-        public float DeadZoneDegrees { get; set; } = 18f;
+        public float DeadZoneDegrees { get; set; } = 30f;
+        /// <summary>How far the head may tilt up or down before a lazy HUD follows it.</summary>
+        public float PitchDeadZoneDegrees { get; set; } = 15f;
         /// <summary>Roughly how long a lazy re-centre takes.</summary>
         public float EaseSeconds { get; set; } = 0.4f;
         /// <summary>Viewing distance in metres.</summary>
@@ -22,6 +24,7 @@ namespace Hud.Core
         public void Clamp()
         {
             DeadZoneDegrees = FollowMath.Clamp(DeadZoneDegrees, 0f, 60f);
+            PitchDeadZoneDegrees = FollowMath.Clamp(PitchDeadZoneDegrees, 0f, 45f);
             EaseSeconds = FollowMath.Clamp(EaseSeconds, 0.05f, 3f);
             Distance = FollowMath.Clamp(Distance, MinDistance, MaxDistance);
             Scale = FollowMath.Clamp(Scale, MinScale, MaxScale);
@@ -33,6 +36,9 @@ namespace Hud.Core
     {
         public float YawDegrees;
         public bool Recentering;
+        /// <summary>Positive looks up.</summary>
+        public float PitchDegrees;
+        public bool PitchRecentering;
         public bool Initialised;
     }
 
@@ -40,6 +46,8 @@ namespace Hud.Core
     {
         /// <summary>A re-centre stops once the HUD is this close to the head direction.</summary>
         public const float SettleDegrees = 1f;
+        /// <summary>A lazy HUD tilts with the head only this far, so it never ends up overhead or underfoot.</summary>
+        public const float MinPitch = -60f, MaxPitch = 20f;
 
         public static float Clamp(float v, float min, float max) { return v < min ? min : (v > max ? max : v); }
 
@@ -69,9 +77,7 @@ namespace Hud.Core
         {
             if (!state.Initialised)
             {
-                state.YawDegrees = headYaw;
-                state.Initialised = true;
-                state.Recentering = false;
+                Snap(state, headYaw, state.PitchDegrees);
                 return state.YawDegrees;
             }
 
@@ -86,11 +92,32 @@ namespace Hud.Core
             return state.YawDegrees;
         }
 
+        /// <summary>
+        /// Advances a lazy-follow pitch the same way as yaw: the HUD stays level until the head tilts
+        /// past the dead zone (looking down at a bench), then eases to follow, within fixed limits.
+        /// </summary>
+        public static float StepLazyPitch(FollowState state, float headPitch, FollowSettings settings, float deltaTime)
+        {
+            if (!state.Initialised) return state.PitchDegrees;
+            float target = Clamp(headPitch, MinPitch, MaxPitch);
+            float delta = target - state.PitchDegrees;
+            if (!state.PitchRecentering && Math.Abs(delta) > settings.PitchDeadZoneDegrees) state.PitchRecentering = true;
+
+            if (state.PitchRecentering)
+            {
+                state.PitchDegrees += delta * EaseFraction(settings.EaseSeconds, deltaTime);
+                if (Math.Abs(target - state.PitchDegrees) <= SettleDegrees) state.PitchRecentering = false;
+            }
+            return state.PitchDegrees;
+        }
+
         /// <summary>Snaps the follow state onto the head direction (used by recentre and mode changes).</summary>
-        public static void Snap(FollowState state, float headYaw)
+        public static void Snap(FollowState state, float headYaw, float headPitch = 0f)
         {
             state.YawDegrees = headYaw;
+            state.PitchDegrees = Clamp(headPitch, MinPitch, MaxPitch);
             state.Recentering = false;
+            state.PitchRecentering = false;
             state.Initialised = true;
         }
     }

@@ -15,6 +15,8 @@ namespace Hud
         /// <summary>Pitch of the centre zone used for brief alerts, in degrees.</summary>
         public const float CentreZonePitch = -8f;
         const float PositionEaseSeconds = 0.12f;
+        /// <summary>Longest wait for head tracking before showing the HUD anyway.</summary>
+        const float TrackingWaitSeconds = 8f;
 
         readonly Dictionary<SlotId, RectTransform> slots = new Dictionary<SlotId, RectTransform>();
         readonly List<RectTransform> canvases = new List<RectTransform>();
@@ -35,7 +37,7 @@ namespace Hud
                 var size = new Vector2(spec.WidthAt(SlotLayout.ReferenceDistance), spec.HeightAt(SlotLayout.ReferenceDistance)) / Ui.MetresPerUnit;
                 slots[spec.Id] = AddCanvas("Slot " + spec.Id, spec.YawDegrees, spec.PitchDegrees, size);
             }
-            CentreZone = AddCanvas("Centre zone", 0f, CentreZonePitch, new Vector2(300f, 90f), 1f, 30);
+            CentreZone = AddCanvas("Centre zone", 0f, CentreZonePitch, new Vector2(300f, 90f), 0.9f, 30);
         }
 
         /// <summary>Size of a slot's canvas in canvas units.</summary>
@@ -44,7 +46,7 @@ namespace Hud
         public void Apply(FollowSettings follow)
         {
             settings = follow;
-            transform.localScale = Vector3.one * follow.Distance;
+            if (placed) transform.localScale = Vector3.one * follow.Distance;
             float canvasScale = Ui.MetresPerUnit * follow.Scale;
             foreach (var canvas in canvases) canvas.localScale = Vector3.one * canvasScale;
             Recentre();
@@ -91,6 +93,12 @@ namespace Hud
             return rt;
         }
 
+        /// <summary>Holds the HUD still, so aiming at a slot in edit mode does not make it move away.</summary>
+        public bool Frozen { get; set; }
+
+        void OnEnable() { Application.onBeforeRender += OnBeforeRender; }
+        void OnDisable() { Application.onBeforeRender -= OnBeforeRender; }
+
         void LateUpdate()
         {
             if (head == null)
@@ -102,9 +110,24 @@ namespace Hud
                 foreach (var canvas in GetComponentsInChildren<Canvas>(true)) canvas.worldCamera = cam;
             }
 
-            float headYaw = head.eulerAngles.y;
-            float dt = Time.unscaledDeltaTime;
+            if (!placed)
+            {
+                // Stay hidden until the headset reports a real pose, or the HUD would be placed at the
+                // rig origin (possibly on the floor) and a room-pinned profile would stay there.
+                if (!HeadPose.IsTracked() && Time.realtimeSinceStartup < TrackingWaitSeconds)
+                {
+                    transform.localScale = Vector3.zero;
+                    return;
+                }
+                transform.localScale = Vector3.one * settings.Distance;
+                FollowMath.Snap(followState, HeadPose.Yaw(head), settings.Mode == FollowMode.Lazy ? HeadPose.Pitch(head) : 0f);
+                transform.SetPositionAndRotation(head.position, FollowRotation());
+                placed = true;
+                return;
+            }
+            if (Frozen) return;
 
+            float dt = Time.unscaledDeltaTime;
             switch (settings.Mode)
             {
                 case FollowMode.Locked:
@@ -112,18 +135,32 @@ namespace Hud
                     break;
 
                 case FollowMode.RoomPinned:
-                    if (!placed) transform.SetPositionAndRotation(head.position, Quaternion.Euler(0f, headYaw, 0f));
                     break;
 
                 default:
-                    float yaw = FollowMath.StepLazyYaw(followState, headYaw, settings, dt);
-                    Vector3 position = placed
-                        ? Vector3.Lerp(transform.position, head.position, FollowMath.EaseFraction(PositionEaseSeconds, dt))
-                        : head.position;
-                    transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+                    FollowMath.StepLazyYaw(followState, HeadPose.Yaw(head), settings, dt);
+                    FollowMath.StepLazyPitch(followState, HeadPose.Pitch(head), settings, dt);
+                    Vector3 position = Vector3.Lerp(transform.position, head.position, FollowMath.EaseFraction(PositionEaseSeconds, dt));
+                    transform.SetPositionAndRotation(position, FollowRotation());
                     break;
             }
-            placed = true;
+        }
+
+        Quaternion FollowRotation()
+        {
+            if (settings.Mode == FollowMode.Locked) return head.rotation;
+            return Quaternion.Euler(-followState.PitchDegrees, followState.YawDegrees, 0f);
+        }
+
+        /// <summary>
+        /// The camera pose is refreshed once more just before rendering. A locked HUD must follow that
+        /// final pose or it visibly shimmers against the view.
+        /// </summary>
+        [BeforeRenderOrder(100)]
+        void OnBeforeRender()
+        {
+            if (placed && !Frozen && head != null && settings.Mode == FollowMode.Locked)
+                transform.SetPositionAndRotation(head.position, head.rotation);
         }
     }
 }

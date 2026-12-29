@@ -105,7 +105,7 @@ namespace Hud
                 return;
             }
 
-            float heading = HeadingMath.Heading(head.transform.eulerAngles.y, State.NorthYawDegrees);
+            float heading = HeadingMath.Heading(HeadPose.Yaw(head.transform), State.NorthYawDegrees);
             DrawTape(heading);
 
             // Rounded the same way FormatBearing does it, so the string is only built on a change.
@@ -176,7 +176,7 @@ namespace Hud
         void SetNorth()
         {
             if (!FindHead()) return;
-            State.NorthYawDegrees = head.transform.eulerAngles.y;
+            State.NorthYawDegrees = HeadPose.Yaw(head.transform);
             Ctx.SaveState();
         }
     }

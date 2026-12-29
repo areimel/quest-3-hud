@@ -2,7 +2,7 @@
   "id": "roam",
   "name": "Roam",
   "themeId": "neon-fault",
-  "follow": { "mode": "Lazy", "deadZoneDegrees": 22, "easeSeconds": 0.5, "distance": 1.0, "scale": 1.0 },
+  "follow": { "mode": "Lazy", "deadZoneDegrees": 30, "easeSeconds": 0.5, "distance": 1.0, "scale": 1.0 },
   "slots": {
     "TopLeft": { "widget": "clock" },
     "TopCenter": { "widget": "heading" },

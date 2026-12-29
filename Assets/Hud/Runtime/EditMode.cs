@@ -51,6 +51,7 @@ namespace Hud
             ResetSelection();
             shownProfile = app.Active;
             app.SetWidgetsDimmed(true);
+            app.Rig.Frozen = true;
 
             foreach (var spec in SlotLayout.All)
             {
@@ -74,6 +75,7 @@ namespace Hud
             IsActive = false;
             ResetSelection();
             app.SetWidgetsDimmed(false);
+            app.Rig.Frozen = false;
             foreach (var overlay in overlays.Values)
             {
                 Ui.Clear(overlay);
