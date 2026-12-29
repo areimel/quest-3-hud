@@ -5,12 +5,12 @@ A video-game-style heads-up display for the real world. A Unity app for Meta Que
 > **Status: early development.** The design is written; the app is not built yet. See [PRD.md](PRD.md) for the full plan and build phases.
 
 ```
- ┌ 12:47 Tue ── 82% ───────── ◄ N ─ NE ─ E ► ─────────── 18°C ☁ ┐
+ ┌ 12:47 Tue ──────────────── ◄ N ─ NE ─ E ► ─────────── 18°C ☁ ┐
  │ TODO                                                         │
  │ ☑ flash fw                                                   │
  │ ☐ print case             (centre kept clear)                 │
  │                                                              │
- └ NOTES ────────────── ⏱ 04:32 solder cure ─────────── PROFILE ┘
+ └ NOTES ────────────── ⏱ 04:32 solder cure ──────────── 🔋 82% ┘
 ```
 
 ## What it is for

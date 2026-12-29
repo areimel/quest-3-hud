@@ -71,16 +71,17 @@ Items marked *unverified* come from documentation or reports and are not yet tes
 ### 6.1 The HUD
 
 ```
- ┌ 12:47 Tue ── 82% ───────── ◄ N ─ NE ─ E ► ─────────── 18°C ☁ ┐
+ ┌ 12:47 Tue ──────────────── ◄ N ─ NE ─ E ► ─────────── 18°C ☁ ┐
  │ TODO                                                         │
  │ ☑ flash fw                                                   │
  │ ☐ print case             (centre kept clear)                 │
  │                                                              │
- └ NOTES ────────────── ⏱ 04:32 solder cure ─────────── PROFILE ┘
+ └ NOTES ────────────── ⏱ 04:32 solder cure ──────────── 🔋 82% ┘
 ```
 
 - Widgets live in **eight slots** on a curved surface about 1 m from the wearer: top-left, top-centre, top-right, left, right, bottom-left, bottom-centre, bottom-right. The centre is kept clear and is used only for brief critical alerts (for example a timer finishing).
 - A slot holds one widget. A profile may leave slots empty.
+- Slots come in three sizes: **corner** (four), **edge** (left, right) and **strip** (top-centre, bottom-centre). Each widget declares which sizes it supports; edit mode refuses a drop into an unsupported slot. Supported sizes: clock, battery, weather: corner and strip · timers: all three · notes/checklist: corner and edge · heading strip: strip only.
 
 ### 6.2 Follow modes
 
@@ -92,6 +93,8 @@ Items marked *unverified* come from documentation or reports and are not yet tes
 
 The follow mode is stored per profile. Dead zone, easing time and distance are adjustable in settings.
 
+Room-pinned placement lasts for the session only. On app start, or when the right thumbstick is clicked, the HUD is placed in front of the wearer. Remembering a physical spot across restarts (spatial anchors) is not in the MVP.
+
 ### 6.3 Widgets (MVP)
 
 Every widget shows a compact glanceable state. Sizes are fixed per slot type (corner, edge, centre strip).
@@ -99,11 +102,13 @@ Every widget shows a compact glanceable state. Sizes are fixed per slot type (co
 | Widget | Shows | Interaction | Data |
 |---|---|---|---|
 | **Clock** | Time, weekday, date; 12/24 h | none | Device clock |
-| **Timers** | One active timer: countdown, stopwatch or Pomodoro (25/5 by default), with optional label and progress bar. Alert in the centre zone plus sound and controller haptic when it ends. | Start, pause, reset, pick preset (1, 5, 10, 25 min), switch mode | Wall-clock time; state persists across pause/sleep |
+| **Timers** | One active timer: countdown, stopwatch or Pomodoro (25/5 by default), with optional label and progress bar. Alert in the centre zone plus sound and controller haptic when it ends. | Start, pause, reset, pick preset (1, 5, 10, 25 min), switch mode | Wall-clock time; runs as an app-level service (see below) |
 | **Battery + session** | Headset battery percentage and bar, charging state, time since app start. Bar changes to the alert colour under 20%. | none | Device |
-| **Notes / checklist** | Up to about 6 visible lines; each line is a plain note or a tick-box item. | Tick/untick with the ray; add or edit a line with the system keyboard; delete a line | Stored on the headset, per profile |
+| **Notes / checklist** | Up to about 6 visible lines; each line is a plain note or a tick-box item. | Tick/untick with the ray; add or edit a line with the system keyboard; delete a line | Named lists stored on the headset, shared by all profiles (see §6.5) |
 | **Weather** | Current temperature, condition, today's high/low, next few hours. Shows "offline" state with last update time. | Refresh; set location (name search) and units in settings | Open-Meteo (no API key); refreshed every 15 min |
 | **Heading strip** | Game-style compass bar with tick marks and cardinal letters, scrolling as the head turns. | "Set north" to the current facing direction | Head yaw relative to a wearer-set north (the headset has no reliable compass) |
+
+**Timers run at app level, not inside the widget.** A running timer keeps going and still alerts when the wearer switches to a profile without a timers widget, and its state survives pause, sleep and app restart. In the MVP, a timer that ends while the headset is asleep or another app is in front alerts as soon as this app is visible again, marked as overdue. Sounding an alarm at the exact moment while the app is not running (Android alarm or notification) is a later item.
 
 ### 6.4 Themes
 
@@ -121,7 +126,9 @@ Rules for all themes: backplates 70–85% opaque with a thin outline; no constan
 
 ### 6.5 Profiles
 
-A profile is a JSON file: name, theme id, follow mode and its settings, slot-to-widget assignments, and per-widget settings (for example the notes content, weather location, timer presets).
+A profile is a JSON file holding **arrangement only**: name, theme id, follow mode and its settings, slot-to-widget assignments, and per-widget view options (for example which notes list a notes widget shows, or the default timer mode).
+
+**Content and preferences are shared across profiles** and stored separately: notes lists, the running timer, weather location and units, 12/24 h clock, the heading strip's north, brightness. Switching, duplicating, resetting or deleting a profile never deletes notes. Each notes widget shows one named list; the defaults are "Bench" (Workbench) and "To-do" (Desk and Roam), and the wearer can add lists.
 
 | Profile (MVP) | Theme | Follow | Layout |
 |---|---|---|---|
@@ -129,13 +136,15 @@ A profile is a JSON file: name, theme id, follow mode and its settings, slot-to-
 | **Desk** | Phosphor | Room-pinned | Clock top-left, timers (Pomodoro) top-right, notes right, battery bottom-left |
 | **Roam** | Neon Fault | Lazy | Heading strip top-centre, clock top-left, weather top-right, checklist bottom-left, battery bottom-right |
 
-Shipped defaults are read-only. Editing one saves a user copy on the headset; the wearer can duplicate, rename, delete and reset profiles.
+**Saving.** Every change saves automatically; there is no save button. Shipped defaults are never modified: the first arrangement change to a default writes a user copy on the headset that takes its place in the picker under the same name. "Reset" discards that copy and restores the shipped arrangement. The wearer can also duplicate, rename and delete profiles. Ticking a checklist item or editing a note changes shared content, not the profile.
 
 ### 6.6 Controls (controllers)
 
 - **Menu button (left controller):** toggle edit mode.
+- **Left thumbstick click:** switch to the next profile, in any mode; the profile name shows briefly in the centre zone.
+- **Right thumbstick click:** recentre the HUD in front of the wearer.
 - **Normal mode:** the ray appears only when a controller is pointed at a widget; trigger presses widget buttons.
-- **Edit mode:** slots are outlined. Grip grabs a widget and drops it on another slot (swapping if occupied). Empty slots show an "add" button listing available widgets. A settings panel appears in front of the wearer with: profile picker and save/duplicate/reset, theme picker, follow mode and its settings, brightness, backplate opacity, HUD distance and scale.
+- **Edit mode:** slots are outlined. Grip grabs a widget and drops it on another slot (swapping if occupied). Empty slots show an "add" button listing available widgets. A settings panel appears in front of the wearer with: profile picker with duplicate/rename/delete/reset, theme picker, follow mode and its settings, brightness, backplate opacity, HUD distance and scale.
 
 ## 7. Technical design
 
@@ -206,8 +215,9 @@ In rough priority order:
 5. Home Assistant / MQTT panel; 3D-printer progress.
 6. Calendar agenda through a web API.
 7. Camera and depth tools: QR scanner, tape measure, level.
-8. Phone notifications through an Android companion.
-9. Store submission.
+8. Timer alarms that sound while the app is closed or the headset is asleep; room-pinned placement remembered across restarts.
+9. Phone notifications through an Android companion.
+10. Store submission.
 
 ## 11. Decisions made on the owner's behalf
 
@@ -221,7 +231,11 @@ These were chosen by the developer and can be changed on review:
 - Open-Meteo for weather, with a manually set location.
 - Heading strip relative to a wearer-set north.
 - Notes typed with the system keyboard.
-- Timers widget shows one active timer at a time.
+- Timers widget shows one active timer at a time; timers run at app level and alert late (not at the exact moment) if the app was not running.
+- Profiles hold arrangement only; notes, weather location and preferences are shared across profiles.
+- Automatic saving; edited defaults are replaced by a user copy until reset.
+- Widgets are limited to the slot sizes they support.
+- Room-pinned placement is per session; thumbstick clicks switch profile and recentre.
 - MIT licence.
 
 ## 12. Risks
