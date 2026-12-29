@@ -1,28 +1,29 @@
 # Quest 3 HUD
 
-A video-game-style heads-up display for the real world. A Unity app for Meta Quest 3 that pins productivity widgets around the edges of your view over passthrough, with switchable themes and saved profiles.
+A video-game-style heads-up display for the real world. A Unity app for Meta Quest 3 that draws a curved visor over passthrough, with productivity widgets around the edges of your view, switchable themes and saved profiles.
 
-> **Status: early development.** The design is written; the app is not built yet. See [PRD.md](PRD.md) for the full plan and build phases.
+> **Status: not yet tested on a headset.** The visor, six widgets, three themes, three profiles and edit mode are implemented and pass automated tests. A fresh APK build and on-headset testing are next. See [PRD.md](PRD.md) for the full plan.
 
 ```
- ┌ 12:47 Tue ──────────────── ◄ N ─ NE ─ E ► ─────────── 18°C ☁ ┐
- │ TODO                                                         │
- │ ☑ flash fw                                                   │
- │ ☐ print case             (centre kept clear)                 │
- │                                                              │
- └ NOTES ────────────── ⏱ 04:32 solder cure ──────────── 🔋 82% ┘
+  ╭────────────────╴  ╶────────────────╴  ╶────────────────╮
+  │ 15:22                W · NW · N                18°C   │
+  │ TO-DO                                                 │
+  │ ☐ print case         (centre kept clear)              │
+  │ 82%                       04:32                       │
+  ╰────────────────╴  ╶────────────────╴  ╶────────────────╯
 ```
 
 ## What it is for
 
 For developers, techies and DIY makers who want glanceable information while their hands and eyes are on real work: at a workbench, at a desk, or moving around the house.
 
-## Planned for the first release (v0.1.0)
+## In the first release (v0.1.0)
 
 - **Widgets:** clock, timers (countdown, stopwatch, Pomodoro), headset battery and session time, notes and checklists, weather, heading strip.
-- **Themes:** Aegis (calm cyan visor), Neon Fault (red and cyan glitch), Phosphor (green terminal).
-- **Profiles:** Workbench, Desk and Roam, each with its own layout, theme and follow behaviour. Edit them and save your own.
-- **Follow modes:** lazy follow (default), locked to your head, or pinned in the room.
+- **Visor:** one curved surface with thin rails, no cards, and a clear centre for emergency alerts.
+- **Themes:** Aegis (calm teal), Neon Fault (violet street hacker), Phosphor (green terminal).
+- **Profiles:** Workbench, Desk and Roam, each with its own layout, theme and follow behaviour. Widgets sit in groups that you move between sections. Changes save automatically.
+- **Follow modes:** sway (locked to your head with a little play, default), lazy follow, locked, or pinned in the room.
 - **Controls:** Quest controllers. Hand tracking comes later.
 
 Limit to know about: Quest does not let apps draw over other apps, so the HUD is visible only while this app is open.
@@ -34,18 +35,30 @@ Limit to know about: Quest does not let apps draw over other apps, so the HUD is
 - uGUI and TextMeshPro, Newtonsoft JSON
 - [Open-Meteo](https://open-meteo.com/) for weather
 
+## Controls
+
+| Control | Action |
+| --- | --- |
+| Trigger on a widget button | Press it |
+| Left menu button | Edit mode: add, move, join, split, reorder and remove groups; settings panel |
+| Left thumbstick click | Next profile |
+| Right thumbstick click | Recentre the HUD in front of you |
+
+The menu button and right thumbstick click also acknowledge an alert.
+
 ## Building
 
-Build instructions will be added once the toolchain is proven (Phase 1 in the PRD). The intended flow is:
+You need Unity 6000.3.31f1 with Android Build Support, the [Unity CLI](https://unity.com) (`unity` on your PATH), `adb`, and a Quest 3 or 3S in developer mode. Development so far is on Ubuntu 24.04.
 
 ```bash
-tools/test.sh      # run unit tests
-tools/build.sh     # build the APK
-tools/deploy.sh    # install and launch on a connected headset
+tools/test.sh             # logic tests
+tools/test.sh PlayMode    # scene tests; saves pictures to Logs/shots/
+tools/build.sh            # builds Builds/quest3hud.apk (about 8 minutes)
+tools/deploy.sh           # installs and launches on the connected headset
 ```
 
-You will need Unity 6.3 LTS with Android Build Support, a Quest 3 or 3S in developer mode, and `adb`.
+The app is built from Unity's Mixed Reality project template. Folders `Assets/MRTemplateAssets`, `Assets/Samples` and `Assets/XR` are Unity template content under Unity's own licence terms; the app's code is in `Assets/Hud`.
 
 ## Licence
 
-[MIT](LICENSE). Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.
+[MIT](LICENSE) for the code in `Assets/Hud` and `tools`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.

@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "id": "roam",
+  "name": "Roam",
+  "themeId": "neon-fault",
+  "follow": { "mode": "Sway", "deadZoneDegrees": 30, "easeSeconds": 0.5, "distance": 1.0, "scale": 1.0 },
+  "groups": [
+    { "id": "g-status", "section": "TopLeft", "widgets": [ { "widget": "clock" }, { "widget": "battery" } ] },
+    { "id": "g-topcenter", "section": "TopCenter", "widgets": [ { "widget": "heading" } ] },
+    { "id": "g-topright", "section": "TopRight", "widgets": [ { "widget": "weather" } ] },
+    { "id": "g-left", "section": "Left", "widgets": [ { "widget": "notes", "options": { "list": "To-do" } } ] }
+  ]
+}

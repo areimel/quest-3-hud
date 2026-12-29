@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "id": "desk",
+  "name": "Desk",
+  "themeId": "phosphor",
+  "follow": { "mode": "RoomPinned", "deadZoneDegrees": 30, "easeSeconds": 0.4, "distance": 1.0, "scale": 1.0 },
+  "groups": [
+    { "id": "g-topcenter", "section": "TopCenter", "widgets": [ { "widget": "clock" } ] },
+    { "id": "g-topright", "section": "TopRight", "widgets": [ { "widget": "timers", "options": { "mode": "Pomodoro" } } ] },
+    { "id": "g-right", "section": "Right", "widgets": [ { "widget": "notes", "options": { "list": "To-do" } } ] },
+    { "id": "g-bottomleft", "section": "BottomLeft", "widgets": [ { "widget": "battery" } ] }
+  ]
+}

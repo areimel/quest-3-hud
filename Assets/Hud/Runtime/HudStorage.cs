@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Hud.Core;
+using UnityEngine;
+
+namespace Hud
+{
+    /// <summary>Where HUD data lives: shipped defaults in Resources, the wearer's data on the headset.</summary>
+    public static class HudStorage
+    {
+        public static string StatePath { get { return Path.Combine(Application.persistentDataPath, "state.json"); } }
+        public static string ProfilesDir { get { return Path.Combine(Application.persistentDataPath, "profiles"); } }
+
+        public static ThemeStore LoadThemes() { return new ThemeStore(ShippedJson("hud/themes")); }
+
+        public static ProfileStore LoadProfiles()
+        {
+            return new ProfileStore(ShippedJson("hud/profiles"), ProfilesDir, message => Debug.LogWarning("[HUD] " + message));
+        }
+
+        public static AppState LoadState()
+        {
+            AppState state;
+            string error;
+            if (!HudJson.TryReadFile(StatePath, out state, out error))
+            {
+                KeepUnreadableState(error);
+                state = new AppState();
+            }
+            state.Normalise();
+            return state;
+        }
+
+        /// <summary>Notes and the timer live in this file, so one that cannot be read is kept, not overwritten.</summary>
+        static void KeepUnreadableState(string error)
+        {
+            try
+            {
+                if (!File.Exists(StatePath)) return;
+                File.Copy(StatePath, Path.ChangeExtension(StatePath, ".bad"), true);
+                Debug.LogWarning("[HUD] Could not read state.json (" + error + "). A copy was kept as state.bad.");
+            }
+            catch (IOException e) { Debug.LogWarning("[HUD] Could not read or copy state.json: " + e.Message); }
+            catch (UnauthorizedAccessException e) { Debug.LogWarning("[HUD] Could not read or copy state.json: " + e.Message); }
+        }
+
+        public static bool SaveState(AppState state) { return HudJson.TryWriteFile(StatePath, state); }
+
+        /// <summary>Shipped JSON files in name order; a numeric prefix on the file name sets the order.</summary>
+        static IEnumerable<string> ShippedJson(string folder)
+        {
+            var assets = Resources.LoadAll<TextAsset>(folder);
+            Array.Sort(assets, (a, b) => string.CompareOrdinal(a.name, b.name));
+            foreach (var asset in assets) yield return asset.text;
+        }
+    }
+}

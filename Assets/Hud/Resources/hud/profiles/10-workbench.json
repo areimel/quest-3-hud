@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "id": "workbench",
+  "name": "Workbench",
+  "themeId": "aegis",
+  "follow": { "mode": "Sway", "deadZoneDegrees": 30, "easeSeconds": 0.4, "distance": 1.0, "scale": 1.0 },
+  "groups": [
+    { "id": "g-topcenter", "section": "TopCenter", "widgets": [ { "widget": "clock" } ] },
+    { "id": "g-topright", "section": "TopRight", "widgets": [ { "widget": "battery" } ] },
+    { "id": "g-left", "section": "Left", "widgets": [ { "widget": "notes", "options": { "list": "Bench" } } ] },
+    { "id": "g-bottomcenter", "section": "BottomCenter", "widgets": [ { "widget": "timers" } ] }
+  ]
+}
