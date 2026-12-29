@@ -12,8 +12,100 @@ namespace Hud.Tests
         {
             var p = new Profile { Id = "p", Name = "P" };
             for (int i = 0; i < slotThenWidget.Length; i += 2)
-                p.Slots[(SlotId)slotThenWidget[i]] = new WidgetPlacement { Widget = (string)slotThenWidget[i + 1] };
+                p.Groups.Add(Group(slotThenWidget[i].ToString(), (string)slotThenWidget[i + 1]));
             return p;
+        }
+
+        private static WidgetGroup Group(string section, params string[] widgets)
+        {
+            var group = new WidgetGroup { Section = section };
+            foreach (string w in widgets) group.Widgets.Add(new WidgetPlacement { Widget = w });
+            return group;
+        }
+
+        private static Profile Read(string json)
+        {
+            Profile p;
+            Assert.IsTrue(HudJson.TryRead(json, out p));
+            p.Normalise();
+            return p;
+        }
+
+        private const string Version1 = "{\"id\":\"p\",\"follow\":{\"mode\":\"Lazy\"},\"slots\":{"
+            + "\"TopLeft\":{\"widget\":\"clock\"},"
+            + "\"Left\":{\"widget\":\"notes\",\"options\":{\"list\":\"Bench\"}},"
+            + "\"Middle\":{\"widget\":\"battery\"},"
+            + "\"Right\":{\"widget\":\"hologram\"}}}";
+
+        [Test]
+        public void Version1_MigratesToOneGroupPerSlot()
+        {
+            var p = Read(Version1);
+
+            Assert.AreEqual(2, p.Version);
+            Assert.IsNull(p.Slots);
+            CollectionAssert.AreEqual(new[] { "g-topleft", "g-left", "g-right" }, p.Groups.ConvertAll(g => g.Id));
+            CollectionAssert.AreEqual(new[] { "TopLeft", "Left", "Right" }, p.Groups.ConvertAll(g => g.Section));
+            Assert.AreEqual("Bench", p.At(SlotId.Left).Option("list", "x"));
+            Assert.AreEqual(FollowMode.Lazy, p.Follow.Mode);
+        }
+
+        [Test]
+        public void Version1_KeepsUnknownSlotsAndWidgets()
+        {
+            var p = Read(Version1);
+
+            Assert.AreEqual("hologram", p.At(SlotId.Right).Widget);
+            Assert.AreEqual(1, p.Unplaced.Count);
+            Assert.AreEqual("Middle", p.Unplaced[0].Section);
+            Assert.AreEqual("battery", p.Unplaced[0].Widgets[0].Widget);
+        }
+
+        [Test]
+        public void Version2_HasNoSlotsKey_AndRoundTrips()
+        {
+            string json = HudJson.Write(Read(Version1));
+
+            StringAssert.DoesNotContain("\"slots\"", json);
+            StringAssert.Contains("\"version\": 2", json);
+            Assert.AreEqual(json, HudJson.Write(Read(json)));
+        }
+
+        [Test]
+        public void Normalise_SetsAsideCentreAndRepairsIds()
+        {
+            var p = With("Centre", "clock", "left", "notes", "Left", "battery");
+            p.Groups[1].Id = "same";
+            p.Groups[2].Id = "same";
+
+            p.Normalise();
+
+            CollectionAssert.AreEqual(new[] { "same", "g-left" }, p.Groups.ConvertAll(g => g.Id));
+            Assert.AreEqual("Left", p.Groups[0].Section);
+            Assert.AreEqual("Centre", p.Unplaced[0].Section);
+        }
+
+        [Test]
+        public void GroupsIn_ReturnsOnlyThatSectionInOrder()
+        {
+            var p = With("Left", "notes", "Right", "clock", "Left", "timers");
+
+            var found = new List<WidgetGroup>(p.GroupsIn(SectionId.Left));
+
+            Assert.AreEqual(2, found.Count);
+            Assert.AreEqual("timers", found[1].Widgets[0].Widget);
+        }
+
+        [Test]
+        public void LegacyMove_CarriesWholeGroups()
+        {
+            var p = With();
+            p.Groups.Add(Group("TopLeft", "clock", "battery"));
+
+            Assert.IsTrue(p.Move(SlotId.TopLeft, SlotId.TopRight, Anywhere));
+
+            Assert.AreEqual(2, p.Groups[0].Widgets.Count);
+            Assert.AreEqual("TopRight", p.Groups[0].Section);
         }
 
         [Test]
@@ -38,7 +130,7 @@ namespace Hud.Tests
 
             Assert.AreEqual("timer", p.At(SlotId.TopLeft).Widget);
             Assert.AreEqual("clock", p.At(SlotId.TopRight).Widget);
-            Assert.AreEqual(2, p.Slots.Count);
+            Assert.AreEqual(2, p.Groups.Count);
         }
 
         [TestCase("clock")]
@@ -72,7 +164,7 @@ namespace Hud.Tests
             Assert.IsFalse(p.Move(SlotId.TopLeft, SlotId.TopLeft, Anywhere));
             Assert.IsFalse(p.Move(SlotId.Right, SlotId.TopLeft, Anywhere));
 
-            Assert.AreEqual(1, p.Slots.Count);
+            Assert.AreEqual(1, p.Groups.Count);
             Assert.AreEqual("clock", p.At(SlotId.TopLeft).Widget);
         }
 
@@ -85,7 +177,7 @@ namespace Hud.Tests
             Assert.IsTrue(p.Place(SlotId.Right, "timer", Anywhere));
 
             Assert.AreEqual("timer", p.At(SlotId.Right).Widget);
-            Assert.AreEqual(1, p.Slots.Count);
+            Assert.AreEqual(1, p.Groups.Count);
         }
 
         [Test]
@@ -113,28 +205,29 @@ namespace Hud.Tests
         [Test]
         public void Normalise_RemovesEmptyPlacementsAndRepairsOptions()
         {
-            var p = With(SlotId.TopLeft, "clock", SlotId.Left, "", SlotId.Right, null);
-            p.Slots[SlotId.BottomLeft] = null;
+            var p = With("TopLeft", "clock", "Left", "", "Right", null);
+            p.Groups.Add(null);
+            p.Groups.Add(new WidgetGroup { Section = "BottomLeft", Widgets = null });
             p.At(SlotId.TopLeft).Options = null;
 
             p.Normalise();
 
-            Assert.AreEqual(1, p.Slots.Count);
+            Assert.AreEqual(1, p.Groups.Count);
             Assert.IsNotNull(p.At(SlotId.TopLeft).Options);
         }
 
         [Test]
         public void Normalise_RepairsNulls()
         {
-            var p = new Profile { Id = "bench", Name = null, ThemeId = null, Follow = null, Slots = null };
+            var p = new Profile { Id = "bench", Name = null, ThemeId = null, Follow = null, Groups = null, Unplaced = null };
 
             p.Normalise();
 
             Assert.AreEqual("bench", p.Name);
             Assert.AreEqual("aegis", p.ThemeId);
             Assert.IsNotNull(p.Follow);
-            Assert.IsNotNull(p.Slots);
-            Assert.AreEqual(0, p.Slots.Count);
+            Assert.IsNotNull(p.Unplaced);
+            Assert.AreEqual(0, p.Groups.Count);
         }
 
         [Test]

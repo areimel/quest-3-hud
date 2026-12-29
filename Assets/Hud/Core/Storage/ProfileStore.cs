@@ -15,16 +15,25 @@ namespace Hud.Core
         readonly Dictionary<string, Profile> profiles = new Dictionary<string, Profile>(StringComparer.OrdinalIgnoreCase);
         readonly List<string> order = new List<string>();
         readonly string userDir;
+        readonly List<string> errors = new List<string>();
+        readonly Action<string> report;
 
         /// <param name="defaults">JSON text of each shipped profile, in display order.</param>
         /// <param name="userDir">Folder for the wearer's copies; null keeps everything in memory (tests).</param>
-        public ProfileStore(IEnumerable<string> defaults, string userDir)
+        /// <param name="report">Told about each file that could not be read, for the log.</param>
+        public ProfileStore(IEnumerable<string> defaults, string userDir, Action<string> report = null)
         {
             this.userDir = userDir;
+            this.report = report;
             foreach (string json in defaults)
             {
                 Profile p;
-                if (!HudJson.TryRead(json, out p) || string.IsNullOrEmpty(p.Id)) continue;
+                string error;
+                if (!HudJson.TryRead(json, out p, out error) || string.IsNullOrEmpty(p.Id))
+                {
+                    Report("Skipped a shipped profile: " + (error ?? "it has no id."));
+                    continue;
+                }
                 p.Normalise();
                 defaultJson[p.Id] = json;
                 defaultOrder.Add(p.Id);
@@ -35,6 +44,9 @@ namespace Hud.Core
         }
 
         public IReadOnlyList<string> Ids { get { return order; } }
+
+        /// <summary>What could not be read while loading. Those files are left where they are.</summary>
+        public IReadOnlyList<string> Errors { get { return errors; } }
 
         public Profile Get(string id)
         {
@@ -52,12 +64,15 @@ namespace Hud.Core
             return order[(i + 1) % order.Count];
         }
 
+        /// <summary>False if the profile could not be written; it is still updated in memory.</summary>
         public bool Save(Profile p)
         {
             if (p == null || string.IsNullOrEmpty(p.Id)) return false;
             p.Normalise();
             Add(p);
-            return userDir == null || HudJson.TryWriteFile(PathFor(p.Id), p);
+            if (userDir == null) return true;
+            string path = PathFor(p.Id);
+            return KeepOriginal(path) && HudJson.TryWriteFile(path, p);
         }
 
         /// <summary>Restores a shipped profile's original arrangement. False for wearer-made profiles.</summary>
@@ -128,10 +143,46 @@ namespace Hud.Core
 
         string PathFor(string id) { return Path.Combine(userDir, id + ".json"); }
 
+        void Report(string message)
+        {
+            errors.Add(message);
+            if (report != null) report(message);
+        }
+
+        /// <summary>
+        /// Copies a file that is about to be replaced or removed, if doing so would lose something:
+        /// a version 1 file to ".v1.bak", an unreadable one to ".bad". Each is written only once.
+        /// False if the copy was needed and failed, so the original must be left alone.
+        /// </summary>
+        static bool KeepOriginal(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return true;
+                Profile old;
+                string suffix;
+                if (!HudJson.TryReadFile(path, out old)) suffix = ".bad";
+                else if (old.Slots != null || old.Version < Profile.CurrentVersion) suffix = ".v1.bak";
+                else return true;
+                string backup = Path.ChangeExtension(path, suffix);
+                if (!File.Exists(backup)) File.Copy(path, backup);
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         void DeleteFile(string id)
         {
             if (userDir == null) return;
-            try { if (File.Exists(PathFor(id))) File.Delete(PathFor(id)); }
+            string path = PathFor(id);
+            if (!KeepOriginal(path)) return;
+            try
+            {
+                // The temporary file first, or an interrupted delete could bring the profile back.
+                if (File.Exists(path + HudJson.TempSuffix)) File.Delete(path + HudJson.TempSuffix);
+                if (File.Exists(path)) File.Delete(path);
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -139,15 +190,25 @@ namespace Hud.Core
         void LoadUserCopies()
         {
             if (userDir == null || !Directory.Exists(userDir)) return;
-            string[] files;
-            try { files = Directory.GetFiles(userDir, "*.json"); }
-            catch (IOException) { return; }
-            catch (UnauthorizedAccessException) { return; }
-            Array.Sort(files, StringComparer.Ordinal);
-            foreach (string file in files)
+            var paths = new SortedSet<string>(StringComparer.Ordinal);
+            try
+            {
+                foreach (string file in Directory.GetFiles(userDir, "*.json")) paths.Add(file);
+                // A save interrupted before its first rename leaves only the temporary file.
+                foreach (string file in Directory.GetFiles(userDir, "*.json" + HudJson.TempSuffix))
+                    paths.Add(file.Substring(0, file.Length - HudJson.TempSuffix.Length));
+            }
+            catch (IOException e) { Report("Could not list saved profiles: " + e.Message); }
+            catch (UnauthorizedAccessException e) { Report("Could not list saved profiles: " + e.Message); }
+            foreach (string path in paths)
             {
                 Profile p;
-                if (!HudJson.TryReadFile(file, out p) || string.IsNullOrEmpty(p.Id)) continue;
+                string error;
+                if (!HudJson.TryReadFile(path, out p, out error) || string.IsNullOrEmpty(p.Id))
+                {
+                    Report("Skipped " + Path.GetFileName(path) + ": " + (error ?? "it has no id."));
+                    continue;
+                }
                 p.Normalise();
                 Add(p);
             }

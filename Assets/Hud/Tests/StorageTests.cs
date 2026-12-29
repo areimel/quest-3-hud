@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Hud.Tests
 {
-    public class StorageTests
+    public partial class StorageTests
     {
         private string root;
         private string userDir;
@@ -26,7 +26,7 @@ namespace Hud.Tests
         private static string Shipped(string id, string name)
         {
             var p = new Profile { Id = id, Name = name };
-            p.Slots[SlotId.TopLeft] = new WidgetPlacement { Widget = "clock" };
+            Assert.IsTrue(p.Place(SlotId.TopLeft, "clock", (w, slot) => true));
             return HudJson.Write(p);
         }
 
@@ -43,8 +43,8 @@ namespace Hud.Tests
         {
             var p = new Profile { Id = "p", Name = "P", ThemeId = "ember" };
             p.Follow.Mode = FollowMode.RoomPinned;
-            p.Slots[SlotId.TopLeft] = new WidgetPlacement { Widget = "notes" };
-            p.Slots[SlotId.TopLeft].Options["List"] = "Bench";
+            p.Place(SlotId.TopLeft, "notes", (w, slot) => true);
+            p.At(SlotId.TopLeft).Options["List"] = "Bench";
 
             string json = HudJson.Write(p);
             Profile back;
@@ -123,7 +123,7 @@ namespace Hud.Tests
         {
             var store = Store();
             var p = store.Get("alpha");
-            p.Slots[SlotId.Right] = new WidgetPlacement { Widget = "timer" };
+            p.Place(SlotId.Right, "timer", (w, slot) => true);
 
             Assert.IsTrue(store.Save(p));
             var reloaded = Store();
