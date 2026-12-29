@@ -75,6 +75,7 @@ namespace Hud
         void OnDestroy()
         {
             Flush();
+            if (Services != null) Services.Dispose();
             if (Modes != null) Modes.Dispose();
             if (widgets != null) widgets.Dispose();
             if (Input != null) Input.Dispose();

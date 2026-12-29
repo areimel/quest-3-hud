@@ -11,7 +11,7 @@ namespace Hud
     }
 
     /// <summary>The app-level services. Widgets reach them through their context.</summary>
-    public sealed class HudServices
+    public sealed class HudServices : IDisposable
     {
         readonly Dictionary<Type, IHudService> byType = new Dictionary<Type, IHudService>();
         readonly List<IHudService> all = new List<IHudService>();
@@ -23,6 +23,8 @@ namespace Hud
             services.Add(new TextEntryService());
             services.Add(new TimerService(app));
             services.Add(new WeatherService(app));
+            services.Add(new DescriberService(app));
+            services.Add(new CatalogService(app));
             return services;
         }
 
@@ -41,6 +43,12 @@ namespace Hud
         public void Tick(HudTime now)
         {
             for (int i = 0; i < all.Count; i++) all[i].Tick(now);
+        }
+
+        /// <summary>Lets the services that hold requests or textures release them.</summary>
+        public void Dispose()
+        {
+            for (int i = 0; i < all.Count; i++) (all[i] as IDisposable)?.Dispose();
         }
     }
 }

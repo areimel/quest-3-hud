@@ -133,9 +133,33 @@ namespace Hud.Core
             }
         }
 
-        // The server root, without any trailing "/v1" or "/v1/chat/completions".
+        public const string BadAddress = "That address cannot be used.";
+
+        /// <summary>Why an address cannot be used, as a sentence for the wearer, or null when it can.</summary>
+        public static string AddressProblem(string serverUrl)
+        {
+            bool needsHttps;
+            return BaseUrl(serverUrl, out needsHttps) != null ? null : needsHttps ? LocalNetwork.NeedsHttps : BadAddress;
+        }
+
+        /// <summary>True when requests to this address travel over https.</summary>
+        public static bool IsEncrypted(string serverUrl)
+        {
+            var root = BaseUrl(serverUrl);
+            return root != null && root.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static string BaseUrl(string serverUrl)
         {
+            bool needsHttps;
+            return BaseUrl(serverUrl, out needsHttps);
+        }
+
+        // The server root, without any trailing "/v1" or "/v1/chat/completions". Plain http is
+        // accepted only for a host on the wearer's own network: it carries the picture and the key.
+        private static string BaseUrl(string serverUrl, out bool needsHttps)
+        {
+            needsHttps = false;
             var text = (serverUrl ?? "").Trim();
             if (text.Length == 0 || Regex.IsMatch(text, @"\s|\\")) return null;
             if (text.IndexOf("://", StringComparison.Ordinal) < 0) text = "http://" + text;
@@ -145,6 +169,11 @@ namespace Hud.Core
             if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return null;
             if (uri.Host.Length == 0 || uri.UserInfo.Length > 0) return null;
             if (uri.Query.Length > 0 || uri.Fragment.Length > 0) return null;
+            if (uri.Scheme == Uri.UriSchemeHttp && !LocalNetwork.IsLocalHost(uri.Host))
+            {
+                needsHttps = true;
+                return null;
+            }
 
             var root = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
             root = Without(root, "/chat/completions");
