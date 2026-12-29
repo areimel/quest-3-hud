@@ -124,5 +124,31 @@ namespace Hud.Tests
             state.Normalise();
             Assert.AreEqual(VisorSettings.DefaultCurveRadius, state.Visor.CurveRadius, 1e-6f);
         }
+
+        [Test]
+        public void Raycast_FromALowHandOutsideTheSphere_ReachesAReadoutAsItsSecondHit()
+        {
+            // The HUD brought close (distance 0.6) puts a lowered hand outside the sphere, under the glass.
+            const float radius = 0.8f;
+            var hand = new Vector3(0.15f, -0.75f, -0.55f);
+            Vector3 target = VisorSurface.Bend(0f, 100f, 0f, radius);
+            Vector3 aim = Vector3.Normalize(target - hand);
+
+            float u, v, distance;
+            Assert.IsTrue(VisorSurface.Raycast(hand, aim, 0f, radius, out u, out v, out distance));
+            Assert.Less(v, -200f, "The first hit is bare glass far below the sections.");
+
+            Assert.IsTrue(VisorSurface.Raycast(hand, aim, 0f, radius, true, out u, out v, out distance));
+            Assert.AreEqual(0f, u, 0.5f);
+            Assert.AreEqual(100f, v, 0.5f);
+            Assert.AreEqual(Vector3.Distance(hand, target), distance, 1e-3f);
+        }
+
+        [Test]
+        public void Raycast_FromTheEye_HasNoSecondHit()
+        {
+            float u, v, distance;
+            Assert.IsFalse(VisorSurface.Raycast(Eye, new Vector3(0.1f, 0f, 1f), 0f, 0.8f, true, out u, out v, out distance));
+        }
     }
 }

@@ -75,6 +75,17 @@ namespace Hud.Core
         public static bool Raycast(Vector3 origin, Vector3 direction, float depth, float radius,
                                    out float u, out float v, out float distance)
         {
+            return Raycast(origin, direction, depth, radius, false, out u, out v, out distance);
+        }
+
+        /// <summary>
+        /// As above, or with <paramref name="second"/> the hit after the first, if the ray meets the
+        /// glass twice. A hand held low and close can be outside the sphere, below the HUD: its ray
+        /// enters through bare glass under the sections and reaches the readouts on its way out.
+        /// </summary>
+        public static bool Raycast(Vector3 origin, Vector3 direction, float depth, float radius, bool second,
+                                   out float u, out float v, out float distance)
+        {
             u = 0f; v = 0f; distance = 0f;
             double dx = direction.X, dy = direction.Y, dz = direction.Z;
             double length = Math.Sqrt(dx * dx + dy * dy + dz * dz);
@@ -88,9 +99,11 @@ namespace Hud.Core
             if (r <= 0.0 || !(discriminant >= 0.0)) return false;
 
             double root = Math.Sqrt(discriminant);
-            double t = -b - root;
-            if (!(t > 0.0 && mz + t * dz > 0.0)) t = -b + root;
-            if (!(t > 0.0 && mz + t * dz > 0.0)) return false;
+            double near = -b - root, far = -b + root;
+            bool nearHits = near > 0.0 && mz + near * dz > 0.0;
+            bool farHits = far > 0.0 && mz + far * dz > 0.0;
+            if (second ? !(nearHits && farHits) : !(nearHits || farHits)) return false;
+            double t = nearHits && !second ? near : far;
 
             var hit = new Vector3((float)(origin.X + t * dx), (float)(origin.Y + t * dy), (float)(origin.Z + t * dz));
             float hitDepth;

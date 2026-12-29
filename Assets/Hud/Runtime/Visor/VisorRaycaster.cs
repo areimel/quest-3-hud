@@ -12,7 +12,8 @@ namespace Hud
     /// matching flat point, and reports the hit back on the glass so the visible ray ends there.
     /// </summary>
     /// <remarks>
-    /// Poking with a finger or controller tip is passed on unchanged and would act on the flat layout.
+    /// Poking with a finger or controller tip is ignored on the bent HUD: it would act on the flat
+    /// layout, which can be centimetres behind what is drawn.
     /// Drags within an element (sliders, scroll views) would need the same treatment; the HUD has none.
     /// </remarks>
     public sealed class VisorRaycaster : TrackedDeviceGraphicRaycaster
@@ -38,19 +39,26 @@ namespace Hud
         public override void Raycast(PointerEventData eventData, List<RaycastResult> resultAppendList)
         {
             var tracked = eventData as TrackedDeviceEventData;
-            if (tracked == null || tracked.rayPoints == null || Radius <= 0f || IsPoke(tracked))
+            if (tracked == null || tracked.rayPoints == null || Radius <= 0f)
             {
                 base.Raycast(eventData, resultAppendList);
                 return;
             }
+            if (IsPoke(tracked)) return;
 
             var rayPoints = tracked.rayPoints;
+            float travelled = 0f;    // a curved ray has several segments; distance runs along all of them
             for (int i = 1; i < rayPoints.Count; i++)
             {
-                if (!RaycastSegment(tracked, rayPoints[i - 1], rayPoints[i], resultAppendList)) continue;
-                tracked.rayHitIndex = i;
-                LastHitFrame = Time.frameCount;
-                return;
+                Vector3 from = rayPoints[i - 1], to = rayPoints[i];
+                if (RaycastSegment(tracked, from, to, false, travelled, resultAppendList)
+                    || RaycastSegment(tracked, from, to, true, travelled, resultAppendList))
+                {
+                    tracked.rayHitIndex = i;
+                    LastHitFrame = Time.frameCount;
+                    return;
+                }
+                travelled += Vector3.Distance(from, to);
             }
         }
 
@@ -65,13 +73,15 @@ namespace Hud
                 && model.interactionType == UIInteractionType.Poke;
         }
 
-        bool RaycastSegment(TrackedDeviceEventData eventData, Vector3 from, Vector3 to, List<RaycastResult> results)
+        /// <param name="second">Try where the ray meets the glass a second time (see <see cref="VisorSurface.Raycast(System.Numerics.Vector3, System.Numerics.Vector3, float, float, bool, out float, out float, out float)"/>).</param>
+        bool RaycastSegment(TrackedDeviceEventData eventData, Vector3 from, Vector3 to, bool second, float travelled,
+            List<RaycastResult> results)
         {
             float depth = WorldToSurface.MultiplyPoint3x4(transform.position).z;
             Vector3 origin = WorldToSurface.MultiplyPoint3x4(from);
             Vector3 segment = WorldToSurface.MultiplyPoint3x4(to) - origin;
             float u, v, distance;
-            if (!VisorSurface.Raycast(ToCore(origin), ToCore(segment), depth, Radius, out u, out v, out distance)) return false;
+            if (!VisorSurface.Raycast(ToCore(origin), ToCore(segment), depth, Radius, second, out u, out v, out distance)) return false;
             if (distance > segment.magnitude) return false;
 
             var flat = new Vector3(u / VisorSurface.UnitsPerMetre, v / VisorSurface.UnitsPerMetre, depth);
@@ -83,7 +93,7 @@ namespace Hud
             Vector3 worldPosition = SurfaceToWorld.MultiplyPoint3x4(bent);
             Vector3 towardsCentre = new Vector3(0f, 0f, -Radius) - bent;
             Vector3 worldNormal = SurfaceToWorld.MultiplyVector(towardsCentre).normalized;
-            float worldDistance = Vector3.Distance(from, worldPosition);
+            float worldDistance = travelled + Vector3.Distance(from, worldPosition);
             var viewer = eventCamera;
             for (int i = firstNew; i < results.Count; i++)
             {

@@ -23,6 +23,13 @@ namespace Hud.Core
 
         internal Axis Yaw, Pitch;
 
+        /// <summary>Stops the spring where it is, so a held visor does not lurch when it is let go.</summary>
+        public void Settle()
+        {
+            Yaw.Velocity = 0f;
+            Pitch.Velocity = 0f;
+        }
+
         public void Reset()
         {
             Yaw = new Axis();

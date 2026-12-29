@@ -21,6 +21,7 @@ namespace Hud
         Quaternion swayOffset = Quaternion.identity;
         Quaternion previousHead;
         bool hasPreviousHead;
+        float placeAskedAt;
 
         /// <summary>False until the HUD has been put in front of a tracked head.</summary>
         public bool Placed { get; private set; }
@@ -47,6 +48,7 @@ namespace Hud
         public void Recentre()
         {
             Placed = false;
+            placeAskedAt = Time.realtimeSinceStartup;
             lazy.Initialised = false;
             ResetSway();
         }
@@ -64,7 +66,7 @@ namespace Hud
             {
                 // Wait until the headset reports a real pose, or the HUD would be placed at the rig
                 // origin (possibly on the floor) and a room-pinned profile would stay there.
-                if (!HeadPose.IsTracked() && Time.realtimeSinceStartup < TrackingWaitSeconds) return;
+                if (!HeadPose.IsTracked() && Time.realtimeSinceStartup - placeAskedAt < TrackingWaitSeconds) return;
                 Place(body, head);
                 return;
             }
@@ -109,11 +111,22 @@ namespace Hud
             // Kept current even while held, so letting go does not look like one big head turn.
             previousHead = head;
             hasPreviousHead = true;
-            if (Frozen || HoldSway) return;
+            if (!SwayEnabled)
+            {
+                // Before the hold check, so switching effects off under the ray still removes the lag.
+                sway.Reset();
+                swayOffset = Quaternion.identity;
+                return;
+            }
+            if (Frozen || HoldSway)
+            {
+                sway.Settle();
+                return;
+            }
 
             float deltaYaw, deltaPitch, offsetYaw, offsetPitch;
             SwayMath.HeadLocalDelta(ToCore(from), ToCore(head), out deltaYaw, out deltaPitch);
-            SwayMath.Step(sway, deltaYaw, deltaPitch, SwayEnabled ? settings.SwayStrength : 0f, deltaTime,
+            SwayMath.Step(sway, deltaYaw, deltaPitch, settings.SwayStrength, deltaTime,
                 out offsetYaw, out offsetPitch);
             var offset = SwayMath.Offset(offsetYaw, offsetPitch);
             swayOffset = new Quaternion(offset.X, offset.Y, offset.Z, offset.W);

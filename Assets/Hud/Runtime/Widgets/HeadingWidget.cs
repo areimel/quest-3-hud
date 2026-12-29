@@ -31,6 +31,7 @@ namespace Hud
         // One per bearing, so turning never changes any text and allocates nothing.
         readonly Mark[] marks = new Mark[360 / StepDegrees];
         TMP_Text bearing, cardinal;
+        RectTransform tape;
         Camera head;
         float tapeHalfWidth, unitsPerDegree, edge;
         int shownBearing;
@@ -50,10 +51,15 @@ namespace Hud
             unitsPerDegree = width / TapeDegrees;
             tapeHalfWidth = (width - letterWidth) * 0.5f;    // letters stay inside the content
 
+            float depth = gap + letterHeight;
+            // The marks slide, so the tape has one steady patch rather than one that follows them.
+            tape = global::Hud.Ui.Node(Root, "Tape");
+            tape.gameObject.AddComponent<PatchArea>();
+            Place(tape, 0f, 0f, new Vector2(width, depth));
+
             for (int i = 0; i < marks.Length; i++)
                 marks[i] = CreateMark(i * StepDegrees, gap, letterWidth, letterHeight);
 
-            float depth = gap + letterHeight;
             var marker = Ui.Tick(Root, true, gap);
             Ui.SetLive(marker.GetComponent<Image>(), true);
             Place(marker, 0f, depth, marker.sizeDelta);
@@ -90,7 +96,7 @@ namespace Hud
 
         Mark CreateMark(int degrees, float tickLength, float letterWidth, float letterHeight)
         {
-            var node = global::Hud.Ui.Node(Root, "Mark");
+            var node = global::Hud.Ui.Node(tape, "Mark");
             Place(node, 0f, 0f, Vector2.zero);
 
             bool named = degrees % 45 == 0;

@@ -35,11 +35,12 @@ namespace Hud
         }
 
         static readonly List<Graphic> Graphics = new List<Graphic>();
-        static readonly List<Graphic> Gone = new List<Graphic>();
+        static readonly List<Component> Gone = new List<Component>();
+        static readonly List<PatchArea> Areas = new List<PatchArea>();
         static float[] clear = new float[0];      // per grid point: the share of glass left clear
         static int[] indices = new int[0];
 
-        readonly Dictionary<Graphic, Ink> inks = new Dictionary<Graphic, Ink>();
+        readonly Dictionary<Component, Ink> inks = new Dictionary<Component, Ink>();
         RectTransform content;
         Image patch;
         float feather;
@@ -90,8 +91,8 @@ namespace Hud
             fresh = false;
 
             // Hidden pieces keep their smoke, so a sliding tape does not flicker; destroyed ones do not.
-            foreach (var graphic in inks.Keys) if (graphic == null) Gone.Add(graphic);
-            foreach (var graphic in Gone) inks.Remove(graphic);
+            foreach (var piece in inks.Keys) if (piece == null) Gone.Add(piece);
+            foreach (var piece in Gone) inks.Remove(piece);
             changed |= Gone.Count > 0;
             Gone.Clear();
 
@@ -115,6 +116,17 @@ namespace Hud
             }
             Graphics.Clear();
 
+            // An area of moving pieces is one steady ink, measured once.
+            content.GetComponentsInChildren(false, Areas);
+            for (int i = 0; i < Areas.Count; i++)
+            {
+                if (inks.ContainsKey(Areas[i])) continue;
+                var area = (RectTransform)Areas[i].transform;
+                inks[Areas[i]] = new Ink { Rect = Transformed(area.rect, toContent * area.localToWorldMatrix), Feather = feather };
+                changed = true;
+            }
+            Areas.Clear();
+
             patch.enabled = inks.Count > 0;
             // The mesh is in the content area's own coordinates; the two share a parent.
             patch.rectTransform.localPosition = content.localPosition;
@@ -127,6 +139,7 @@ namespace Hud
             rect = default(Rect);
             // Sub-meshes hold fallback glyphs, which their parent label already counts.
             if (!graphic.isActiveAndEnabled || graphic.color.a < InvisibleAlpha || graphic is TMP_SubMeshUI) return false;
+            if (graphic.GetComponentInParent<PatchArea>() != null) return false;
 
             // Buttons bring their own dark glass. A label that is itself the button has none.
             var button = graphic.GetComponentInParent<Button>();

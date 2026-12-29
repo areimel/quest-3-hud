@@ -183,7 +183,26 @@ namespace Hud
             var scale = follow.Placed ? Vector3.one * settings.Distance : Vector3.zero;
             transform.localScale = scale;
             if (centre != null) centre.localScale = scale;
+
+            // TextMeshPro only re-derives its edge sharpness after a large change of scale, so a small
+            // step of distance or size would leave text soft until the next rebuild.
+            float textScale = scale.x * Scale;
+            if (Mathf.Approximately(textScale, sharpAtScale) || textScale <= 0f) return;
+            sharpAtScale = textScale;
+            Resharpen(transform);
+            if (centre != null) Resharpen(centre);
         }
+
+        static void Resharpen(Transform root)
+        {
+            root.GetComponentsInChildren(false, Labels);
+            for (int i = 0; i < Labels.Count; i++) Labels[i].ForceMeshUpdate();
+            Labels.Clear();
+        }
+
+        static readonly System.Collections.Generic.List<TMPro.TMP_Text> Labels = new System.Collections.Generic.List<TMPro.TMP_Text>();
+        const float SwayReleaseSeconds = 0.15f;
+        float sharpAtScale, swayHeldAt = -1f;
 
         // ---- Following -------------------------------------------------------------------
 
@@ -199,7 +218,9 @@ namespace Hud
         {
             if (!FindHead()) return;
             // A swaying button is hard to press, so the visor holds still while a ray is on it.
-            follow.HoldSway = Time.frameCount - VisorRaycaster.LastHitFrame <= 1;
+            // The hold outlasts the ray by a moment, so sweeping along a row of buttons is one hold.
+            if (Time.frameCount - VisorRaycaster.LastHitFrame <= 1) swayHeldAt = Time.unscaledTime;
+            follow.HoldSway = Time.unscaledTime - swayHeldAt < SwayReleaseSeconds;
             follow.Step(transform, head, Time.unscaledDeltaTime);
             ApplyDistance();
             centre.SetPositionAndRotation(head.position, head.rotation);
