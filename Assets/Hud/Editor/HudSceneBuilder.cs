@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -32,6 +33,8 @@ namespace Hud.Editor
         [MenuItem("HUD/Rebuild Scene")]
         public static void Build()
         {
+            ScanBuildSettings.Apply();
+
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(RigPrefab);
             if (prefab == null) throw new InvalidOperationException("Rig prefab not found at " + RigPrefab);
 
@@ -47,6 +50,13 @@ namespace Hud.Editor
 
             foreach (var behaviour in rig.GetComponentsInChildren<Behaviour>(true))
                 if (Array.IndexOf(DisableComponents, behaviour.GetType().Name) >= 0) behaviour.enabled = false;
+
+            // Depth ray casts for Scan mode. It stays off until DepthLocator has the scene permission.
+            var origin = rig.GetComponentInChildren<XROrigin>(true);
+            if (origin == null) throw new InvalidOperationException("No XROrigin in " + RigPrefab);
+            var raycasts = origin.GetComponent<ARRaycastManager>();
+            if (raycasts == null) raycasts = origin.gameObject.AddComponent<ARRaycastManager>();
+            raycasts.enabled = false;
 
             // Passthrough needs the camera to clear to fully transparent black.
             var camera = rig.GetComponentInChildren<Camera>(true);

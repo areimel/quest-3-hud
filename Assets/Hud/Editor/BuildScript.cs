@@ -17,6 +17,8 @@ namespace Hud.Editor
 
         public static void BuildAndroid()
         {
+            ScanBuildSettings.Apply();
+
             string output = Argument("-buildOutput") ?? DefaultOutput;
             bool development = Environment.GetCommandLineArgs().Contains("-hudDevelopment");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
