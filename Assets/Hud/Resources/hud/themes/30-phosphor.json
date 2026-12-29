@@ -1,0 +1,23 @@
+{
+  "id": "phosphor",
+  "name": "Phosphor",
+  "primary": "#66FF99",
+  "accent": "#FFC04D",
+  "backplate": "#06130A",
+  "alert": "#FF6B4A",
+  "text": "#B6FFCD",
+  "muted": "#4FBF73",
+  "font": "IBMPlexMono-Medium",
+  "fontBold": "IBMPlexMono-SemiBold",
+  "fontScale": 0.9,
+  "uppercaseTitles": true,
+  "titleSpacing": 2,
+  "backplateOpacity": 0.85,
+  "strokeWidth": 1.0,
+  "corner": "Square",
+  "cornerRadius": 0,
+  "barSegments": 20,
+  "enter": "TypeOn",
+  "enterSeconds": 0.4,
+  "enterStaggerSeconds": 0.05
+}

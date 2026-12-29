@@ -1,0 +1,23 @@
+{
+  "id": "neon-fault",
+  "name": "Neon Fault",
+  "primary": "#FF3D6E",
+  "accent": "#35F0E0",
+  "backplate": "#12090F",
+  "alert": "#FCEE0A",
+  "text": "#F4FBFA",
+  "muted": "#35F0E0",
+  "font": "Rajdhani-Medium",
+  "fontBold": "Rajdhani-SemiBold",
+  "fontScale": 1.12,
+  "uppercaseTitles": true,
+  "titleSpacing": 10,
+  "backplateOpacity": 0.82,
+  "strokeWidth": 2.0,
+  "corner": "Notched",
+  "cornerRadius": 12,
+  "barSegments": 16,
+  "enter": "Glitch",
+  "enterSeconds": 0.15,
+  "enterStaggerSeconds": 0.03
+}

@@ -48,3 +48,6 @@ crashlytics-build.properties
 .DS_Store
 .codegraph/
 test-results/
+
+# Unity CLI scratch
+.utmp/

@@ -1,0 +1,12 @@
+{
+  "id": "desk",
+  "name": "Desk",
+  "themeId": "phosphor",
+  "follow": { "mode": "RoomPinned", "deadZoneDegrees": 18, "easeSeconds": 0.4, "distance": 1.0, "scale": 1.0 },
+  "slots": {
+    "TopLeft": { "widget": "clock" },
+    "TopRight": { "widget": "timers", "options": { "mode": "Pomodoro" } },
+    "Right": { "widget": "notes", "options": { "list": "To-do" } },
+    "BottomLeft": { "widget": "battery" }
+  }
+}

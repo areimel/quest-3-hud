@@ -1,0 +1,43 @@
+using System;
+using UnityEngine;
+
+namespace Hud
+{
+    /// <summary>
+    /// Asks the wearer for a line of text using the headset's system keyboard (which also offers
+    /// dictation). Only one request is open at a time.
+    /// </summary>
+    public sealed class TextEntryService : IHudService
+    {
+        TouchScreenKeyboard keyboard;
+        Action<string> onDone;
+
+        public bool IsOpen { get { return keyboard != null; } }
+
+        /// <summary>
+        /// Opens the keyboard. <paramref name="done"/> receives the text when the wearer confirms;
+        /// it is not called if they cancel. Returns false if a keyboard is unavailable or already open.
+        /// </summary>
+        public bool Request(string initial, Action<string> done, int maxLength = 80)
+        {
+            if (IsOpen || done == null || !TouchScreenKeyboard.isSupported) return false;
+            keyboard = TouchScreenKeyboard.Open(initial ?? "", TouchScreenKeyboardType.Default, false, false, false, false, "", maxLength);
+            if (keyboard == null) return false;
+            onDone = done;
+            return true;
+        }
+
+        public void Tick(HudTime now)
+        {
+            if (keyboard == null) return;
+            var status = keyboard.status;
+            if (status == TouchScreenKeyboard.Status.Visible) return;
+
+            string text = keyboard.text;
+            var callback = onDone;
+            keyboard = null;
+            onDone = null;
+            if (status == TouchScreenKeyboard.Status.Done && callback != null) callback(text);
+        }
+    }
+}

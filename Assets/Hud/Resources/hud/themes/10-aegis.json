@@ -1,0 +1,23 @@
+{
+  "id": "aegis",
+  "name": "Aegis",
+  "primary": "#63D8FF",
+  "accent": "#EAF8FF",
+  "backplate": "#0B1C2C",
+  "alert": "#FF5448",
+  "text": "#EAF8FF",
+  "muted": "#8DB4C9",
+  "font": "ChakraPetch-Medium",
+  "fontBold": "ChakraPetch-SemiBold",
+  "fontScale": 1.0,
+  "uppercaseTitles": true,
+  "titleSpacing": 8,
+  "backplateOpacity": 0.78,
+  "strokeWidth": 1.5,
+  "corner": "Rounded",
+  "cornerRadius": 12,
+  "barSegments": 12,
+  "enter": "Sequence",
+  "enterSeconds": 0.35,
+  "enterStaggerSeconds": 0.07
+}
