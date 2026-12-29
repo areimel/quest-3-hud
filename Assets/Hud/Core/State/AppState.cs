@@ -1,0 +1,37 @@
+namespace Hud.Core
+{
+    /// <summary>
+    /// Content and preferences shared by every profile (PRD section 6.5). Switching, resetting or
+    /// deleting a profile never touches this.
+    /// </summary>
+    public sealed class AppState
+    {
+        public const int CurrentVersion = 1;
+        public int Version { get; set; } = CurrentVersion;
+
+        public string ActiveProfileId { get; set; } = "workbench";
+        public bool Use24Hour { get; set; } = true;
+        /// <summary>The head yaw the wearer chose as "north" for the heading strip.</summary>
+        public float NorthYawDegrees { get; set; }
+        /// <summary>Global brightness multiplier applied to every theme, 0.3 to 1.</summary>
+        public float Brightness { get; set; } = 1f;
+        /// <summary>Turns off glitch and flash effects for wearers who find them uncomfortable.</summary>
+        public bool EffectsEnabled { get; set; } = true;
+        public bool SoundEnabled { get; set; } = true;
+
+        public TimerState Timer { get; set; } = new TimerState();
+        public NotesBook Notes { get; set; } = NotesBook.CreateDefault();
+        public WeatherSettings Weather { get; set; } = new WeatherSettings();
+        public WeatherReport WeatherCache { get; set; }
+
+        public void Normalise()
+        {
+            Version = CurrentVersion;
+            if (string.IsNullOrEmpty(ActiveProfileId)) ActiveProfileId = "workbench";
+            Brightness = FollowMath.Clamp(Brightness, 0.3f, 1f);
+            if (Timer == null) Timer = new TimerState();
+            if (Notes == null || Notes.Lists == null || Notes.Lists.Count == 0) Notes = NotesBook.CreateDefault();
+            if (Weather == null) Weather = new WeatherSettings();
+        }
+    }
+}

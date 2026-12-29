@@ -1,0 +1,7 @@
+{
+  "name": "Hud.Editor",
+  "rootNamespace": "Hud.Editor",
+  "references": [],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}
