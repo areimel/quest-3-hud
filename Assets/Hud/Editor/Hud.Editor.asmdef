@@ -1,7 +1,7 @@
 {
   "name": "Hud.Editor",
   "rootNamespace": "Hud.Editor",
-  "references": [],
+  "references": ["Hud.Core", "Hud.Runtime", "Unity.XR.ARFoundation", "Unity.XR.CoreUtils"],
   "includePlatforms": ["Editor"],
   "autoReferenced": false
 }
