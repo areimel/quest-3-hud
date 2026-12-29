@@ -18,6 +18,9 @@ namespace Hud.Core
         /// <summary>Turns off glitch and flash effects for wearers who find them uncomfortable.</summary>
         public bool EffectsEnabled { get; set; } = true;
         public bool SoundEnabled { get; set; } = true;
+        /// <summary>Darkens the patch behind text so it stays legible over a bright room.</summary>
+        public bool BrightRoom { get; set; }
+        public VisorSettings Visor { get; set; } = new VisorSettings();
 
         public TimerState Timer { get; set; } = new TimerState();
         public NotesBook Notes { get; set; } = NotesBook.CreateDefault();
@@ -32,6 +35,8 @@ namespace Hud.Core
             if (Timer == null) Timer = new TimerState();
             if (Notes == null || Notes.Lists == null || Notes.Lists.Count == 0) Notes = NotesBook.CreateDefault();
             if (Weather == null) Weather = new WeatherSettings();
+            if (Visor == null) Visor = new VisorSettings();
+            Visor.Clamp();
         }
     }
 }

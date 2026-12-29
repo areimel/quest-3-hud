@@ -159,21 +159,35 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void Settings_DefaultToSway_WithoutRenumberingSavedModes()
+        {
+            var settings = new FollowSettings();
+            Assert.AreEqual(FollowMode.Sway, settings.Mode);
+            Assert.AreEqual(1f, settings.SwayStrength);
+            Assert.AreEqual(0, (int)FollowMode.Lazy);
+            Assert.AreEqual(1, (int)FollowMode.Locked);
+            Assert.AreEqual(2, (int)FollowMode.RoomPinned);
+            Assert.AreEqual(3, (int)FollowMode.Sway);
+        }
+
+        [Test]
         public void Settings_Clamp_LimitsBothEnds()
         {
-            var low = new FollowSettings { DeadZoneDegrees = -5f, EaseSeconds = 0f, Distance = 0f, Scale = 0f };
+            var low = new FollowSettings { DeadZoneDegrees = -5f, EaseSeconds = 0f, Distance = 0f, Scale = 0f, SwayStrength = -1f };
             low.Clamp();
             Assert.AreEqual(0f, low.DeadZoneDegrees);
             Assert.AreEqual(0.05f, low.EaseSeconds);
             Assert.AreEqual(FollowSettings.MinDistance, low.Distance);
             Assert.AreEqual(FollowSettings.MinScale, low.Scale);
+            Assert.AreEqual(0f, low.SwayStrength);
 
-            var high = new FollowSettings { DeadZoneDegrees = 500f, EaseSeconds = 50f, Distance = 50f, Scale = 50f };
+            var high = new FollowSettings { DeadZoneDegrees = 500f, EaseSeconds = 50f, Distance = 50f, Scale = 50f, SwayStrength = 50f };
             high.Clamp();
             Assert.AreEqual(60f, high.DeadZoneDegrees);
             Assert.AreEqual(3f, high.EaseSeconds);
             Assert.AreEqual(FollowSettings.MaxDistance, high.Distance);
             Assert.AreEqual(FollowSettings.MaxScale, high.Scale);
+            Assert.AreEqual(FollowSettings.MaxSwayStrength, high.SwayStrength);
         }
 
         [Test]

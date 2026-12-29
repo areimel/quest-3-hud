@@ -2,12 +2,15 @@ using System;
 
 namespace Hud.Core
 {
-    public enum FollowMode { Lazy, Locked, RoomPinned }
+    /// <summary>Append only: the order fixes the numeric values.</summary>
+    public enum FollowMode { Lazy, Locked, RoomPinned, Sway }
 
     /// <summary>Per-profile follow behaviour. Persisted inside a profile.</summary>
     public sealed class FollowSettings
     {
-        public FollowMode Mode { get; set; } = FollowMode.Lazy;
+        public FollowMode Mode { get; set; } = FollowMode.Sway;
+        /// <summary>How much play the visor has in <see cref="FollowMode.Sway"/>; 0 is a rigid lock.</summary>
+        public float SwayStrength { get; set; } = 1f;
         /// <summary>How far the head may turn before a lazy HUD starts to re-centre.</summary>
         public float DeadZoneDegrees { get; set; } = 30f;
         /// <summary>How far the head may tilt up or down before a lazy HUD follows it.</summary>
@@ -20,6 +23,7 @@ namespace Hud.Core
         public float Scale { get; set; } = 1f;
 
         public const float MinDistance = 0.6f, MaxDistance = 2.5f, MinScale = 0.6f, MaxScale = 1.6f;
+        public const float MaxSwayStrength = 1.5f;
 
         public void Clamp()
         {
@@ -28,6 +32,7 @@ namespace Hud.Core
             EaseSeconds = FollowMath.Clamp(EaseSeconds, 0.05f, 3f);
             Distance = FollowMath.Clamp(Distance, MinDistance, MaxDistance);
             Scale = FollowMath.Clamp(Scale, MinScale, MaxScale);
+            SwayStrength = FollowMath.Clamp(SwayStrength, 0f, MaxSwayStrength);
         }
     }
 
