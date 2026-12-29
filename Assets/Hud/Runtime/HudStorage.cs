@@ -11,15 +11,16 @@ namespace Hud
     {
         public static string StatePath { get { return Path.Combine(Application.persistentDataPath, "state.json"); } }
         public static string ProfilesDir { get { return Path.Combine(Application.persistentDataPath, "profiles"); } }
-        /// <summary>The description server's API key, kept apart from state.json.</summary>
-        /// <summary>
-        /// The server key's file. On the headset it sits in the app's internal storage, which other apps
-        /// and a USB file browser cannot read, unlike the persistent data folder.
-        /// </summary>
+        /// <summary>The description server's API key, kept apart from state.json, in <see cref="PrivateDir"/>.</summary>
         public static string SecretsPath { get { return Path.Combine(PrivateDir, "scan-secrets.json"); } }
 
         static string privateDir;
 
+        /// <summary>
+        /// Where the key and the saved scans go. On the headset this is the app's internal no-backup
+        /// folder: other apps and a USB file browser cannot read it, and cloud backup leaves it out,
+        /// unlike the persistent data folder. Elsewhere it is the persistent data folder.
+        /// </summary>
         static string PrivateDir
         {
             get
@@ -31,7 +32,7 @@ namespace Hud
                 {
                     using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
                     using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-                    using (var files = activity.Call<AndroidJavaObject>("getFilesDir"))
+                    using (var files = activity.Call<AndroidJavaObject>("getNoBackupFilesDir"))
                     {
                         string path = files.Call<string>("getAbsolutePath");
                         if (!string.IsNullOrEmpty(path)) privateDir = path;
@@ -42,7 +43,8 @@ namespace Hud
                 return privateDir;
             }
         }
-        public static string ScansDir { get { return Path.Combine(Application.persistentDataPath, "scans"); } }
+        /// <summary>Saved scans and their pictures, which show the wearer's surroundings.</summary>
+        public static string ScansDir { get { return Path.Combine(PrivateDir, "scans"); } }
 
         public static ThemeStore LoadThemes() { return new ThemeStore(ShippedJson("hud/themes")); }
 

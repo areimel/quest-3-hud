@@ -16,6 +16,8 @@ namespace Hud
     {
         const int DescribeTimeoutSeconds = 90;
         const int TestTimeoutSeconds = 10;
+        const int MaxReplyBytes = 256 * 1024;
+        const string TooLarge = "The server's reply was too large.";
 
         readonly HudApp app;
         readonly ScanSecrets secrets;
@@ -28,8 +30,21 @@ namespace Hud
             secrets = HudStorage.LoadSecrets();
         }
 
-        public bool HasApiKey { get { return !string.IsNullOrEmpty(secrets.ApiKey); } }
-        public string MaskedApiKey { get { return ApiKeyText.Mask(secrets.ApiKey); } }
+        /// <summary>
+        /// True when there is a key and it was typed for the server now set. A key belongs to one
+        /// server: after the address changes it is not sent, and the wearer types it again.
+        /// </summary>
+        public bool HasApiKey
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(secrets.ApiKey)
+                    && string.Equals(secrets.Origin, DescriberApi.Origin(app.State.Scan.ServerUrl), StringComparison.Ordinal);
+            }
+        }
+        /// <summary>True when any key is on the headset, even one typed for another server.</summary>
+        public bool HasStoredKey { get { return !string.IsNullOrEmpty(secrets.ApiKey); } }
+        public string MaskedApiKey { get { return HasApiKey ? ApiKeyText.Mask(secrets.ApiKey) : ""; } }
         public bool IsTesting { get; private set; }
         /// <summary>How the last connection test went, or null if there is nothing to show.</summary>
         public string TestMessage { get; private set; }
@@ -40,6 +55,7 @@ namespace Hud
         public bool SetApiKey(string typed)
         {
             secrets.ApiKey = ApiKeyText.Clean(typed);
+            secrets.Origin = secrets.ApiKey.Length > 0 ? DescriberApi.Origin(app.State.Scan.ServerUrl) ?? "" : "";
             ClearTest();
             return HudStorage.SaveSecrets(secrets);
         }
@@ -103,7 +119,7 @@ namespace Hud
             changed?.Invoke();
             if (id != testId) return;   // cleared or restarted by the callback
 
-            testing = UnityWebRequest.Get(url);
+            testing = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET);
             Send(testing, TestTimeoutSeconds, (status, body, failure) =>
             {
                 if (id != testId) return;
@@ -159,7 +175,6 @@ namespace Hud
         {
             var request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST);
             request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
-            request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
             return request;
         }
@@ -170,7 +185,11 @@ namespace Hud
         /// </summary>
         void Send(UnityWebRequest request, int timeoutSeconds, Action<long, string, string> done)
         {
-            if (HasApiKey) request.SetRequestHeader("Authorization", "Bearer " + secrets.ApiKey);
+            // The key goes only to the server it was typed for, whatever address is in the settings file.
+            if (HasApiKey && string.Equals(DescriberApi.Origin(request.url), secrets.Origin, StringComparison.Ordinal))
+                request.SetRequestHeader("Authorization", "Bearer " + secrets.ApiKey);
+            var reply = new CappedDownload(MaxReplyBytes);
+            request.downloadHandler = reply;
             request.timeout = timeoutSeconds;
             request.redirectLimit = 0;      // the picture and the key go to the typed server only
             float started = Time.realtimeSinceStartup;
@@ -185,7 +204,8 @@ namespace Hud
                         status = request.responseCode;
                         bool answered = request.result == UnityWebRequest.Result.Success
                             || request.result == UnityWebRequest.Result.ProtocolError;
-                        if (answered) body = request.downloadHandler.text;
+                        if (reply.Overflowed) failure = TooLarge;
+                        else if (answered) body = reply.Text;
                         else failure = Time.realtimeSinceStartup - started >= timeoutSeconds - 0.5f
                             ? "The server took too long." : "Could not reach the server.";
                     }

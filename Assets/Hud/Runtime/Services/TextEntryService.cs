@@ -18,11 +18,12 @@ namespace Hud
         /// <summary>
         /// Opens the keyboard. <paramref name="done"/> receives the text when the wearer confirms;
         /// it is not called if they cancel. Returns false if a keyboard is unavailable or already open.
+        /// <paramref name="secure"/> asks the keyboard to hide what is typed.
         /// </summary>
-        public bool Request(string initial, Action<string> done, int maxLength = 80)
+        public bool Request(string initial, Action<string> done, int maxLength = 80, bool secure = false)
         {
             if (IsOpen || done == null || !TouchScreenKeyboard.isSupported) return false;
-            keyboard = TouchScreenKeyboard.Open(initial ?? "", TouchScreenKeyboardType.Default, false, false, false, false, "", maxLength);
+            keyboard = TouchScreenKeyboard.Open(initial ?? "", TouchScreenKeyboardType.Default, false, false, secure, false, "", maxLength);
             if (keyboard == null) return false;
             onDone = done;
             initialText = initial ?? "";

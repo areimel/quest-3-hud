@@ -45,7 +45,7 @@ namespace Hud
                 }),
                 rows => rows.Cycle("Address", AddressName(settings.ServerUrl), EditAddress),
                 rows => rows.Cycle("Model", settings.Model, EditModel),
-                rows => rows.Cycle("API key", describer.HasApiKey ? describer.MaskedApiKey : "Not set", EditKey),
+                rows => rows.Cycle("API key", KeyName(describer), EditKey),
                 KeyActions,
                 TestResult
             };
@@ -57,7 +57,7 @@ namespace Hud
         {
             var line = rows.Line();
             rows.Share(line, "Test server", () => Describer.TestConnection(refresh), Describer.IsTesting);
-            if (Describer.HasApiKey) ForgetButton(line);
+            if (Describer.HasStoredKey) ForgetButton(line);
         }
 
         // Not a SettingsRows button: that would cancel the confirmation it is asking for.
@@ -114,13 +114,19 @@ namespace Hud
             });
         }
 
-        /// <summary>The keyboard opens empty, so that the key is never shown.</summary>
+        /// <summary>The keyboard opens empty and is asked to hide what is typed.</summary>
         void EditKey()
         {
+            // A key is kept for one server and sent only there, so the address comes first.
+            if (DescriberApi.Origin(app.State.Scan.ServerUrl) == null)
+            {
+                app.Alerts.Notify("Enter the server's address first.");
+                return;
+            }
             Ask("", KeyLength, text =>
             {
                 if (ApiKeyText.Clean(text).Length > 0) SaveKey(text);
-            });
+            }, secure: true);
         }
 
         void SaveKey(string typed)
@@ -129,10 +135,10 @@ namespace Hud
             refresh();
         }
 
-        void Ask(string initial, int maxLength, Action<string> done)
+        void Ask(string initial, int maxLength, Action<string> done, bool secure = false)
         {
             var keyboard = app.Services.Get<TextEntryService>();
-            if (keyboard == null || !keyboard.Request(initial, done, maxLength))
+            if (keyboard == null || !keyboard.Request(initial, done, maxLength, secure))
                 app.Alerts.Notify("The keyboard is not available.");
         }
 
@@ -144,6 +150,12 @@ namespace Hud
         }
 
         // ---- Formatting ------------------------------------------------------------------
+
+        static string KeyName(DescriberService describer)
+        {
+            if (describer.HasApiKey) return describer.MaskedApiKey;
+            return describer.HasStoredKey ? "Set for another server" : "Not set";
+        }
 
         static string AddressName(string url)
         {

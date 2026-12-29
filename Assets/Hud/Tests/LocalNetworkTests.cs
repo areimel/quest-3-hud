@@ -13,10 +13,6 @@ namespace Hud.Tests
         [TestCase("192.168.1.20")]
         [TestCase("169.254.3.4")]
         [TestCase("100.101.102.103")]
-        [TestCase("homelab")]
-        [TestCase("Homelab.LAN")]
-        [TestCase("server.local")]
-        [TestCase("nas.home.arpa")]
         [TestCase("[::1]")]
         [TestCase("fe80::1")]
         [TestCase("fd12:3456::1")]
@@ -28,6 +24,10 @@ namespace Hud.Tests
         [TestCase("172.32.0.1")]
         [TestCase("192.169.1.1")]
         [TestCase("example.com")]
+        [TestCase("homelab")]
+        [TestCase("server.local")]
+        [TestCase("134744072")]      // 8.8.8.8 written as one number
+        [TestCase("0x8.8.8.8")]
         [TestCase("local.example.com")]
         [TestCase("2001:4860:4860::8888")]
         public void OtherHostsAreNot(string host) { Assert.IsFalse(LocalNetwork.IsLocalHost(host)); }
@@ -39,6 +39,16 @@ namespace Hud.Tests
             Assert.IsNull(DescriberApi.Endpoint("example.com"));
             Assert.IsNull(DescriberApi.ModelsUrl("http://8.8.8.8"));
             Assert.AreEqual(LocalNetwork.NeedsHttps, DescriberApi.AddressProblem("example.com"));
+        }
+
+        [Test]
+        public void OriginIsSchemeHostAndPort()
+        {
+            Assert.AreEqual("http://192.168.1.20:8888", DescriberApi.Origin("192.168.1.20:8888/v1"));
+            Assert.AreEqual("https://example.com:443", DescriberApi.Origin("https://Example.com/proxy"));
+            Assert.AreEqual(DescriberApi.Origin("192.168.1.20:8888"), DescriberApi.Origin(DescriberApi.ModelsUrl("192.168.1.20:8888")));
+            Assert.AreNotEqual(DescriberApi.Origin("192.168.1.20:8888"), DescriberApi.Origin("192.168.1.21:8888"));
+            Assert.IsNull(DescriberApi.Origin("http://example.com"));
         }
 
         [Test]

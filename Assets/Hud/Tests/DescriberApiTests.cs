@@ -46,12 +46,12 @@ namespace Hud.Tests
 
         [TestCase("192.168.1.20:8888", "http://192.168.1.20:8888")]
         [TestCase("  192.168.1.20:8888/  ", "http://192.168.1.20:8888")]
-        [TestCase("http://host:8888", "http://host:8888")]
+        [TestCase("http://10.0.0.2:8888", "http://10.0.0.2:8888")]
         [TestCase("https://host", "https://host")]
         [TestCase("https://host/", "https://host")]
-        [TestCase("host:8888/v1", "http://host:8888")]
-        [TestCase("host:8888/v1/", "http://host:8888")]
-        [TestCase("http://host:8888/v1/chat/completions", "http://host:8888")]
+        [TestCase("10.0.0.2:8888/v1", "http://10.0.0.2:8888")]
+        [TestCase("10.0.0.2:8888/v1/", "http://10.0.0.2:8888")]
+        [TestCase("http://10.0.0.2:8888/v1/chat/completions", "http://10.0.0.2:8888")]
         [TestCase("https://host/proxy/v1", "https://host/proxy")]
         [TestCase("localhost", "http://localhost")]
         public void AddressesNormaliseToTheSameEndpoints(string typed, string root)
@@ -85,9 +85,9 @@ namespace Hud.Tests
 
             settings.ServerEnabled = true;
             Assert.IsFalse(settings.IsConfigured);
-            settings.ServerUrl = " host:8888 ";
+            settings.ServerUrl = " 10.0.0.2:8888 ";
             settings.Normalise();
-            Assert.AreEqual("host:8888", settings.ServerUrl);
+            Assert.AreEqual("10.0.0.2:8888", settings.ServerUrl);
             Assert.IsTrue(settings.IsConfigured);
             settings.ServerEnabled = false;
             Assert.IsFalse(settings.IsConfigured);

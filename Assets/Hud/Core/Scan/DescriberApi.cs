@@ -135,6 +135,15 @@ namespace Hud.Core
 
         public const string BadAddress = "That address cannot be used.";
 
+        /// <summary>Scheme, host and port of a usable address ("http://192.168.1.20:8888"), or null.</summary>
+        public static string Origin(string serverUrl)
+        {
+            var root = BaseUrl(serverUrl);
+            Uri uri;
+            if (root == null || !Uri.TryCreate(root, UriKind.Absolute, out uri)) return null;
+            return (uri.Scheme + "://" + uri.Host + ":" + uri.Port).ToLowerInvariant();
+        }
+
         /// <summary>Why an address cannot be used, as a sentence for the wearer, or null when it can.</summary>
         public static string AddressProblem(string serverUrl)
         {

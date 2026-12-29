@@ -10,11 +10,12 @@ namespace Hud.Core
     /// </summary>
     public static class LocalNetwork
     {
-        public const string NeedsHttps = "Use https for servers outside your network.";
+        public const string NeedsHttps = "Use https, or a local IP address.";
 
-        static readonly string[] LocalSuffixes = { ".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain" };
-
-        /// <summary>True for loopback, private and link-local addresses, and for names that only resolve at home.</summary>
+        /// <summary>
+        /// True for loopback, private and link-local IP addresses. A name is never local, because where
+        /// it leads depends on whoever answers the lookup; named servers need https.
+        /// </summary>
         public static bool IsLocalHost(string host)
         {
             if (string.IsNullOrEmpty(host)) return false;
@@ -26,11 +27,7 @@ namespace Hud.Core
             IPAddress ip;
             if (IPAddress.TryParse(host, out ip)) return IsLocalAddress(ip);
 
-            if (host == "localhost") return true;
-            if (host.IndexOf('.') < 0) return true;     // a bare machine name, such as "homelab"
-            foreach (var suffix in LocalSuffixes)
-                if (host.EndsWith(suffix, StringComparison.Ordinal)) return true;
-            return false;
+            return host == "localhost";
         }
 
         static bool IsLocalAddress(IPAddress ip)

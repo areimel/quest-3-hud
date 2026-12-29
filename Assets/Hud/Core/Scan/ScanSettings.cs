@@ -30,5 +30,7 @@ namespace Hud.Core
     public sealed class ScanSecrets
     {
         public string ApiKey { get; set; } = "";
+        /// <summary>The server (scheme, host and port) the key was typed for. It is sent nowhere else.</summary>
+        public string Origin { get; set; } = "";
     }
 }
