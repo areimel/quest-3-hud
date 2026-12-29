@@ -21,6 +21,7 @@ namespace Hud.Core
         /// <summary>Darkens the patch behind text so it stays legible over a bright room.</summary>
         public bool BrightRoom { get; set; }
         public VisorSettings Visor { get; set; } = new VisorSettings();
+        public ScanSettings Scan { get; set; } = new ScanSettings();
 
         public TimerState Timer { get; set; } = new TimerState();
         public NotesBook Notes { get; set; } = NotesBook.CreateDefault();
@@ -37,6 +38,8 @@ namespace Hud.Core
             if (Weather == null) Weather = new WeatherSettings();
             if (Visor == null) Visor = new VisorSettings();
             Visor.Clamp();
+            if (Scan == null) Scan = new ScanSettings();
+            Scan.Normalise();
         }
     }
 }
