@@ -26,6 +26,7 @@ namespace Hud
         public HudInput Input { get; private set; }
         public AlertOverlay Alerts { get; private set; }
         public EditMode Edit { get; private set; }
+        public VisorModeHost Modes { get; private set; }
         /// <summary>The UI kit for the current theme. Replaced on every rebuild.</summary>
         public Ui Ui { get; private set; }
         /// <summary>The same look drawn flat, for the head-locked centre. Also replaced on every rebuild.</summary>
@@ -64,6 +65,8 @@ namespace Hud
             Input.RecentrePressed += () => { Alerts.Acknowledge(); Rig.Recentre(); };
             Edit = new EditMode(this);
             Input.EditModePressed += () => { Alerts.Acknowledge(); Edit.Toggle(); };
+            Modes = new VisorModeHost(this);
+            Input.NextModePressed += Modes.Next;
 
             Rig.Apply(Active.Follow);
             Rebuild(true);
@@ -72,6 +75,8 @@ namespace Hud
         void OnDestroy()
         {
             Flush();
+            if (Services != null) Services.Dispose();
+            if (Modes != null) Modes.Dispose();
             if (widgets != null) widgets.Dispose();
             if (Input != null) Input.Dispose();
             if (Instance == this) Instance = null;
@@ -83,6 +88,7 @@ namespace Hud
             Services.Tick(now);
             Alerts.Tick();
             Edit.Tick();
+            Modes.Tick(now);
 
             widgets.Frame(now);
             if (Time.unscaledTime >= nextTick)

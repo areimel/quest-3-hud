@@ -31,7 +31,7 @@ Game HUDs (Halo, Metroid Prime, Cyberpunk 2077) are a well-developed design lang
 - Showing the HUD over other VR apps or games (the platform does not allow it; see §4).
 - PC companion service, phone notifications, calendar, smart-home data.
 - Hand tracking, voice control.
-- Camera-based tools (QR, OCR, measuring).
+- Camera-based tools other than the Scan mode (QR, OCR, measuring).
 - Store publication. The MVP is sideloaded.
 - Support for headsets other than Quest 3 / 3S.
 
@@ -50,6 +50,8 @@ Items marked *unverified* come from documentation or reports and are not yet tes
 - **Head-locked content.** Meta advises against rigidly head-locked HUDs and against text at the periphery, and recommends content that "loosely follows the user using smoothing animation". This is guidance, not a Store rule.
 - **Readable zone.** Widgets are placed within about ±30° horizontal and +10° to −30° vertical of the view centre, at about 1 m. Text is at least about 0.6° tall (roughly 11 mm at 1 m). Thin font weights are avoided.
 - **Passthrough is video**, so dark backing behind text reads well. Passthrough costs about 17% GPU and 14% CPU headroom.
+- **Camera frames.** OpenXR: Meta 2.5 gives AR Foundation image capture (CPU and GPU) once "Camera Image Support" is enabled on the passthrough camera feature. It needs Horizon OS v74 or later and the `horizonos.permission.HEADSET_CAMERA` permission, asked at run time. Frames are 1280x960 by default, narrower than the view, 20 to 40 ms behind. Unity cannot read or restyle the passthrough layer itself. *Unverified* on a headset.
+- **On-device models.** Sentis runs on the main thread with no NPU on Quest, so inference is sliced over frames. Speed is *unverified*.
 - **Device data available:** time, headset battery, head pose. **Not available or not reliable:** true compass heading, GPS location, step data, other apps' notifications or media, calendar. Controller battery is unreliable.
 - **Lifecycle.** The app keeps running under the system menu but loses input focus; it pauses when the headset sleeps. Timers must be computed from wall-clock time.
 - **Text input.** The system keyboard overlay (with dictation) is available to immersive apps.
@@ -190,6 +192,8 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - **Menu button (left controller):** toggle edit mode.
 - **Left thumbstick click:** switch to the next profile, in any mode; outside edit mode its name shows briefly under the top strip.
 - **Right thumbstick click:** recentre the HUD in front of the wearer.
+- **Y button (left controller):** switch to the next visor mode (§6.7).
+- **Right trigger, held, in Scan mode:** scan the locked object.
 - The menu button and the right thumbstick click also **acknowledge** an alert.
 - **Normal mode:** the ray appears only when a controller is pointed at a widget; trigger presses widget buttons.
 
@@ -204,6 +208,19 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 
 Free-form dragging, a layer tree and nested groups are not in this version.
 
+### 6.7 Visor modes and the Scan mode
+
+The visor has one active **mode**. **Standard** is the HUD as described above. A mode adds an overlay in a flat, head-locked layer and may use the camera; the app always starts in Standard. Edit mode and emergency alerts suspend a mode's overlay. Adding a mode that only draws an overlay is one file plus one registry line; a mode that draws the camera image will also need a layer behind the HUD. Full design: `docs/superpowers/specs/2026-12-29-scan-visor-design.md`.
+
+**Scan mode** identifies real objects.
+- A reticle sits in the centre. An on-device detector (about 80 everyday classes) brackets what it finds. The object under the reticle locks and shows its label.
+- Holding the right trigger on a locked object fills a scan bar (about 1.5 s). The **readout** then shows the label, confidence and distance when known.
+- **Deeper scan (optional).** If the wearer has set a server (any OpenAI-compatible endpoint, such as Unsloth Studio on a home server), a crop of the object is sent to it and the readout gains a name, category, summary and a few detail lines.
+- **Catalog.** A scan can be saved with its picture and looked up later in a logbook; entries can be deleted.
+- The camera and detector run only while Scan mode is on.
+
+Later modes (a thermal-style and a night-vision-style look) would draw the camera image through a shader; the headset has no thermal sensor.
+
 ## 7. Technical design
 
 ### 7.1 Stack
@@ -212,6 +229,7 @@ Free-form dragging, a layer tree and nested groups are not in this version.
 - Unity Mixed Reality template as the starting project: OpenXR, OpenXR: Meta, XR Interaction Toolkit 3.x, AR Foundation.
 - uGUI + TextMeshPro in world space.
 - Newtonsoft JSON (`com.unity.nuget.newtonsoft-json`), UnityWebRequest, Unity Test Framework.
+- Sentis (`com.unity.ai.inference`) for the Scan mode's on-device detector.
 - Deliberately not used until needed: DI containers, UniTask, reactive libraries, tween libraries, Meta XR SDK, paid assets.
 
 ### 7.2 Code layout
@@ -245,7 +263,9 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 
 ### 7.4 Data and privacy
 
-- All data stays on the headset. The only network call in the MVP is to Open-Meteo, sending the chosen coordinates.
+- All data stays on the headset, with two exceptions the wearer sets up: Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
+- Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
+- Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
 - Later integrations that need tokens (GitHub) store them only on the headset, never in the repo.
 
 ## 8. Build phases
@@ -265,6 +285,8 @@ If Phase 1 fails on Linux, work stops and the owner chooses between running Unit
 **Progress (2026-12-29).** Unity 6000.3.31f1 builds the APK on Linux from the command line (55 MB, about 8 minutes). Phases 2 to 5 are implemented. At the owner's request the build went ahead before a headset was connected, so the on-headset half of Phase 1 (passthrough visible, controllers tracked, text readable) and every on-headset check in later phases are still open. Phase 6 has not started.
 
 **Visor overhaul (2026-12-29).** The curved visor, sections, groups, sway, the etched-glass look and group editing are implemented and pass 378 logic tests and 6 scene tests. It has **not been tested on a headset**, and the APK has not been rebuilt since.
+
+**Scan mode (2026-12-29).** Visor modes, the Scan mode (YOLOX-Tiny through Sentis, camera frames through AR Foundation, depth distance), the optional server description, the catalog and the Scan settings page are implemented and pass 608 logic tests and 20 scene tests, including the real detector on a test photo. The camera, permissions, detector speed, bracket alignment, depth and the server round trip have **not been tested on a headset**.
 
 ## 9. Verification
 
@@ -292,7 +314,7 @@ In rough priority order:
 9. Phone notifications through an Android companion.
 10. Store submission.
 
-Planned as a dedicated session: a **scanner tool**, a tool overlay in the centre section with a reticle.
+The **scanner tool** planned here is now the Scan mode (§6.7). Later visor modes: thermal-style and night-vision-style looks; recognising an object scanned before; brackets pinned to objects in the room.
 
 Considered and deferred: **layers** (a layer tree over the groups). Groups are enough for now.
 
@@ -304,10 +326,14 @@ Considered and deferred: **layers** (a layer tree over the groups). Groups are e
 - Groups of widgets assigned to sections, without a layer tree.
 - Sway as the default follow mode; lazy, locked and room-pinned stay selectable.
 - The centre stays mainly clear, for a reticle and emergency alerts.
+- Scan mode: an on-device detector first, with an optional server the owner runs for richer descriptions, and a catalog of saved scans.
 
 ### Still open to review
 
 These were chosen by the developer and can be changed on review:
+
+- Scan mode controls: Y cycles the mode, held right trigger scans.
+- The detector model and its 80 everyday classes; a 1.5 s scan time.
 
 - HUD built from code rather than arranged in the Unity editor.
 - Themes and profiles as JSON files.
@@ -340,4 +366,6 @@ These were chosen by the developer and can be changed on review:
 | Text unreadable over bright or busy rooms, with no opaque backplates | Widgets unusable | Dark glyph outline, soft patch, bright room setting, minimum text size |
 | Forked TextMeshPro and UI shaders drift from Unity's | HUD draws wrongly after an upgrade | Re-check both against the stock shaders on every Unity or TextMeshPro upgrade |
 | Controller ray misses buttons on the curve | Controls unusable at the edges | One surface formula for drawing and ray-casting, with a scene test; check on the headset. Finger poke is ignored on the bent HUD |
+| Detector too slow to hold 72 Hz, or the camera is unavailable | Scan mode unusable | Runs only in Scan mode, sliced over frames; measure on the headset first; smaller input or CPU backend as fallbacks |
+| Camera frames lag or do not line up with the view | Brackets sit beside the object | Brackets are a guide only; the reticle and label carry the meaning; check on the headset |
 | System windows do not coexist with the app | Weakens the desk use case | Tested in Phase 1; PC companion later reduces the need |

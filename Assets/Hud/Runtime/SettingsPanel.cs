@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Hud.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,15 +10,15 @@ namespace Hud
 {
     /// <summary>
     /// The settings shown in the middle of the view during edit mode (PRD section 6.6): profile,
-    /// theme, follow behaviour, the visor's look and the shared preferences, on two pages. Every
-    /// change applies and saves at once.
+    /// theme, follow behaviour, the visor's look, the shared preferences and the scan server, on three
+    /// pages. Every change applies and saves at once.
     /// </summary>
     public sealed class SettingsPanel
     {
         const float Depth = 0.92f;
         const int SortingOrder = 20;
         const float MaxWidth = 360f;
-        const int PageCount = 2;
+        const int PageCount = 3;
 
         const float DeadZoneStep = 2f, DeadZoneMin = 6f, DeadZoneMax = 40f;
         const float EaseMin = 0.1f, EaseMax = 2f;
@@ -38,6 +39,7 @@ namespace Hud
 
         readonly HudApp app;
         readonly Action onDone;
+        readonly ScanSettingsPage scan;
         RectTransform canvas;
         Confirm confirm;         // reset and delete lose work, so they take two presses
         Profile shownProfile;
@@ -47,6 +49,7 @@ namespace Hud
         {
             this.app = app;
             this.onDone = onDone;
+            scan = new ScanSettingsPage(app, Refresh);
         }
 
         public void Show()
@@ -59,6 +62,7 @@ namespace Hud
             }
             canvas.gameObject.SetActive(true);
             confirm = Confirm.None;
+            scan.Disarm();
             Refresh();
         }
 
@@ -83,25 +87,29 @@ namespace Hud
             Ui.Clear(canvas);
             var ui = app.Ui;
             float labelWidth, controlWidth;
-            float width = SettingsRows.Measure(ui, canvas, MaxWidth, Labels, ValueNames(),
+            float width = SettingsRows.Measure(ui, canvas, MaxWidth, Labels.Concat(ScanSettingsPage.Labels), ValueNames(),
                 SteppedNames, ActionNames, out labelWidth, out controlWidth);
 
-            // Both pages are as tall as the longer one, so that More and Back stay under the ray. The
+            // Every page is as tall as the longest, so that More and Back stay under the ray. The
             // top edge stays put when the follow mode adds or removes a row.
-            var pages = new[] { FirstPage(), SecondPage() };
-            int rowCount = Mathf.Max(pages[0].Count, pages[1].Count) + 1;       // and the footer
+            var pages = new[] { FirstPage(), SecondPage(), scan.Rows() };
+            int rowCount = Mathf.Max(pages[0].Count, pages[1].Count, pages[2].Count) + 1;       // and the footer
             float pitch = SettingsRows.Height(ui);
             float height = rowCount * pitch + 2f * Ui.Padding;
             float top = ((pages[1].Count + 1) * pitch + 2f * Ui.Padding) / 2f;
             canvas.sizeDelta = new Vector2(width, height + pitch);
 
             var column = SettingsRows.Plate(ui, canvas, new Vector2(width, height), top, pitch);
-            var rows = new SettingsRows(ui, column, labelWidth, controlWidth, () => confirm = Confirm.None);
+            var rows = new SettingsRows(ui, column, labelWidth, controlWidth, () =>
+            {
+                confirm = Confirm.None;
+                scan.Disarm();
+            });
             foreach (var row in pages[page]) row(rows);
             Ui.Spacer(column);
 
             var footer = rows.Line();
-            rows.Share(footer, page == 0 ? "More" : "Back", () =>
+            rows.Share(footer, page < PageCount - 1 ? "More" : "Back", () =>
             {
                 page = (page + 1) % PageCount;
                 Refresh();
@@ -112,7 +120,7 @@ namespace Hud
         /// <summary>Every value a cycle button may have to show, so that none is cut short.</summary>
         List<string> ValueNames()
         {
-            var names = new List<string> { "Room-pinned", "24-hour", "Medium" };
+            var names = new List<string> { "Room-pinned", "24-hour", "Medium", "192.168.100.200:8888" };
             foreach (var id in app.Profiles.Ids) names.Add(app.Profiles.Get(id).Name);
             foreach (var id in app.Themes.Ids) names.Add(app.Themes.Get(id).Name);
             return names;

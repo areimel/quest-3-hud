@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## Overview
 
-A Unity 6.3 LTS (6000.3.31f1) app for Meta Quest 3: a passthrough heads-up display, drawn as one curved visor, with themed productivity widgets and saved profiles. `PRD.md` is the source of truth for scope, design and build phases. Read it before feature work, and update it when a decision changes.
+A Unity 6.3 LTS (6000.3.31f1) app for Meta Quest 3: a passthrough heads-up display, drawn as one curved visor, with themed productivity widgets, saved profiles, and switchable visor modes (the first is a Scan mode that identifies real objects). `PRD.md` is the source of truth for scope, design and build phases. Read it before feature work, and update it when a decision changes.
 
 The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: Meta, XR Interaction Toolkit, AR Foundation, URP). `Assets/MRTemplateAssets`, `Assets/Samples` and `Assets/XR` are template content; the app's own code is all under `Assets/Hud`.
 
@@ -27,33 +27,42 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png` and `alert.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png` and `settings-scan.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
 ```
 Assets/Hud/
   Core/       Hud.Core: plain C#, no UnityEngine. Visor surface, sections, sway and follow maths, theme
-              tokens, profiles and group editing, AppState, JSON stores, widget logic
+              tokens, profiles and group editing, AppState, JSON stores, widget logic,
+              Visor/ (mode ids and rules), Scan/ (detections, target lock, scan timing, catalog,
+              server request and reply), Layout/ToolPlane (camera image to tool layer)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
               Ui/ (themed element factory), Visor/ (rails, materials, mesh subdivision, ray-caster),
-              Widgets/ (one file each), Services/
-  Editor/     HudSceneBuilder, BuildScript, SystemKeyboardManifest
+              Widgets/ (one file each), Services/,
+              Modes/ (IVisorMode, VisorModeRegistry, VisorModeHost),
+              Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
+              CatalogPanel, ScanSettingsPage
+  Editor/     HudSceneBuilder, BuildScript, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests
-  Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/
+  Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector.onnx, labels.txt)
 ```
 
 - `HudBootstrap` creates `HudApp` after scene load. `HudApp.Rebuild()` destroys and recreates every widget whenever the theme, profile or layout changes, so nothing restyles in place.
 - `HudRig` keeps one flat canvas per section on the visor plane, a canvas for the rails, and a flat head-locked centre layer. The shaders bend the plane. `HudFollow` moves it (Sway by default).
 - A profile (format version 2) is a list of groups, each assigned to a section. `WidgetHost` places them with `SectionFlow`. All group edits go through `ProfileEditor`.
 - Profiles hold arrangement only (theme, follow mode, groups, per-placement options). Notes, the timer, weather location and preferences are shared content in `AppState`. Both autosave to the headset's persistent data folder.
+- `HudApp.Modes` (`VisorModeHost`) holds the one active visor mode; left Y cycles them. Edit mode and emergency alerts suspend a mode. Modes draw on two flat head-locked canvases, `Rig.ToolLayer` (reticle and brackets, no ray) and `Rig.ToolPanel` (readout and catalog, takes the ray), never in `Rig.CentreZone`, which belongs to `AlertOverlay`.
+- `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam.
+- Saved scans and the server key live in the app's internal no-backup folder on the headset (`HudStorage`), never in `state.json`. The key is bound to the server it was typed for.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
 
 ## Rules
 
 - **Build the HUD from code.** The scene holds only the XR rig. Do not add HUD objects, prefabs or serialized references to scenes. Do not hand-edit `Hud.unity`; change `HudSceneBuilder` and run `tools/scene.sh`.
 - **One source of truth each.** Widgets exist in `WidgetRegistry`; services in `HudServices.CreateAll`; colours, fonts and timings come from `ThemeTokens`; elements are created through `Ui`; sections come from `SectionLayout` and the bend from `VisorSurface`. Never hard-code a colour, font, size or position in a widget.
+- **A new visor mode is one file** implementing `IVisorMode`, plus one line in `VisorModeRegistry`. It must leave nothing behind on `Exit` and draw nothing while suspended. A camera-based mode gets its feed from `CameraFeeds.Create`.
 - **A new widget is one file** deriving from `WidgetBase`, plus one registry line with its minimum size for each form it supports. **A new theme is one JSON file** (numeric file-name prefix sets its order). If a change needs more than that, fix the abstraction rather than working around it.
 - **Widgets draw no cards or borders.** Do not call `Ui.Panel` (`WidgetHost` does). Align with `Ui.AnchorFor` / `Ui.AlignFor` and space with theme metrics. Opaque plates come only from `Ui.Dialog`.
 - **Put logic in `Hud.Core`** with tests; keep widgets thin. Widgets keep no state of their own beyond element references.
@@ -74,6 +83,12 @@ Assets/Hud/
 - A label placed with a hand-set size must set `overflowMode` to `Overflow`, or the kit's ellipsis can hide it entirely in fonts with tall lines.
 - The centre layer (`Rig.CentreZone`) is unbent and head-locked: build it with `HudApp.FlatUi`, not `Ui`, or the ray misses.
 - Rect masks are untested on the visor shaders (they clip in flat canvas space) and nothing uses one. Check in a picture before relying on one.
+- A mode's `Redraw` runs after every rebuild: fetch `HudApp.FlatUi` there and never keep it.
+- The camera opens and closes only by restarting passthrough (toggling `ARCameraManager` with `ARCameraFeature.cameraImageSupportEnabled` changed while it is off). `QuestCameraFeed` clears that flag before scene load so the camera stays shut outside Scan mode.
+- The detector and the feed share two alternating frame textures: the feed fetches a new frame only when the detector is idle, so the frame behind the latest result stays valid for cropping. Do not fetch frames on a timer.
+- YOLOX wants BGR, 0..255, letterboxed at the top-left with grey 114; `ObjectDetector` does this. Swapping `detector.onnx` for YOLOX-Nano needs no code change; any other model needs a new head decode.
+- Plain HTTP is accepted only for local IP addresses (`LocalNetwork.IsLocalHost`); names need https. Never log the server key, a picture or a request body.
+- Scene tests that enter Scan through the registry run the real detector on the CPU; tests of the mode itself pass fakes with `new ScanMode(_ => sources)`.
 - Codex one-shot reviews cannot read the repo from inside Claude Code's sandbox: pass the files on stdin.
 - One MonoBehaviour per file, named after its class; widgets and services are plain classes.
 - `Hud.Core` types are created by Newtonsoft JSON through reflection; `Assets/Hud/link.xml` keeps them from being stripped. Persisted types need public get/set properties and a parameterless constructor.

@@ -243,7 +243,7 @@ namespace Hud.PlayTests
         }
 
         /// <summary>Renders the HUD from the wearer's viewpoint over a mid-grey stand-in for the room.</summary>
-        static void Capture(HudApp app, string path, float fieldOfView = NormalView)
+        internal static void Capture(HudApp app, string path, float fieldOfView = NormalView)
         {
             const int width = 1600, height = 1200;
             var go = new GameObject("Shot camera");
