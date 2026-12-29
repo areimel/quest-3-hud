@@ -10,179 +10,171 @@ namespace Hud
     /// <summary>The shared countdown, stopwatch or Pomodoro. <see cref="TimerService"/> runs it.</summary>
     public sealed class TimersWidget : WidgetBase
     {
-        const long UrgentMs = 10000;
-        const float ButtonHeight = 24f;
-        const float StripTimeWidth = 76f, StripLongTimeWidth = 104f;
+        const string ShortClock = "00:00";
 
         TimerService timers;
-        TMP_Text title, info, time, startLabel, presetLabel;
-        HudBar bar;
-        Button preset;
-
-        // What is on screen, so text is only assigned when it changes.
-        long shownSeconds, shownDuration;
-        TimerMode shownMode;
-        PomodoroPhase shownPhase;
-        int shownCompleted;
-        string shownLabel;
-        bool shownRunning, shownUrgent, fresh;
+        TMP_Text time, caption, detail;
+        HudBar gauge;
+        Button start, pause, reset, length, mode;
 
         protected override void Build()
         {
             timers = Ctx.Service<TimerService>();
-            ApplyDefaultMode();
+            detail = null;
+            var column = Ui.Column(Root, Ui.Theme.Gap * 0.5f, HudUi.AnchorFor(Ctx.Section));
 
-            if (Ctx.Size == SlotSize.Strip) BuildStrip();
-            else if (Ctx.Size == SlotSize.Edge) BuildEdge();
-            else BuildCorner();
+            if (Ctx.Size == SlotSize.Strip) BuildStrip(column);
+            else if (Ctx.Size == SlotSize.Edge) BuildEdge(column);
+            else BuildCorner(column);
 
-            fresh = true;
             Tick(HudTime.Now);
         }
 
-        void BuildStrip()
+        /// <summary>A caption over one line: time, gauge and controls.</summary>
+        void BuildStrip(RectTransform column)
         {
-            var row = Ui.Row(Root, 4f, TextAnchor.MiddleCenter);
-            var heading = Ui.Column(row, 0f, TextAnchor.MiddleLeft);
-            HudUi.Layout(heading, width: 76f, flexWidth: 0f);
-            title = Ui.Label(heading, "", TextStyle.Title);
-            info = Ui.Label(heading, "", TextStyle.Small);
-            time = Ui.Label(row, "", TextStyle.Value, TextAlignmentOptions.Center);
-            AddBar(row);
-            AddStartButton(row, 46f);
-            AddResetButton(row, 46f);
-            AddModeButton(row, 42f);
-            AddPresetButton(row, 48f);
+            caption = Text(column, TextStyle.Small);
+            var row = Ui.Row(column, Ui.Theme.Gap, TextAnchor.MiddleCenter);
+            time = Text(row, TextStyle.Value);
+            AddGauge(row, false);
+            AddControls(row, row, row);
         }
 
-        void BuildCorner()
+        void BuildCorner(RectTransform column)
         {
-            var column = Ui.Column(Root, 4f, TextAnchor.MiddleLeft);
-            var top = Ui.Row(column, 8f);
-            title = Ui.Label(top, "", TextStyle.Title);
-            info = Ui.Label(top, "", TextStyle.Small);
-            time = Ui.Label(column, "", TextStyle.Hero, TextAlignmentOptions.Center);
-            AddBar(column);
-            var buttons = Ui.Row(column, 5f, TextAnchor.MiddleCenter);
-            AddStartButton(buttons, 58f);
-            AddResetButton(buttons, 58f);
-            AddModeButton(buttons, 58f);
-            AddPresetButton(buttons, 58f);
+            var readout = Ui.Readout(column, "", TextStyle.Hero, HudUi.AlignFor(Ctx.Section));
+            time = Trim(readout.Value, TextStyle.Hero);
+            caption = readout.Caption;
+            caption.overflowMode = TextOverflowModes.Overflow;
+            AddGauge(column, false);
+            var row = Ui.Row(column, Ui.Theme.Gap, HudUi.AnchorFor(Ctx.Section));
+            AddControls(row, row, row);
         }
 
-        void BuildEdge()
+        /// <summary>A tall gauge at the outer edge, with the readout and stacked controls beside it.</summary>
+        void BuildEdge(RectTransform column)
         {
-            var column = Ui.Column(Root, 8f, TextAnchor.MiddleCenter);
-            title = Ui.Label(column, "", TextStyle.Title, TextAlignmentOptions.Center);
-            info = Ui.Label(column, "", TextStyle.Small, TextAlignmentOptions.Center);
-            time = Ui.Label(column, "", TextStyle.Hero, TextAlignmentOptions.Center);
-            AddBar(column);
-            var first = Ui.Row(column, 8f, TextAnchor.MiddleCenter);
-            AddStartButton(first, 80f);
-            AddResetButton(first, 80f);
-            var second = Ui.Row(column, 8f, TextAnchor.MiddleCenter);
-            AddModeButton(second, 80f);
-            AddPresetButton(second, 80f);
+            var align = HudUi.AnchorFor(Ctx.Section);
+            var body = Ui.Row(column, Ui.Theme.Gap * 2f, align);
+            // Only as tall as the readout, so the gauge matches it.
+            HudUi.Layout(body, flexHeight: 0f);
+            AddGauge(body, true);
+            var side = Ui.Column(body, Ui.Theme.Gap, align);
+            if (Ctx.Anchor == SectionAnchor.Right) gauge.Root.SetAsLastSibling();
+
+            var readout = Ui.Readout(side, "", TextStyle.Hero, HudUi.AlignFor(Ctx.Section));
+            time = Trim(readout.Value, TextStyle.Hero);
+            caption = readout.Caption;
+            caption.overflowMode = TextOverflowModes.Overflow;
+            detail = Text(side, TextStyle.Small);
+            AddControls(Ui.Row(side, 0f, align), Ui.Row(side, 0f, align), Ui.Row(side, 0f, align));
         }
 
-        void AddBar(Transform parent)
+        TMP_Text Text(Transform parent, TextStyle style)
         {
-            bar = Ui.Bar(parent);
-            // A segmented bar is itself a layout group and would otherwise stretch to fill the height.
-            HudUi.Layout(bar.Root, flexHeight: 0f);
+            var label = Ui.Label(parent, "", style, HudUi.AlignFor(Ctx.Section));
+            label.overflowMode = TextOverflowModes.Overflow;
+            return label;
         }
 
-        Button AddButton(Transform parent, string label, float width, Action onClick, bool emphasised = false)
+        /// <summary>Figures have no descenders, so their line needs no more than the font size.</summary>
+        TMP_Text Trim(TMP_Text figures, TextStyle style)
         {
-            var button = Ui.Button(parent, label, () => { onClick(); Tick(HudTime.Now); }, emphasised);
-            // Fixed size, so a changing label does not shift its neighbours.
-            HudUi.Layout(button, width: width, height: ButtonHeight);
-            return button;
+            figures.overflowMode = TextOverflowModes.Overflow;
+            HudUi.Layout(figures, height: Ui.FontSize(style));
+            return figures;
         }
 
-        void AddStartButton(Transform parent, float width)
+        void AddGauge(Transform parent, bool vertical)
         {
-            startLabel = AddButton(parent, "Start", width, timers.Toggle, true).GetComponentInChildren<TMP_Text>();
+            gauge = Ui.Gauge(parent, vertical, Ui.Theme.Gap);
         }
 
-        void AddResetButton(Transform parent, float width) { AddButton(parent, "Reset", width, timers.Reset); }
-
-        void AddModeButton(Transform parent, float width) { AddButton(parent, "Mode", width, NextMode); }
-
-        void AddPresetButton(Transform parent, float width)
+        /// <summary>
+        /// Three places that keep their size whatever they hold, so that no button moves under the ray:
+        /// start or pause; reset or the countdown length; mode.
+        /// </summary>
+        void AddControls(Transform first, Transform second, Transform third)
         {
-            preset = AddButton(parent, "", width, timers.NextPreset);
-            presetLabel = preset.GetComponentInChildren<TMP_Text>();
+            // Each is made with its widest wording, which fixes its width.
+            var primary = Slot(first);
+            start = Button(primary, "Resume", timers.Toggle, true);
+            pause = Button(primary, "Pause", timers.Toggle);
+            float primaryWidth = Widest(start, pause);
+
+            var middle = Slot(second);
+            reset = Button(middle, "Reset", timers.Reset);
+            length = Button(middle, TimerView.FormatLength(TimerEngine.PresetsMs[TimerEngine.PresetsMs.Length - 1]), timers.NextPreset);
+            float middleWidth = Widest(reset, length);
+
+            var last = Slot(third);
+            mode = Button(last, "Mode", timers.NextMode);
+
+            Fix(primary, primaryWidth);
+            Fix(middle, middleWidth);
+            Fix(last, Widest(mode, mode));
         }
 
-        void NextMode()
+        RectTransform Slot(Transform parent)
         {
-            var mode = timers.State.Mode;
-            timers.SetMode(mode == TimerMode.Countdown ? TimerMode.Stopwatch
-                : mode == TimerMode.Stopwatch ? TimerMode.Pomodoro : TimerMode.Countdown);
+            return Ui.Row(parent, 0f, HudUi.AnchorFor(Ctx.Section));
         }
 
-        /// <summary>The placement's "mode" option applies only to an untouched timer.</summary>
-        void ApplyDefaultMode()
+        void Fix(RectTransform slot, float width)
         {
-            TimerMode mode;
-            var state = timers.State;
-            if (state.Running || state.AccumulatedMs != 0) return;
-            if (!Enum.TryParse(Ctx.Placement.Option("mode", ""), true, out mode)) return;
-            if (Enum.IsDefined(typeof(TimerMode), mode) && mode != state.Mode) timers.SetMode(mode);
+            HudUi.Layout(slot, width: width, height: Ui.Theme.ControlHeight, flexWidth: 0f);
+        }
+
+        static float Widest(Button a, Button b)
+        {
+            float width = Mathf.Max(a.GetComponent<LayoutElement>().minWidth, b.GetComponent<LayoutElement>().minWidth);
+            HudUi.Layout(a, width: width);
+            HudUi.Layout(b, width: width);
+            return width;
+        }
+
+        Button Button(Transform parent, string label, Action onClick, bool emphasised = false)
+        {
+            return Ui.Button(parent, label, () => { onClick(); Tick(HudTime.Now); }, emphasised);
         }
 
         public override void Tick(HudTime now)
         {
-            var state = timers.State;
-            long remaining = TimerEngine.RemainingMs(state, now.UtcMs);
-            long seconds = state.Mode == TimerMode.Stopwatch
-                ? TimerEngine.ElapsedMs(state, now.UtcMs) / 1000
-                : (remaining + 999) / 1000;
-            bool urgent = state.Mode == TimerMode.Countdown && state.Running && remaining < UrgentMs;
+            var view = TimerView.From(timers.State, now.UtcMs);
+            bool strip = Ctx.Size == SlotSize.Strip;
 
-            if (fresh || state.Mode != shownMode || state.Phase != shownPhase
-                || state.CompletedPomodoros != shownCompleted || state.Label != shownLabel)
-            {
-                title.text = state.Mode.ToString().ToUpperInvariant();
-                info.text = state.Mode == TimerMode.Pomodoro
-                    ? (state.Phase == PomodoroPhase.Work ? "WORK " : "BREAK ") + state.CompletedPomodoros + " done"
-                    : state.Label ?? "";
-                preset.gameObject.SetActive(state.Mode == TimerMode.Countdown);
-            }
+            time.text = view.Time;
+            // The strip's time keeps one width below an hour, so the controls beside it stay put.
+            if (strip)
+                HudUi.Layout(time, width: Mathf.Ceil(time.GetPreferredValues(
+                    view.Time.Length > ShortClock.Length ? view.Time : ShortClock).x), flexWidth: 0f);
 
-            if (fresh || seconds != shownSeconds || state.Mode != shownMode)
-            {
-                string text = TimerEngine.DisplayTime(state, now.UtcMs);
-                time.text = text;
-                if (Ctx.Size == SlotSize.Strip)
-                    HudUi.Layout(time, width: text.Length > 5 ? StripLongTimeWidth : StripTimeWidth);
-            }
+            // A corner has one line for both; an edge has a line each; a strip has no room for the count.
+            caption.text = strip || detail != null || view.Detail.Length == 0
+                ? view.Caption : view.Caption + ", " + view.Detail;
+            if (detail != null) detail.text = view.Detail;
 
-            if (fresh || state.Running != shownRunning) startLabel.text = state.Running ? "Pause" : "Start";
+            if (view.Urgent) Ui.SetAlert(time, true);
+            else Ui.SetLive(time, view.Running);
+            gauge.SetColor(view.Urgent ? Ui.Alert : view.Running ? Ui.LiveColor : Ui.Primary);
+            gauge.Set(view.Progress);
 
-            if (fresh || state.DurationMs != shownDuration)
-                presetLabel.text = state.DurationMs % 60000 == 0
-                    ? state.DurationMs / 60000 + " MIN"
-                    : TimerEngine.FormatClock(state.DurationMs);
+            var startText = start.GetComponentInChildren<TMP_Text>();
+            if (!view.Running) startText.text = view.PrimaryLabel;
+            Show(start, !view.Running);
+            Show(pause, view.Running);
 
-            if (fresh || urgent != shownUrgent)
-            {
-                time.color = urgent ? Ui.Alert : Ui.Text;
-                bar.SetColor(urgent ? Ui.Alert : Ui.Primary);
-            }
-            // Zero for the stopwatch, which leaves the bar empty.
-            bar.Set(TimerEngine.Progress(state, now.UtcMs));
+            // A strip is one line: while running, only Pause.
+            bool secondary = !strip || !view.Running;
+            length.GetComponentInChildren<TMP_Text>(true).text = view.Length;
+            Show(reset, secondary && view.CanReset);
+            Show(length, secondary && view.CanSetLength);
+            Show(mode, secondary);
+        }
 
-            fresh = false;
-            shownSeconds = seconds;
-            shownDuration = state.DurationMs;
-            shownMode = state.Mode;
-            shownPhase = state.Phase;
-            shownCompleted = state.CompletedPomodoros;
-            shownLabel = state.Label;
-            shownRunning = state.Running;
-            shownUrgent = urgent;
+        static void Show(Button button, bool on)
+        {
+            if (button.gameObject.activeSelf != on) button.gameObject.SetActive(on);
         }
     }
 }

@@ -8,11 +8,10 @@ namespace Hud
     /// </summary>
     public sealed class TimerService : IHudService
     {
-        /// <summary>Later than this and the wearer is told how long ago it ended.</summary>
-        const long OverdueAfterMs = 5000;
-        const float AlertSeconds = 4f;
-
         readonly HudApp app;
+        /// <summary>The finish time of the alert already raised in this run of the app.</summary>
+        long alertedDueUtcMs;
+        bool listening;
 
         public TimerService(HudApp app) { this.app = app; }
 
@@ -20,29 +19,18 @@ namespace Hud
 
         public void Tick(HudTime now)
         {
+            Listen();
+            ApplyProfileMode(now);
+
             var timer = State;
-            var ended = TimerEngine.Update(timer, now.UtcMs);
-            if (ended.Kind == TimerEventKind.None) return;
+            if (TimerEngine.Update(timer, now.UtcMs).Kind != TimerEventKind.None) app.MarkStateDirty();
 
-            bool overdue = ended.OverdueMs > OverdueAfterMs;
-            string title, message;
-            if (ended.Kind == TimerEventKind.CountdownFinished)
-            {
-                bool named = !string.IsNullOrEmpty(timer.Label);
-                title = overdue ? "Timer overdue" : "Timer";
-                if (overdue) message = (named ? timer.Label + " " : "") + "ended " + Ago(ended.OverdueMs);
-                else message = named ? timer.Label : "Time's up";
-            }
-            else
-            {
-                title = overdue ? "Pomodoro overdue" : "Pomodoro";
-                message = ended.NewPhase == PomodoroPhase.Break ? "Break time" : "Back to work";
-                if (overdue) message += " - " + Ago(ended.OverdueMs);
-            }
-
-            app.Alerts.Show(title, message, alert: true, seconds: AlertSeconds);
-            TimerEngine.Acknowledge(timer);
-            app.MarkStateDirty();
+            // The alert stays pending until the wearer acknowledges it, so one that was never seen
+            // is raised again after a restart.
+            if (!timer.AlertPending || timer.AlertDueUtcMs == alertedDueUtcMs) return;
+            alertedDueUtcMs = timer.AlertDueUtcMs;
+            var text = TimerAlertText.For(timer, now.UtcMs);
+            app.Alerts.Alert(text.Title, text.Message);
         }
 
         public void Toggle()
@@ -62,6 +50,8 @@ namespace Hud
             TimerEngine.SetMode(State, mode, HudTime.Now.UtcMs);
             app.MarkStateDirty();
         }
+
+        public void NextMode() { SetMode(TimerView.NextMode(State.Mode)); }
 
         /// <summary>Switches to a countdown of this length, stopped and full.</summary>
         public void SetCountdown(long durationMs)
@@ -84,13 +74,37 @@ namespace Hud
             SetCountdown(next);
         }
 
-        static string Ago(long ms)
+        /// <summary>
+        /// The "mode" option of the active profile's timer. Handled here rather than in the widget, so
+        /// that rebuilding the HUD never changes the shared timer.
+        /// </summary>
+        void ApplyProfileMode(HudTime now)
         {
-            long seconds = ms / 1000;
-            if (seconds < 60) return seconds + " s ago";
-            long minutes = seconds / 60;
-            if (minutes < 60) return minutes + " min ago";
-            return minutes / 60 + " h " + minutes % 60 + " min ago";
+            string mode = "";
+            foreach (var group in app.Active.Groups)
+                foreach (var placement in group.Widgets)
+                    if (mode.Length == 0 && placement.Widget == "timers") mode = placement.Option("mode", "");
+
+            if (TimerEngine.ApplyDefaultMode(State, app.Active.Id, mode, now.UtcMs)) app.MarkStateDirty();
+        }
+
+        /// <summary>
+        /// The overlay reports no acknowledgement, so this follows the two presses that make the app
+        /// call <see cref="AlertOverlay.Acknowledge"/>. The input does not exist yet at construction.
+        /// </summary>
+        void Listen()
+        {
+            if (listening || app.Input == null) return;
+            listening = true;
+            app.Input.RecentrePressed += Acknowledged;
+            app.Input.EditModePressed += Acknowledged;
+        }
+
+        void Acknowledged()
+        {
+            if (!State.AlertPending || State.AlertDueUtcMs != alertedDueUtcMs) return;
+            TimerEngine.Acknowledge(State);
+            app.MarkStateDirty();
         }
     }
 }

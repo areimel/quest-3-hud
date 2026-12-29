@@ -40,6 +40,9 @@ namespace Hud.Core
 
         /// <summary>The moment it actually finished, for showing "overdue by".</summary>
         public long AlertDueUtcMs { get; set; }
+
+        /// <summary>Which profile's default mode was last dealt with. See TimerEngine.ApplyDefaultMode.</summary>
+        public string DefaultModeKey { get; set; } = "";
     }
 
     /// <summary>What a call to TimerEngine.Update detected.</summary>

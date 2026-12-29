@@ -1,4 +1,4 @@
-using System;
+using System.Globalization;
 using Hud.Core;
 using TMPro;
 using UnityEngine;
@@ -9,154 +9,155 @@ namespace Hud
 {
     /// <summary>
     /// One named notes list, shared by all profiles: plain notes and tick-box items, added and edited
-    /// with the system keyboard. The placement option "list" says which list is shown.
+    /// with the system keyboard. The placement option "list" says which list is shown, and "page" which
+    /// page of it.
     /// </summary>
     public sealed class NotesWidget : WidgetBase
     {
         const string ListOption = "list";
+        const string PageOption = "page";
         const string DefaultList = "To-do";
-        const float RowHeight = 32f;
-        const float RowSpacing = 3f;
-        const float TitleHeight = 24f;
-        const float MarkerWidth = 14f;
-        const float BulletSize = 5f;
+        /// <summary>A plain note's tick, as a share of the tick box's width.</summary>
+        const float TickShare = 0.6f;
 
         NoteList list;
         TMP_Text count;
         Button clearDone;
-        int signature;
-        int page;           // only a view position, so losing it when the widget is rebuilt is fine
-        bool disposed;
+        int stamp;
+
+        float BoxSize { get { return Ui.FontSize(TextStyle.Small); } }
+
+        /// <summary>Keeps the text clear of the tick box's target, which is a control wide.</summary>
+        float MarkerGap { get { return Mathf.Max(Ui.Theme.Gap, (Ui.Theme.ControlHeight - BoxSize) * 0.5f); } }
+
+        bool RightSide { get { return HudUi.AlignFor(Ctx.Section) == TextAlignmentOptions.Right; } }
+
+        TextAnchor RowAnchor { get { return RightSide ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft; } }
 
         protected override void Build()
         {
             list = State.Notes.GetOrCreate(Ctx.Placement.Option(ListOption, DefaultList));
-            signature = Signature(list);
-            clearDone = null;
+            stamp = NotesView.Stamp(list);
 
-            var column = Ui.Column(Root, RowSpacing);
-            float buttonHeight = Ui.FontSize(TextStyle.Small) + 10f;
-            float headerHeight = Mathf.Max(TitleHeight, buttonHeight);
-            BuildHeader(column, headerHeight);
+            float spacing = Ui.Theme.Gap * 0.5f;
+            var column = Ui.Column(Root, spacing, HudUi.AnchorFor(Ctx.Section));
+            float available = Ctx.ContentSize.y - Ui.Theme.RowHeight - Ui.Theme.ControlHeight - 2f * spacing;
+            var heights = MeasureRows(column);
+            int asked;
+            int.TryParse(Ctx.Placement.Option(PageOption, "0"), NumberStyles.Integer, CultureInfo.InvariantCulture, out asked);
+            var page = NotesView.Page(heights, available, spacing, asked);
 
-            // Room for the button is kept even while it is hidden, so ticking never moves the lines.
-            bool edge = Ctx.Size == SlotSize.Edge;
-            float footer = edge ? buttonHeight + 2f * RowSpacing : 0f;
-            float available = Ctx.ContentSize.y - headerHeight - footer;
-            int capacity = Mathf.Max(2, Mathf.FloorToInt(available / (RowHeight + RowSpacing)));
-
-            BuildLines(column, capacity);
-
-            if (edge)
-            {
-                HudUi.Spacer(column);
-                clearDone = Ui.Button(column, "CLEAR DONE", ClearDone);
-            }
+            // Controls sit on the side away from the visor's edge, so the list itself hugs it.
+            bool sill = VisorFrame.OnSill(Ctx.Section);
+            if (sill) BuildControls(column, page);
+            BuildHeader(column);
+            if (list.Lines.Count == 0) BuildEmpty(column);
+            for (int i = page.First; i < page.First + page.Count; i++) BuildLine(column, list.Lines[i], heights[i]);
+            if (!sill) BuildControls(column, page);
             RefreshSummary();
         }
 
         public override void Tick(HudTime now)
         {
             // Another widget showing the same list, or anything else, may have changed it.
-            if (!State.Notes.Lists.Contains(list) || Signature(list) != signature) Rebuild();
+            if (!State.Notes.Lists.Contains(list) || NotesView.Stamp(list) != stamp) Rebuild();
         }
-
-        public override void Dispose() { disposed = true; }
 
         // ---- Building --------------------------------------------------------------------
 
-        void BuildHeader(RectTransform column, float height)
-        {
-            var row = Ui.Row(column, 6f);
-            HudUi.Layout(row, height: height);
-            PressableText(row, list.Name, TextStyle.Title, height, NextList);
-            count = Ui.Label(row, "", TextStyle.Small);
-            Ui.Button(row, "+", AddLine);
-        }
+        float TextWidth { get { return Ctx.ContentSize.x - BoxSize - MarkerGap; } }
 
-        void BuildLines(RectTransform column, int capacity)
+        /// <summary>The height each line needs, with its text wrapped onto at most two rows.</summary>
+        float[] MeasureRows(Transform parent)
         {
-            int total = list.Lines.Count;
-            if (total == 0)
+            var probe = Ui.Label(parent, "", TextStyle.Body);
+            probe.textWrappingMode = TextWrappingModes.Normal;
+            float tallest = probe.GetPreferredValues("Ag\nAg").y;    // two rows
+
+            var heights = new float[list.Lines.Count];
+            for (int i = 0; i < heights.Length; i++)
             {
-                Ui.Label(column, "No notes. Press + to add.", TextStyle.Small);
-                page = 0;
-                return;
+                var line = list.Lines[i];
+                if (line == null) continue;
+                float wanted = probe.GetPreferredValues(line.Text, TextWidth, float.MaxValue).y;
+                float text = Mathf.Ceil(Mathf.Min(wanted, tallest));
+                float least = line.IsCheckbox ? Ui.Theme.ControlHeight : Ui.Theme.RowHeight;
+                heights[i] = Mathf.Max(least, text);
             }
 
-            // When the list overflows, the last row is given to the paging control.
-            bool paged = total > capacity;
-            int pageSize = paged ? capacity - 1 : capacity;
-            if (!paged || page * pageSize >= total) page = 0;
-
-            int first = page * pageSize;
-            int end = Mathf.Min(total, first + pageSize);
-            for (int i = first; i < end; i++) BuildLine(column, list.Lines[i]);
-
-            if (!paged) return;
-            var more = Ui.Row(column);
-            HudUi.Layout(more, height: RowHeight);
-            PressableText(more, "+" + (total - (end - first)) + " more", TextStyle.Small, RowHeight, NextPage);
+            // Detached first: a destroyed object stays in the layout until the end of the frame.
+            probe.transform.SetParent(null, false);
+            Object.Destroy(probe.gameObject);
+            return heights;
         }
 
-        void BuildLine(RectTransform column, NoteLine line)
+        void BuildHeader(Transform column)
+        {
+            var row = Ui.Row(column, Ui.Theme.Gap, RowAnchor);
+            HudUi.Layout(row, height: Ui.Theme.RowHeight);
+            var title = Ui.Label(row, list.Name, TextStyle.Title, HudUi.AlignFor(Ctx.Section));
+            HudUi.Layout(title, height: Ui.Theme.RowHeight);
+            if (State.Notes.ListNames().Count > 1) Ui.Pressable(title, NextList);
+            count = Ui.Label(row, "", TextStyle.Small, HudUi.AlignFor(Ctx.Section));
+        }
+
+        void BuildEmpty(Transform column)
+        {
+            var hint = Ui.Label(column, "No notes yet. Press + to add one.", TextStyle.Small, HudUi.AlignFor(Ctx.Section));
+            hint.textWrappingMode = TextWrappingModes.Normal;
+        }
+
+        void BuildLine(Transform column, NoteLine line, float height)
         {
             if (line == null) return;
-            var row = Ui.Row(column, 7f);
-            HudUi.Layout(row, height: RowHeight);
+            var row = Ui.Row(column, MarkerGap, RowAnchor);
+            HudUi.Layout(row, height: height);
 
             TMP_Text text = null;
             if (line.IsCheckbox)
             {
                 Button box = null;
-                box = Ui.Checkbox(row, line.Done, () => Toggle(line, box, text), MarkerWidth);
+                box = Ui.Checkbox(row, line.Done, () => Toggle(line, box, text), BoxSize);
             }
             else
             {
-                var marker = HudUi.Node(row, "Bullet");
-                HudUi.Layout(marker, width: MarkerWidth, height: MarkerWidth);
-                var bullet = Ui.Block(marker, Ui.Primary).rectTransform;
-                bullet.anchorMin = bullet.anchorMax = new Vector2(0.5f, 0.5f);
-                bullet.sizeDelta = new Vector2(BulletSize, BulletSize);
+                var marker = HudUi.Node(row, "Marker");
+                HudUi.Layout(marker, width: BoxSize, height: BoxSize);
+                Ui.Tick(marker, false, BoxSize * TickShare);
             }
 
-            text = PressableText(row, line.Text, TextStyle.Body, RowHeight, () => EditLine(line));
+            text = Ui.Label(row, line.Text, TextStyle.Body, HudUi.AlignFor(Ctx.Section));
+            text.textWrappingMode = TextWrappingModes.Normal;
+            HudUi.Layout(text, width: TextWidth, height: height);
             if (line.IsCheckbox && line.Done) text.color = Ui.Muted;
+            Ui.Pressable(text, () => EditLine(line));
+            if (RightSide) text.transform.SetAsFirstSibling();    // the marker goes on the outer side
         }
 
-        /// <summary>A label that takes the rest of its row and can be pressed with the ray.</summary>
-        TMP_Text PressableText(Transform row, string value, TextStyle style, float height, Action onPress)
+        void BuildControls(Transform column, NotePage page)
         {
-            var hit = Ui.Block(row, Color.clear);
-            hit.raycastTarget = true;
-            HudUi.Layout(hit, height: height, flexWidth: 1f);
-
-            var label = Ui.Label(hit.transform, value, style);
-            HudUi.Stretch(label.rectTransform);
-            label.alignment = TextAlignmentOptions.Left;    // left, vertically centred
-
-            var button = hit.gameObject.AddComponent<Button>();
-            button.targetGraphic = label;                   // the text dims under the ray
-            var nav = button.navigation;
-            nav.mode = Navigation.Mode.None;
-            button.navigation = nav;
-            button.onClick.AddListener(() => onPress());
-            return label;
+            var row = Ui.Row(column, Ui.Theme.Gap, RowAnchor);
+            HudUi.Layout(row, height: Ui.Theme.ControlHeight);
+            var add = Ui.Button(row, "+", AddLine);
+            if (page.Pages > 1)
+            {
+                int next = (page.Index + 1) % page.Pages;
+                var turn = Ui.Button(row, (page.Index + 1) + " of " + page.Pages, () => ShowPage(next));
+                if (RightSide) turn.transform.SetAsFirstSibling();
+            }
+            // Hidden rather than left out, so that ticking a box never moves the lines.
+            clearDone = Ui.Button(row, "Clear done", ClearDone);
+            if (RightSide) clearDone.transform.SetAsFirstSibling();
+            else add.transform.SetAsFirstSibling();
         }
 
         /// <summary>The ticked count and whether there is anything to clear.</summary>
         void RefreshSummary()
         {
-            int boxes = 0, done = 0;
-            for (int i = 0; i < list.Lines.Count; i++)
-            {
-                var line = list.Lines[i];
-                if (line == null || !line.IsCheckbox) continue;
-                boxes++;
-                if (line.Done) done++;
-            }
+            int boxes, done;
+            NotesView.CountBoxes(list, out boxes, out done);
             count.text = boxes > 0 ? done + "/" + boxes : "";
-            if (clearDone != null) clearDone.gameObject.SetActive(done > 0);
+            clearDone.gameObject.SetActive(done > 0);
         }
 
         // ---- Actions ---------------------------------------------------------------------
@@ -167,7 +168,7 @@ namespace Hud
             Ctx.SaveState();
             HudUi.SetChecked(box, line.Done);
             text.color = line.Done ? Ui.Muted : Ui.Text;
-            signature = Signature(list);
+            stamp = NotesView.Stamp(list);
             RefreshSummary();
         }
 
@@ -176,14 +177,14 @@ namespace Hud
             var names = State.Notes.ListNames();
             if (names.Count < 2) return;
             int at = names.IndexOf(list.Name);
-            page = 0;
+            Ctx.Placement.Options.Remove(PageOption);    // saved by the call below
             Ctx.SetOption(ListOption, names[(at + 1) % names.Count]);
             Rebuild();
         }
 
-        void NextPage()
+        void ShowPage(int page)
         {
-            page++;         // Build wraps it back to the first page
+            Ctx.SetOption(PageOption, page.ToString(CultureInfo.InvariantCulture));
             Rebuild();
         }
 
@@ -195,7 +196,8 @@ namespace Hud
                 if (!State.Notes.AddLine(name, value, true)) return;
                 Ctx.SaveState();
                 // The keyboard can outlive the widget (profile or theme switch).
-                if (!disposed) Rebuild();
+                // A page number past the end shows the last page, where the new line is.
+                if (IsAlive) ShowPage(NotesBook.MaxLinesPerList);
             });
         }
 
@@ -207,7 +209,7 @@ namespace Hud
                 // Looked up again: the list may have changed while the keyboard was open.
                 if (!State.Notes.EditLine(edited.Name, edited.Lines.IndexOf(line), value)) return;
                 Ctx.SaveState();
-                if (!disposed) Rebuild();
+                if (IsAlive) Rebuild();
             });
         }
 
@@ -216,23 +218,6 @@ namespace Hud
             if (State.Notes.ClearDone(list.Name) == 0) return;
             Ctx.SaveState();
             Rebuild();
-        }
-
-        static int Signature(NoteList notes)
-        {
-            unchecked
-            {
-                int hash = notes.Lines.Count;
-                hash = hash * 31 + notes.Name.GetHashCode();
-                for (int i = 0; i < notes.Lines.Count; i++)
-                {
-                    var line = notes.Lines[i];
-                    if (line == null) continue;
-                    hash = hash * 31 + line.Text.GetHashCode();
-                    hash = hash * 31 + (line.IsCheckbox ? 2 : 0) + (line.Done ? 1 : 0);
-                }
-                return hash;
-            }
         }
     }
 }

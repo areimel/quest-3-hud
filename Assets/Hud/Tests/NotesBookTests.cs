@@ -212,5 +212,64 @@ namespace Hud.Tests
             Assert.That(empty.Lists, Is.Not.Null.And.Empty);
             Assert.That(noLines.Lists[0].Lines, Is.Not.Null.And.Empty);
         }
+
+        [TestCase(0, 0, 3)]
+        [TestCase(1, 3, 2)]
+        [TestCase(2, 5, 1)]
+        public void Page_SplitsByHeightAndSpacing(int page, int first, int count)
+        {
+            // Rows of 30 with a spacing of 5: three fill 100 exactly; a tall row then takes more room.
+            var heights = new[] { 30f, 30f, 30f, 50f, 30f, 90f };
+
+            var shown = NotesView.Page(heights, 100f, 5f, page);
+
+            Assert.That(shown.First, Is.EqualTo(first));
+            Assert.That(shown.Count, Is.EqualTo(count));
+            Assert.That(shown.Index, Is.EqualTo(page));
+            Assert.That(shown.Pages, Is.EqualTo(3));
+        }
+
+        [TestCase(-1, 0)]
+        [TestCase(99, 1)]
+        public void Page_ClampsThePageNumber(int asked, int index)
+        {
+            var shown = NotesView.Page(new[] { 30f, 30f }, 30f, 5f, asked);
+
+            Assert.That(shown.Index, Is.EqualTo(index));
+            Assert.That(shown.First, Is.EqualTo(index));
+            Assert.That(shown.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Page_AlwaysShowsARowAndCopesWithNone()
+        {
+            var tall = NotesView.Page(new[] { 80f, 80f }, 40f, 5f, 0);
+            var none = NotesView.Page(new float[0], 40f, 5f, 3);
+
+            Assert.That(tall.Count, Is.EqualTo(1));
+            Assert.That(tall.Pages, Is.EqualTo(2));
+            Assert.That(none.Count, Is.EqualTo(0));
+            Assert.That(none.Index, Is.EqualTo(0));
+            Assert.That(none.Pages, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CountBoxesAndStamp_FollowTheList()
+        {
+            var book = EmptyList();
+            book.AddLine("Bench", "box", true);
+            book.AddLine("Bench", "plain", false);
+            var list = book.Lists[0];
+            var before = NotesView.Stamp(list);
+            Assert.That(NotesView.Stamp(list), Is.EqualTo(before));
+
+            book.ToggleLine("Bench", 0);
+
+            int boxes, done;
+            NotesView.CountBoxes(list, out boxes, out done);
+            Assert.That(boxes, Is.EqualTo(1));
+            Assert.That(done, Is.EqualTo(1));
+            Assert.That(NotesView.Stamp(list), Is.Not.EqualTo(before));
+        }
     }
 }

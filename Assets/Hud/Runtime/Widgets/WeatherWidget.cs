@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Hud.Core;
 using TMPro;
 using UnityEngine;
@@ -7,204 +6,177 @@ using HudUi = Hud.Ui;
 
 namespace Hud
 {
-    /// <summary>Current conditions, today's range and the next few hours, plus a place picker.</summary>
+    /// <summary>
+    /// The temperature and condition, today's range and, where there is room, wind and rain. Pressing
+    /// the place name searches for another place.
+    /// </summary>
     public sealed class WeatherWidget : WidgetBase
     {
-        const int HoursShown = 3;
-        const int ResultsShown = 3;
-        const float ButtonHeight = 22f;
-
-        enum Mode { Normal, Picking }
+        /// <summary>Height of a line of text as a multiple of its font size.</summary>
+        const float LineRatio = 1.3f;
+        const int MaxDetails = 3;
 
         WeatherService service;
-        Mode mode;
-        bool searching, disposed;
-        int searchId;
-        List<PlaceResult> results;
-        string pickerMessage;
 
-        TMP_Text place, temperature, condition, range, status;
-        readonly TMP_Text[] hours = new TMP_Text[HoursShown];
+        TMP_Text place, temperature, condition, message;
+        TMP_Text[] details;
 
         // What is on screen, so text is only rebuilt when something changes.
         bool builtLocation, builtReport;
+        int builtSearch;
         long shownFetched, shownMinute;
         string shownError, shownPlace;
-        bool shownFetching, shown24;
+        bool shownFetching;
 
         bool Strip { get { return Ctx.Size == SlotSize.Strip; } }
+        TextAlignmentOptions Align { get { return HudUi.AlignFor(Ctx.Section); } }
+        TextAnchor Anchor { get { return HudUi.AnchorFor(Ctx.Section); } }
+        /// <summary>The space between stacked rows, tighter than the gap between things side by side.</summary>
+        float RowGap { get { return Ui.Theme.Gap * 0.5f; } }
 
         protected override void Build()
         {
             service = Ctx.Service<WeatherService>();
-            place = temperature = condition = range = status = null;
-            Array.Clear(hours, 0, hours.Length);
+            place = temperature = condition = message = null;
+            details = null;
             shownMinute = -1;
             builtLocation = State.Weather.HasLocation;
             builtReport = service.Report != null;
+            builtSearch = service.SearchVersion;
 
-            if (mode == Mode.Picking) BuildPicker();
+            if (service.PickerOpen) BuildPicker();
             else if (!builtLocation) BuildUnset();
+            else if (!builtReport) BuildWaiting();
             else if (Strip) BuildStrip();
             else BuildCorner();
+            Refresh(HudTime.Now);
         }
-
-        public override void Dispose() { disposed = true; }
 
         // ---- Layouts ---------------------------------------------------------------------
 
         void BuildUnset()
         {
-            var outer = Strip
-                ? Ui.Row(Root, 12f, TextAnchor.MiddleCenter)
-                : Ui.Column(Root, 6f, TextAnchor.MiddleLeft);
-            Ui.Label(outer, "Weather", TextStyle.Title);
-            Ui.Label(outer, "No location set", TextStyle.Small);
-            var buttonRow = Strip ? outer : Ui.Row(outer);
-            AddButton(buttonRow, "SET PLACE", AskForPlace, true);
+            var row = Ui.Row(Root, Ui.Theme.Gap, Anchor);
+            Ui.Label(row, "No location", TextStyle.Small);
+            Ui.Button(row, "Set place", service.AskForPlace);
         }
 
-        void BuildCorner()
+        /// <summary>Loading, or why there is nothing to show yet. Pressing it changes the place.</summary>
+        void BuildWaiting()
         {
-            var column = Ui.Column(Root, 3f, TextAnchor.MiddleLeft);
-            var top = Ui.Row(column, 6f);
-            place = Ui.Label(top, "", TextStyle.Title);
-            HudUi.Layout(place, flexWidth: 1f);
-            AddButton(top, "SET", AskForPlace);
-
-            if (!builtReport)
-            {
-                status = Ui.Label(column, "", TextStyle.Small);
-                return;
-            }
-
-            var now = Ui.Row(column, 10f);
-            temperature = Ui.Label(now, "", TextStyle.Hero);
-            condition = Ui.Label(now, "", TextStyle.Body);
-
-            var middle = Ui.Row(column, 10f);
-            range = Ui.Label(middle, "", TextStyle.Body);
-            status = Ui.Label(middle, "", TextStyle.Small);
-
-            var next = Ui.Row(column, 14f);
-            for (int i = 0; i < HoursShown; i++) hours[i] = Ui.Label(next, "", TextStyle.Small);
+            var column = Ui.Column(Root, RowGap, Anchor);
+            message = PlaceLine(column);
         }
 
         void BuildStrip()
         {
-            var row = Ui.Row(Root, 10f, TextAnchor.MiddleLeft);
+            var column = Ui.Column(Root, RowGap, Anchor);
+            place = PlaceLine(column);
 
-            var left = Ui.Column(row, 2f, TextAnchor.MiddleLeft);
-            HudUi.Layout(left, width: 105f, flexWidth: 0f);
-            place = Ui.Label(left, "", TextStyle.Title);
-            AddButton(Ui.Row(left), "SET", AskForPlace);
-
-            if (!builtReport)
-            {
-                status = Ui.Label(row, "", TextStyle.Small);
-                return;
-            }
-
-            temperature = Ui.Label(row, "", TextStyle.Value);
-
-            var middle = Ui.Column(row, 2f, TextAnchor.MiddleLeft);
-            HudUi.Layout(middle, flexWidth: 1f);
-            condition = Ui.Label(middle, "", TextStyle.Body);
-            range = Ui.Label(middle, "", TextStyle.Small);
-            status = Ui.Label(middle, "", TextStyle.Small);
-
-            var next = Ui.Column(row, 0f, TextAnchor.MiddleLeft);
-            HudUi.Layout(next, flexWidth: 0f);
-            for (int i = 0; i < HoursShown; i++) hours[i] = Ui.Label(next, "", TextStyle.Small);
+            var row = Ui.Row(column, Ui.Theme.Gap, Anchor);
+            temperature = Ui.Label(row, "", TextStyle.Value, Align);
+            condition = Ui.Label(row, "", TextStyle.Small, Align);
+            details = new[] { Ui.Label(row, "", TextStyle.Small, Align) };
         }
 
-        void BuildPicker()
+        void BuildCorner()
         {
-            var column = Ui.Column(Root, 3f, TextAnchor.MiddleLeft);
-            if (searching || pickerMessage != null)
-            {
-                Ui.Label(column, "Set place", TextStyle.Title);
-                Ui.Label(column, searching ? "Searching..." : pickerMessage, TextStyle.Small);
-                AddButton(Ui.Row(column), "CANCEL", ClosePicker);
-                return;
-            }
+            var column = Ui.Column(Root, RowGap, Anchor);
+            place = PlaceLine(column);
+            var row = Ui.Row(column, Ui.Theme.Gap, Anchor);
 
-            int count = Mathf.Min(results.Count, ResultsShown);
-            if (Strip)
-            {
-                // Two by two: the strip is too short to stack four buttons.
-                RectTransform row = null;
-                for (int i = 0; i <= count; i++)
-                {
-                    if (i % 2 == 0) row = Ui.Row(column);
-                    if (i < count) AddResult(row, results[i]);
-                    else AddWideButton(row, "CANCEL", ClosePicker);
-                }
-                return;
-            }
+            // The temperature hugs the outer edge, with the lesser figures on its inner side.
+            bool right = Ctx.Anchor == SectionAnchor.Right;
+            var side = right ? Ui.Column(row, 0f, Anchor) : null;
+            float height = Ctx.ContentSize.y - Ui.Theme.ControlHeight - RowGap;
+            float line = Ui.FontSize(TextStyle.Small) * LineRatio;
 
-            Ui.Label(column, "Set place", TextStyle.Title);
-            for (int i = 0; i < count; i++) AddResult(column, results[i]);
-            AddWideButton(column, "CANCEL", ClosePicker);
+            // Large only when it has the corner to itself and there is the height for it.
+            bool alone = Ctx.Rect.Height >= SectionLayout.Get(Ctx.Section).Rect.Height - 1f;
+            bool large = alone && height >= Ui.FontSize(TextStyle.Hero) * LineRatio + line;
+            var readout = Ui.Readout(row, "", large ? TextStyle.Hero : TextStyle.Value, Align);
+            temperature = readout.Value;
+            condition = readout.Caption;
+
+            if (side == null) side = Ui.Column(row, 0f, Anchor);
+            HudUi.Layout(side, flexWidth: 0f);
+            details = new TMP_Text[Mathf.Clamp(Mathf.FloorToInt(height / line), 1, MaxDetails)];
+            for (int i = 0; i < details.Length; i++) details[i] = Ui.Label(side, "", TextStyle.Small, Align);
         }
 
-        void AddResult(Transform parent, PlaceResult result)
+        /// <summary>A muted line that is also the control for changing the place.</summary>
+        TMP_Text PlaceLine(Transform parent)
         {
-            AddWideButton(parent, result.DisplayName, () =>
-            {
-                mode = Mode.Normal;
-                service.SetPlace(result);
-                Rebuild();
-            });
-        }
-
-        /// <summary>A button that shares the available width and cuts off a long label.</summary>
-        void AddWideButton(Transform parent, string label, Action onClick)
-        {
-            var layout = AddButton(parent, label, onClick);
-            layout.minWidth = 0f;
-            layout.preferredWidth = 0f;
-            layout.flexibleWidth = 1f;
-        }
-
-        UnityEngine.UI.LayoutElement AddButton(Transform parent, string label, Action onClick, bool emphasised = false)
-        {
-            var button = Ui.Button(parent, label, onClick, emphasised);
-            return HudUi.Layout(button, height: ButtonHeight);
+            var label = Ui.Label(parent, "", TextStyle.Small, Align);
+            Ui.Pressable(label, service.AskForPlace);
+            HudUi.Layout(label, height: Ui.Theme.ControlHeight);
+            return label;
         }
 
         // ---- Picking a place -------------------------------------------------------------
 
-        void AskForPlace()
+        void BuildPicker()
         {
-            Ctx.Service<TextEntryService>().Request("", Search);
+            var column = Ui.Column(Root, RowGap, Anchor);
+            if (service.IsSearching || service.SearchMessage != null)
+            {
+                Ui.Label(column, service.IsSearching ? "Searching..." : service.SearchMessage, TextStyle.Small, Align);
+                var buttons = Ui.Row(column, Ui.Theme.Gap, Anchor);
+                if (!service.IsSearching) Ui.Button(buttons, "Search again", service.AskForPlace);
+                Ui.Button(buttons, "Cancel", ClosePicker);
+                return;
+            }
+
+            // The strip is wide and short, so it takes two to a row. One cell is kept for Cancel.
+            int across = Strip ? 2 : 1;
+            float rowHeight = Ui.Theme.ControlHeight + RowGap;
+            int rows = Mathf.FloorToInt((Ctx.ContentSize.y + RowGap) / rowHeight);
+            int count = Mathf.Clamp(rows * across - 1, 1, service.Results.Count);
+            float width = (Ctx.ContentSize.x - (across - 1) * Ui.Theme.Gap) / across;
+
+            Transform row = column;
+            for (int i = 0; i <= count; i++)
+            {
+                if (across > 1 && i % across == 0) row = Ui.Row(column, Ui.Theme.Gap, Anchor);
+                if (i < count) AddResult(row, service.Results[i], width);
+                else Share(Ui.Button(row, "Cancel", ClosePicker), width);
+            }
         }
 
-        void Search(string query)
+        void AddResult(Transform parent, PlaceResult result, float width)
         {
-            // The HUD may have been rebuilt while the keyboard was open.
-            if (disposed || string.IsNullOrWhiteSpace(query)) return;
-
-            int id = ++searchId;
-            mode = Mode.Picking;
-            searching = true;
-            pickerMessage = null;
-            Rebuild();
-
-            service.SearchPlace(query, (places, error) =>
+            var button = Ui.Button(parent, result.Name, () =>
             {
-                if (disposed || id != searchId) return;
-                searching = false;
-                results = places;
-                pickerMessage = error ?? (places.Count == 0 ? "No match" : null);
+                service.ChoosePlace(result);
                 Rebuild();
             });
+            Share(button, width);
+
+            // The fullest name that fits whole.
+            var label = button.GetComponentInChildren<TMP_Text>();
+            float room = width - 2f * Ui.Theme.Gap;
+            foreach (var name in new[] { result.DisplayName, Join(result.Name, result.Country), Join(result.Name, result.Region) })
+            {
+                if (label.GetPreferredValues(name).x > room) continue;
+                label.text = name;
+                break;
+            }
+        }
+
+        static void Share(Component button, float width)
+        {
+            var layout = HudUi.Layout(button, flexWidth: 0f);
+            layout.minWidth = layout.preferredWidth = width;
+        }
+
+        static string Join(string name, string part)
+        {
+            return string.IsNullOrWhiteSpace(part) ? name : name + ", " + part;
         }
 
         void ClosePicker()
         {
-            searchId++;
-            mode = Mode.Normal;
+            service.ClosePicker();
             Rebuild();
         }
 
@@ -212,61 +184,69 @@ namespace Hud
 
         public override void Tick(HudTime now)
         {
-            if (mode == Mode.Picking) return;
+            if (builtSearch != service.SearchVersion || builtLocation != State.Weather.HasLocation
+                || builtReport != (service.Report != null)) Rebuild();
+            else Refresh(now);
+        }
+
+        void Refresh(HudTime now)
+        {
+            if (service.PickerOpen || !builtLocation) return;
 
             var report = service.Report;
-            if (builtLocation != State.Weather.HasLocation || builtReport != (report != null)) Rebuild();
-            if (!builtLocation) return;
-
             long fetched = report != null ? report.FetchedUtcMs : 0L;
             long minute = now.UtcMs / 60000;    // covers the age text and hours passing
             if (minute == shownMinute && fetched == shownFetched && service.LastError == shownError
-                && service.IsFetching == shownFetching && State.Use24Hour == shown24
-                && State.Weather.PlaceName == shownPlace) return;
+                && service.IsFetching == shownFetching && State.Weather.PlaceName == shownPlace) return;
             shownMinute = minute;
             shownFetched = fetched;
             shownError = service.LastError;
             shownFetching = service.IsFetching;
-            shown24 = State.Use24Hour;
             shownPlace = State.Weather.PlaceName;
 
-            place.text = ShortName(shownPlace);
             if (report == null)
             {
-                status.text = shownFetching || shownError == null ? "Loading..." : shownError;
+                message.text = shownFetching || shownError == null ? "Loading weather..." : shownError;
                 return;
             }
 
+            place.text = ShortName(shownPlace);
             temperature.text = WeatherApi.FormatTemperature(report.Temperature, report.Unit);
             condition.text = WeatherCodes.Describe(report.Code);
-            range.text = "H " + Degrees(report.High, report.Unit) + "  L " + Degrees(report.Low, report.Unit);
-            ShowStatus(report, now);
-            ShowHours(report, now);
+            ShowDetails(report, now);
         }
 
-        void ShowStatus(WeatherReport report, HudTime now)
+        /// <summary>The lesser figures, most important first. Any that would be cut off are left out.</summary>
+        void ShowDetails(WeatherReport report, HudTime now)
         {
-            bool old = shownError != null || now.UtcMs - report.FetchedUtcMs > WeatherApi.RefreshIntervalMs;
-            string age = old ? WeatherApi.FormatAge(report.FetchedUtcMs, now.UtcMs) : "";
-            status.text = !old ? "" : (shownError != null ? shownError + " - " + age : "Updated " + age);
+            float room = Ctx.ContentSize.x - Ui.Theme.Gap;
+            float main = WidthOf(temperature);
+            if (Strip) room -= main + WidthOf(condition) + Ui.Theme.Gap;
+            else room -= Mathf.Max(main, WidthOf(condition));
 
-            // The corner has room for both; in the strip the status takes the range's line.
-            status.gameObject.SetActive(old);
-            if (Strip) range.gameObject.SetActive(!old);
-        }
-
-        void ShowHours(WeatherReport report, HudTime now)
-        {
-            int shown = 0;
-            for (int i = 0; i < report.NextHours.Count && shown < HoursShown; i++)
+            int used = 0;
+            if (shownError != null || now.UtcMs - report.FetchedUtcMs > WeatherApi.RefreshIntervalMs)
+                AddDetail(ref used, "Updated " + WeatherApi.FormatAge(report.FetchedUtcMs, now.UtcMs), room);
+            AddDetail(ref used, "H " + Degrees(report.High, report.Unit) + "  L " + Degrees(report.Low, report.Unit), room);
+            AddDetail(ref used, "Wind " + Math.Round(report.WindSpeed) + " km/h", room);
+            foreach (var hour in report.NextHours)
             {
-                var hour = report.NextHours[i];
                 if (hour.TimeUtcMs <= now.UtcMs) continue;    // an old cache holds past hours
-                var local = DateTimeOffset.FromUnixTimeMilliseconds(hour.TimeUtcMs).LocalDateTime;
-                hours[shown++].text = ClockFormat.Time(local, State.Use24Hour) + " " + Degrees(hour.Temperature, report.Unit);
+                AddDetail(ref used, "Rain " + hour.PrecipitationChance + "%", room);
+                break;
             }
-            while (shown < HoursShown) hours[shown++].text = "";
+            for (int i = used; i < details.Length; i++) details[i].gameObject.SetActive(false);
         }
+
+        void AddDetail(ref int used, string text, float room)
+        {
+            if (used >= details.Length || details[used].GetPreferredValues(text).x > room) return;
+            details[used].text = text;
+            details[used].gameObject.SetActive(true);
+            used++;
+        }
+
+        static float WidthOf(TMP_Text label) { return label.GetPreferredValues(label.text).x; }
 
         /// <summary>A temperature without its unit letter, for the secondary figures.</summary>
         static string Degrees(double value, TemperatureUnit unit)
@@ -276,7 +256,7 @@ namespace Hud
 
         static string ShortName(string placeName)
         {
-            if (string.IsNullOrEmpty(placeName)) return "Weather";
+            if (string.IsNullOrEmpty(placeName)) return "Change place";
             int comma = placeName.IndexOf(',');
             return comma > 0 ? placeName.Substring(0, comma).Trim() : placeName;
         }

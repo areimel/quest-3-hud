@@ -296,5 +296,108 @@ namespace Hud.Tests
             Assert.IsTrue(copy.AlertPending);
             Assert.AreEqual(s.AlertDueUtcMs, copy.AlertDueUtcMs);
         }
+
+        [Test]
+        public void DefaultMode_AppliesWhenTheProfileChangesAndNotAgain()
+        {
+            var s = new TimerState();
+
+            Assert.IsTrue(TimerEngine.ApplyDefaultMode(s, "desk", "pomodoro", T0));
+            Assert.AreEqual(TimerMode.Pomodoro, s.Mode);
+
+            TimerEngine.SetMode(s, TimerMode.Countdown, T0);
+            Assert.IsFalse(TimerEngine.ApplyDefaultMode(s, "desk", "pomodoro", T0));
+            Assert.AreEqual(TimerMode.Countdown, s.Mode);
+
+            TimerEngine.ApplyDefaultMode(s, "workbench", "", T0);
+            Assert.AreEqual(TimerMode.Countdown, s.Mode);
+            TimerEngine.ApplyDefaultMode(s, "desk", "pomodoro", T0);
+            Assert.AreEqual(TimerMode.Pomodoro, s.Mode);
+        }
+
+        [Test]
+        public void DefaultMode_LeavesAUsedTimerAndIgnoresUnknownNames()
+        {
+            var s = Running(TimerMode.Countdown);
+            TimerEngine.ApplyDefaultMode(s, "desk", "Pomodoro", T0 + Sec);
+            Assert.AreEqual(TimerMode.Countdown, s.Mode);
+            Assert.IsTrue(s.Running);
+
+            var idle = new TimerState();
+            TimerEngine.ApplyDefaultMode(idle, "a", "17", T0);
+            TimerEngine.ApplyDefaultMode(idle, "b", "egg", T0);
+            Assert.AreEqual(TimerMode.Countdown, idle.Mode);
+        }
+
+        [Test]
+        public void View_OffersTheControlsThatFitTheState()
+        {
+            var s = new TimerState();
+            var idle = TimerView.From(s, T0);
+            Assert.AreEqual("Start", idle.PrimaryLabel);
+            Assert.AreEqual("Countdown", idle.Caption);
+            Assert.AreEqual("05:00", idle.Time);
+            Assert.AreEqual("5 min", idle.Length);
+            Assert.IsTrue(idle.CanSetLength);
+            Assert.IsFalse(idle.CanReset);
+
+            TimerEngine.Start(s, T0);
+            var running = TimerView.From(s, T0 + Min);
+            Assert.AreEqual("Pause", running.PrimaryLabel);
+            Assert.IsTrue(running.Running);
+            Assert.IsFalse(running.CanSetLength);
+            Assert.AreEqual(0.2f, running.Progress, 0.0001f);
+
+            TimerEngine.Pause(s, T0 + Min);
+            var paused = TimerView.From(s, T0 + 2 * Min);
+            Assert.AreEqual("Resume", paused.PrimaryLabel);
+            Assert.IsTrue(paused.CanReset);
+            Assert.IsFalse(paused.CanSetLength);
+        }
+
+        [Test]
+        public void View_MarksAnEndingAndAFinishedCountdown()
+        {
+            var s = Running(TimerMode.Countdown);
+            var ending = TimerView.From(s, T0 + 5 * Min - 9 * Sec);
+            Assert.IsTrue(ending.Urgent);
+            Assert.AreEqual("Countdown, ending", ending.Caption);
+
+            TimerEngine.Update(s, T0 + 5 * Min);
+            var done = TimerView.From(s, T0 + 5 * Min);
+            Assert.IsFalse(done.Urgent);
+            Assert.AreEqual("Countdown, done", done.Caption);
+            Assert.AreEqual("Start", done.PrimaryLabel);
+            Assert.IsTrue(done.CanReset);
+        }
+
+        [Test]
+        public void View_DescribesPomodoroPhasesAndSessions()
+        {
+            var s = Running(TimerMode.Pomodoro);
+            Assert.AreEqual("Pomodoro, work", TimerView.From(s, T0).Caption);
+            Assert.AreEqual("", TimerView.From(s, T0).Detail);
+
+            TimerEngine.Update(s, T0 + 25 * Min);
+            var rest = TimerView.From(s, T0 + 25 * Min);
+            Assert.AreEqual("Pomodoro, break", rest.Caption);
+            Assert.AreEqual("1 done", rest.Detail);
+        }
+
+        [Test]
+        public void AlertText_SaysHowLateItIs()
+        {
+            var s = Running(TimerMode.Countdown);
+            TimerEngine.Update(s, T0 + 5 * Min);
+
+            var prompt = TimerAlertText.For(s, T0 + 5 * Min);
+            Assert.AreEqual("Timer", prompt.Title);
+            Assert.AreEqual("Time's up", prompt.Message);
+
+            var late = TimerAlertText.For(s, T0 + 7 * Min);
+            Assert.AreEqual("Timer overdue", late.Title);
+            Assert.AreEqual("Ended 2 min ago", late.Message);
+            Assert.AreEqual("1 h 5 min ago", TimerAlertText.Ago(65 * Min));
+        }
     }
 }

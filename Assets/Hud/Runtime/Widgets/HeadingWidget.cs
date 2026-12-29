@@ -7,30 +7,32 @@ using UnityEngine.UI;
 namespace Hud
 {
     /// <summary>
-    /// A compass tape that scrolls as the head turns. "North" is whatever direction the wearer set,
-    /// because the headset has no real compass. Strip slots only.
+    /// A compass tape that slides as the head turns, with the bearing under its centre marker (over it
+    /// on the sill). "North" is whatever direction the wearer set, because the headset has no real
+    /// compass. Strip sections only.
     /// </summary>
     public sealed class HeadingWidget : WidgetBase
     {
-        const float WindowDegrees = 90f;
+        /// <summary>Degrees of turn shown across the full content width.</summary>
+        const float TapeDegrees = 120f;
         const int StepDegrees = 15;
-        const int PoolSize = 9;              // a 90 degree window shows at most 7 ticks
-        const float Gap = 8f;
-        const float FadeFraction = 0.35f;    // outer part of each half of the tape that fades out
+        const float FadeFraction = 0.35f;     // outer part of each half of the tape that fades out
+        const float MinorTickRatio = 0.5f;    // of a cardinal or intercardinal tick
+        const float LineRatio = 1.25f;        // line height for a font size
+        const string NoBearing = "---";
 
-        sealed class TickMark
+        struct Mark
         {
             public GameObject Root;
             public RectTransform Rect;
-            public Image Line;
-            public TMP_Text Label;
-            public string Shown;
+            public CanvasRenderer Line, Letters;    // Letters is null between the 45 degree marks
         }
 
-        readonly TickMark[] pool = new TickMark[PoolSize];
+        // One per bearing, so turning never changes any text and allocates nothing.
+        readonly Mark[] marks = new Mark[360 / StepDegrees];
         TMP_Text bearing, cardinal;
         Camera head;
-        float tapeWidth;
+        float tapeHalfWidth, unitsPerDegree, edge;
         int shownBearing;
         string shownCardinal;
 
@@ -38,63 +40,89 @@ namespace Hud
         {
             shownBearing = -1;
             shownCardinal = null;
-            float scale = Ui.Theme.FontScale;
+            // Everything is measured from the visor's outer edge: the top, or the bottom on the sill.
+            edge = Ctx.Anchor == SectionAnchor.Bottom ? 0f : 1f;
 
-            // Right end: the button, with the numeric readout to its left.
-            var button = Ui.Button(Root, "SET N", SetNorth);
-            float buttonWidth = Mathf.Max(52f, global::Hud.Ui.Layout(button).preferredWidth);
-            Place((RectTransform)button.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                Vector2.zero, new Vector2(buttonWidth, 28f));
+            float gap = Ui.Theme.Gap;
+            float letterHeight = Ui.FontSize(TextStyle.Small) * LineRatio;
+            float letterWidth = Ui.FontSize(TextStyle.Small) * 2f;
+            float width = Ctx.ContentSize.x;
+            unitsPerDegree = width / TapeDegrees;
+            tapeHalfWidth = (width - letterWidth) * 0.5f;    // letters stay inside the content
 
-            float readoutWidth = 64f * scale;
-            var readout = global::Hud.Ui.Node(Root, "Readout");
-            Place(readout, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-(buttonWidth + Gap), 0f), new Vector2(readoutWidth, 56f));
-            bearing = Ui.Label(readout, "---", TextStyle.Value, TextAlignmentOptions.Center);
-            Place(bearing.rectTransform, Centre, new Vector2(0.5f, 0f),
-                new Vector2(0f, -6f), new Vector2(readoutWidth, 34f * scale));
-            cardinal = Ui.Label(readout, "", TextStyle.Body, TextAlignmentOptions.Center, Ui.Muted);
-            Place(cardinal.rectTransform, Centre, new Vector2(0.5f, 1f),
-                new Vector2(0f, -7f), new Vector2(readoutWidth, 20f * scale));
+            for (int i = 0; i < marks.Length; i++)
+                marks[i] = CreateMark(i * StepDegrees, gap, letterWidth, letterHeight);
 
-            tapeWidth = Mathf.Max(100f, Ctx.ContentSize.x - buttonWidth - readoutWidth - 2f * Gap);
-            var tape = global::Hud.Ui.Node(Root, "Tape");
-            Place(tape, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                Vector2.zero, new Vector2(tapeWidth, 56f));
+            float depth = gap + letterHeight;
+            var marker = Ui.Tick(Root, true, gap);
+            Ui.SetLive(marker.GetComponent<Image>(), true);
+            Place(marker, 0f, depth, marker.sizeDelta);
 
-            for (int i = 0; i < pool.Length; i++) pool[i] = CreateTick(tape, scale);
-
-            var marker = Ui.Block(tape, Ui.Accent);
-            Place(marker.rectTransform, Centre, new Vector2(0.5f, 0f),
-                new Vector2(0f, 14f), new Vector2(3f, 9f));
+            BuildValueRow(depth + gap);
         }
 
-        static Vector2 Centre { get { return new Vector2(0.5f, 0.5f); } }
-
-        static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        void BuildValueRow(float depth)
         {
-            rt.anchorMin = anchor;
-            rt.anchorMax = anchor;
-            rt.pivot = pivot;
-            rt.anchoredPosition = position;
+            float gap = Ui.Theme.Gap;
+            var button = Ui.Button(Root, "Set north", SetNorth);
+            var size = global::Hud.Ui.Layout(button);
+            float valueHeight = Ui.FontSize(TextStyle.Value) * LineRatio;
+            float rowHeight = Mathf.Max(valueHeight, size.preferredHeight);
+
+            var buttonRect = (RectTransform)button.transform;
+            buttonRect.anchorMin = buttonRect.anchorMax = buttonRect.pivot = new Vector2(1f, edge);
+            buttonRect.sizeDelta = new Vector2(size.preferredWidth, size.preferredHeight);
+            buttonRect.anchoredPosition = new Vector2(0f, FromEdge(depth + (rowHeight - size.preferredHeight) * 0.5f));
+
+            bearing = Ui.Label(Root, NoBearing, TextStyle.Value, TextAlignmentOptions.Center);
+            // Sized by hand, so the kit's ellipsis would hide the whole value in a font with tall lines.
+            bearing.overflowMode = TextOverflowModes.Overflow;
+            float valueWidth = bearing.GetPreferredValues("000\u00B0").x;
+            float valueDepth = depth + (rowHeight - valueHeight) * 0.5f;
+            Place(bearing.rectTransform, 0f, valueDepth, new Vector2(valueWidth + gap, valueHeight));
+
+            // Before the value, so the button keeps the whole far end of the row.
+            cardinal = Ui.Label(Root, "", TextStyle.Small, TextAlignmentOptions.Right);
+            float captionWidth = cardinal.GetPreferredValues("NW").x + gap;
+            Place(cardinal.rectTransform, -(valueWidth + captionWidth) * 0.5f - gap, valueDepth,
+                new Vector2(captionWidth, valueHeight));
+        }
+
+        Mark CreateMark(int degrees, float tickLength, float letterWidth, float letterHeight)
+        {
+            var node = global::Hud.Ui.Node(Root, "Mark");
+            Place(node, 0f, 0f, Vector2.zero);
+
+            bool named = degrees % 45 == 0;
+            var line = Ui.Tick(node, true, named ? tickLength : tickLength * MinorTickRatio);
+            Place(line, 0f, 0f, line.sizeDelta);
+
+            CanvasRenderer letters = null;
+            if (named)
+            {
+                var label = Ui.Label(node, HeadingMath.Cardinal(degrees), TextStyle.Small,
+                    TextAlignmentOptions.Center, degrees % 90 == 0 ? Ui.Text : Ui.Muted);
+                label.overflowMode = TextOverflowModes.Overflow;
+                Place(label.rectTransform, 0f, tickLength, new Vector2(letterWidth, letterHeight));
+                letters = label.canvasRenderer;
+            }
+
+            node.gameObject.SetActive(false);
+            return new Mark
+            {
+                Root = node.gameObject, Rect = node,
+                Line = line.GetComponent<Image>().canvasRenderer, Letters = letters
+            };
+        }
+
+        float FromEdge(float depth) { return edge > 0f ? -depth : depth; }
+
+        /// <summary>Places an element by its offset from the centre and its depth in from the outer edge.</summary>
+        void Place(RectTransform rt, float x, float depth, Vector2 size)
+        {
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, edge);
             rt.sizeDelta = size;
-        }
-
-        TickMark CreateTick(RectTransform tape, float scale)
-        {
-            var rt = global::Hud.Ui.Node(tape, "Tick");
-            Place(rt, Centre, Centre, Vector2.zero, Vector2.zero);
-
-            var line = Ui.Block(rt, Ui.Muted);
-            Place(line.rectTransform, Centre, new Vector2(0.5f, 1f),
-                new Vector2(0f, 12f), new Vector2(2f, 10f));
-
-            var label = Ui.Label(rt, "", TextStyle.Title, TextAlignmentOptions.Center);
-            Place(label.rectTransform, Centre, new Vector2(0.5f, 1f),
-                new Vector2(0f, -8f), new Vector2(34f * scale, 18f * scale));
-
-            rt.gameObject.SetActive(false);
-            return new TickMark { Root = rt.gameObject, Rect = rt, Line = line, Label = label, Shown = "" };
+            rt.anchoredPosition = new Vector2(x, FromEdge(depth));
         }
 
         public override void Frame(HudTime now)
@@ -135,41 +163,26 @@ namespace Hud
             if (shownBearing == -1) return;
             shownBearing = -1;
             shownCardinal = null;
-            bearing.text = "---";
+            bearing.text = NoBearing;
             cardinal.text = "";
-            for (int i = 0; i < pool.Length; i++) pool[i].Root.SetActive(false);
+            for (int i = 0; i < marks.Length; i++) marks[i].Root.SetActive(false);
         }
 
         void DrawTape(float heading)
         {
-            var visible = HeadingMath.VisibleTicks(heading, WindowDegrees, StepDegrees);
-            float halfWidth = tapeWidth * 0.5f;
-
-            for (int i = 0; i < pool.Length; i++)
+            for (int i = 0; i < marks.Length; i++)
             {
-                var tick = pool[i];
-                bool used = i < visible.Count;
-                if (tick.Root.activeSelf != used) tick.Root.SetActive(used);
-                if (!used) continue;
+                var mark = marks[i];
+                float x = HeadingMath.DeltaDegrees(heading, i * StepDegrees) * unitsPerDegree;
+                bool shown = Mathf.Abs(x) < tapeHalfWidth;
+                if (mark.Root.activeSelf != shown) mark.Root.SetActive(shown);
+                if (!shown) continue;
 
-                var mark = visible[i];
-                float x = mark.OffsetDegrees / WindowDegrees * tapeWidth;
-                tick.Rect.anchoredPosition = new Vector2(x, 0f);
-                float alpha = Mathf.Clamp01((1f - Mathf.Abs(x) / halfWidth) / FadeFraction);
-
-                var lineColor = mark.Major ? Ui.Primary : Ui.Muted;
-                lineColor.a *= alpha;
-                tick.Line.color = lineColor;
-                tick.Line.rectTransform.sizeDelta = new Vector2(2f, mark.Major ? 18f : 10f);
-
-                var labelColor = Ui.Primary;
-                labelColor.a *= alpha;
-                tick.Label.color = labelColor;
-                if (tick.Shown != mark.Label)
-                {
-                    tick.Shown = mark.Label;
-                    tick.Label.text = mark.Label;
-                }
+                mark.Rect.anchoredPosition = new Vector2(x, 0f);
+                // Renderer alpha fades without rebuilding any mesh.
+                float alpha = Mathf.Clamp01((1f - Mathf.Abs(x) / tapeHalfWidth) / FadeFraction);
+                mark.Line.SetAlpha(alpha);
+                if (mark.Letters != null) mark.Letters.SetAlpha(alpha);
             }
         }
 

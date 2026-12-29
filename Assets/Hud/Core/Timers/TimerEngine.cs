@@ -70,6 +70,24 @@ namespace Hud.Core
             Reset(s, nowUtcMs);
         }
 
+        /// <summary>
+        /// Applies a profile's preferred mode, once each time that profile (or its preference)
+        /// becomes the current one, and only to an untouched timer. A mode the wearer then chooses
+        /// stays. Returns true when the state changed and needs saving.
+        /// </summary>
+        public static bool ApplyDefaultMode(TimerState s, string profileId, string modeName, long nowUtcMs)
+        {
+            string key = profileId + "/" + modeName;
+            if (s.DefaultModeKey == key) return false;
+            s.DefaultModeKey = key;
+
+            TimerMode mode;
+            if (!s.Running && s.AccumulatedMs == 0 && Enum.TryParse(modeName, true, out mode)
+                && Enum.IsDefined(typeof(TimerMode), mode) && mode != s.Mode)
+                SetMode(s, mode, nowUtcMs);
+            return true;
+        }
+
         public static void SetCountdown(TimerState s, long durationMs, long nowUtcMs)
         {
             s.Mode = TimerMode.Countdown;
