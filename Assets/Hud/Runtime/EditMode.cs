@@ -15,9 +15,8 @@ namespace Hud
     /// </summary>
     public sealed class EditMode
     {
-        const float OverlayDepth = 0.985f;
+        const float OverlayDepth = 0.9f;
         const int OverlaySortingOrder = 10;
-        const float OverlayPadding = 8f;
         const float OverlayAlpha = 0.7f;
         const float RowSpacing = 4f;
 
@@ -58,8 +57,7 @@ namespace Hud
                 RectTransform overlay;
                 if (!overlays.TryGetValue(spec.Id, out overlay))
                 {
-                    overlay = app.Rig.AddCanvas("Edit " + spec.Id, spec.YawDegrees, spec.PitchDegrees,
-                        app.Rig.SlotSizeUnits(spec.Id), OverlayDepth, OverlaySortingOrder);
+                    overlay = app.Rig.AddCanvas("Edit " + spec.Id, SectionRect(spec.Id), OverlayDepth, OverlaySortingOrder);
                     overlays[spec.Id] = overlay;
                 }
                 overlay.gameObject.SetActive(true);
@@ -171,10 +169,11 @@ namespace Hud
 
                 // A themed panel made see-through: it outlines the slot and stops the ray reaching
                 // the widget underneath.
-                var content = ui.Panel(overlay, OverlayPadding);
+                var content = ui.Dialog(overlay);
                 Color tint = ui.Backplate;
                 tint.a = OverlayAlpha;
-                overlay.Find("Backplate").GetComponent<Image>().color = tint;
+                var plate = overlay.Find("Backplate");
+                if (plate != null) plate.GetComponent<Image>().color = tint;
 
                 var column = ui.Column(content, RowSpacing, TextAnchor.MiddleCenter);
                 if (adding == spec.Id) BuildAddMenu(ui, column, spec);
@@ -285,6 +284,14 @@ namespace Hud
         {
             var def = WidgetRegistry.Find(placement.Widget);
             return def != null ? def.Name : placement.Widget;
+        }
+
+        /// <summary>Slots are named after the sections that replaced them.</summary>
+        static FlatRect SectionRect(SlotId slot)
+        {
+            SectionId section;
+            SectionLayout.TryParse(slot.ToString(), out section);
+            return SectionLayout.Get(section).Rect;
         }
 
         static string SlotName(SlotId slot)

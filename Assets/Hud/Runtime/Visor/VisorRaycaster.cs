@@ -49,9 +49,13 @@ namespace Hud
             {
                 if (!RaycastSegment(tracked, rayPoints[i - 1], rayPoints[i], resultAppendList)) continue;
                 tracked.rayHitIndex = i;
+                LastHitFrame = Time.frameCount;
                 return;
             }
         }
+
+        /// <summary>The frame a controller ray last landed on the visor, so the rig can hold sway still under it.</summary>
+        public static int LastHitFrame = -1;
 
         static bool IsPoke(TrackedDeviceEventData eventData)
         {

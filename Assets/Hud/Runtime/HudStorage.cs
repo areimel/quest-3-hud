@@ -14,7 +14,10 @@ namespace Hud
 
         public static ThemeStore LoadThemes() { return new ThemeStore(ShippedJson("hud/themes")); }
 
-        public static ProfileStore LoadProfiles() { return new ProfileStore(ShippedJson("hud/profiles"), ProfilesDir); }
+        public static ProfileStore LoadProfiles()
+        {
+            return new ProfileStore(ShippedJson("hud/profiles"), ProfilesDir, message => Debug.LogWarning("[HUD] " + message));
+        }
 
         public static AppState LoadState()
         {

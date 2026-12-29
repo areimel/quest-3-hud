@@ -3,13 +3,20 @@ using UnityEngine;
 
 namespace Hud
 {
-    /// <summary>What a widget is given when it is placed in a slot.</summary>
+    /// <summary>What a widget is given when it is placed in a section.</summary>
     public sealed class WidgetContext
     {
         public HudApp App;
         public Ui Ui;
-        public SlotId Slot;
+        public SectionId Section;
+        /// <summary>The edge the section hugs, for aligning content towards it.</summary>
+        public SectionAnchor Anchor;
+        /// <summary>The section's form: corner, edge or strip.</summary>
         public SlotSize Size;
+        /// <summary>This widget's place on the visor plane, in canvas units.</summary>
+        public FlatRect Rect;
+        /// <summary>Group id and position in the group; the same across rebuilds.</summary>
+        public string PlacementId;
         /// <summary>Usable area inside the panel padding, in canvas units (millimetres at 1 m).</summary>
         public Vector2 ContentSize;
         public WidgetPlacement Placement;
@@ -41,12 +48,22 @@ namespace Hud
         protected RectTransform Root { get; private set; }
         protected Ui Ui { get { return Ctx.Ui; } }
         protected AppState State { get { return Ctx.State; } }
+        /// <summary>False once disposed. Check it in callbacks that can outlive the widget.</summary>
+        protected bool IsAlive { get; private set; }
 
         internal void Attach(WidgetContext ctx, RectTransform root)
         {
             Ctx = ctx;
             Root = root;
+            IsAlive = true;
             Build();
+        }
+
+        internal void Detach()
+        {
+            if (!IsAlive) return;
+            IsAlive = false;
+            Dispose();
         }
 
         /// <summary>Creates the widget's elements under <see cref="Root"/>.</summary>
@@ -61,9 +78,11 @@ namespace Hud
         /// <summary>Called before the widget's objects are destroyed. Unsubscribe from events here.</summary>
         public virtual void Dispose() { }
 
-        /// <summary>Clears and rebuilds this widget, for when its structure changes (a list grew).</summary>
+        /// <summary>Clears and rebuilds this widget, for when its structure changes (a list grew).
+        /// Does nothing after the widget has been disposed.</summary>
         protected void Rebuild()
         {
+            if (!IsAlive || Root == null) return;
             Ui.Clear(Root);
             Build();
         }

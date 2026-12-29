@@ -14,7 +14,6 @@ namespace Hud
     /// </summary>
     public sealed class SettingsPanel
     {
-        const float Pitch = -9f;
         const float Depth = 0.92f;
         const int SortingOrder = 20;
         const float RowHeight = 23f;
@@ -26,6 +25,8 @@ namespace Hud
         static readonly Vector2 Size = new Vector2(340f, 280f);
 
         const float DeadZoneStep = 2f, DeadZoneMin = 6f, DeadZoneMax = 40f;
+        static readonly float[] SwayStrengths = { 0f, 0.5f, 1f, FollowSettings.MaxSwayStrength };
+        static readonly string[] SwayNames = { "OFF", "LOW", "MEDIUM", "HIGH" };
 
         enum Confirm { None, Reset, Delete }
 
@@ -43,7 +44,11 @@ namespace Hud
 
         public void Show()
         {
-            if (canvas == null) canvas = app.Rig.AddCanvas("Settings", 0f, Pitch, Size, Depth, SortingOrder);
+            if (canvas == null)
+            {
+                var centre = SectionLayout.Get(SectionId.Centre).Rect;
+                canvas = app.Rig.AddCanvas("Settings", new FlatRect(centre.X, centre.Y, Size.x, Size.y), Depth, SortingOrder);
+            }
             canvas.gameObject.SetActive(true);
             confirm = Confirm.None;
             Refresh();
@@ -68,7 +73,7 @@ namespace Hud
 
             Ui.Clear(canvas);
             var ui = app.Ui;
-            var column = ui.Column(ui.Panel(canvas), RowSpacing);
+            var column = ui.Column(ui.Dialog(canvas), RowSpacing);
             var follow = app.Active.Follow;
 
             Cycle(ui, column, "PROFILE", app.Active.Name, () => app.SwitchProfile(app.Profiles.Next(app.Active.Id)));
@@ -84,7 +89,8 @@ namespace Hud
             });
             Stepper(ui, column, "SIZE", Percent(follow.Scale), step =>
             {
-                follow.Scale = Tenths(follow.Scale, step, FollowSettings.MinScale, FollowSettings.MaxScale);
+                follow.Scale = Tenths(follow.Scale, step, FollowSettings.MinScale,
+                    SectionLayout.MaxScale(app.State.Visor.CurveRadius));
                 ApplyFollow();
             });
             if (follow.Mode == FollowMode.Lazy)
@@ -93,6 +99,15 @@ namespace Hud
                 Stepper(ui, column, "DEAD ZONE", degrees, step =>
                 {
                     follow.DeadZoneDegrees = Mathf.Clamp(follow.DeadZoneDegrees + step * DeadZoneStep, DeadZoneMin, DeadZoneMax);
+                    ApplyFollow();
+                });
+            }
+            else if (follow.Mode == FollowMode.Sway)
+            {
+                int level = SwayLevel(follow.SwayStrength);
+                Stepper(ui, column, "SWAY", SwayNames[level], step =>
+                {
+                    follow.SwayStrength = SwayStrengths[Mathf.Clamp(level + step, 0, SwayStrengths.Length - 1)];
                     ApplyFollow();
                 });
             }
@@ -228,6 +243,7 @@ namespace Hud
             {
                 case FollowMode.Lazy: follow.Mode = FollowMode.Locked; break;
                 case FollowMode.Locked: follow.Mode = FollowMode.RoomPinned; break;
+                case FollowMode.RoomPinned: follow.Mode = FollowMode.Sway; break;
                 default: follow.Mode = FollowMode.Lazy; break;
             }
             ApplyFollow();
@@ -285,12 +301,22 @@ namespace Hud
             return Mathf.RoundToInt(value * 100f).ToString(CultureInfo.InvariantCulture) + "%";
         }
 
+        /// <summary>The named level nearest to a strength, which a profile file can set freely.</summary>
+        static int SwayLevel(float strength)
+        {
+            int nearest = 0;
+            for (int i = 1; i < SwayStrengths.Length; i++)
+                if (Mathf.Abs(SwayStrengths[i] - strength) < Mathf.Abs(SwayStrengths[nearest] - strength)) nearest = i;
+            return nearest;
+        }
+
         static string FollowName(FollowMode mode)
         {
             switch (mode)
             {
                 case FollowMode.Locked: return "LOCKED";
                 case FollowMode.RoomPinned: return "PINNED";
+                case FollowMode.Sway: return "SWAY";
                 default: return "LAZY";
             }
         }

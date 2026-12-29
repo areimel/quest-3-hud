@@ -149,5 +149,46 @@ namespace Hud.Tests
         {
             Assert.AreEqual(0, SectionFlow.Arrange(SectionLayout.Get(SectionId.Left), new FlatRect[0]).Length);
         }
+
+        [TestCase(0.6f)]
+        [TestCase(0.8f)]
+        [TestCase(1f)]
+        public void MaxScale_IsTheLargestThatStaysComfortable(float radius)
+        {
+            float max = SectionLayout.MaxScale(radius);
+            Assert.That(max, Is.GreaterThanOrEqualTo(1f), "the normal size must never be cut down");
+            Assert.That(max, Is.LessThan(FollowSettings.MaxScale));
+            Assert.That(WorstOvershoot(max, radius), Is.LessThanOrEqualTo(Eps));
+            Assert.That(WorstOvershoot(max * 1.01f, radius), Is.GreaterThan(0f));
+        }
+
+        /// <summary>Degrees by which the worst section corner passes +/-30 yaw or +12/-32 pitch.</summary>
+        private static float WorstOvershoot(float scale, float radius)
+        {
+            float worst = float.MinValue;
+            foreach (var s in SectionLayout.All)
+            {
+                foreach (float u in new[] { s.Rect.Left, s.Rect.Right })
+                {
+                    foreach (float v in new[] { s.Rect.Bottom, s.Rect.Top })
+                    {
+                        float yaw, pitch;
+                        VisorSurface.EyeAngles(u * scale, v * scale, radius, out yaw, out pitch);
+                        worst = Math.Max(worst, Math.Max(Math.Abs(yaw) - 30f, Math.Max(pitch - 12f, -32f - pitch)));
+                    }
+                }
+            }
+            return worst;
+        }
+
+        [Test]
+        public void Bounds_EncloseEverySectionWithTheMargin()
+        {
+            FlatRect bounds = SectionLayout.Bounds(10f);
+            Assert.AreEqual(SectionLayout.All.Min(s => s.Rect.Left) - 10f, bounds.Left, Eps);
+            Assert.AreEqual(SectionLayout.All.Max(s => s.Rect.Right) + 10f, bounds.Right, Eps);
+            Assert.AreEqual(SectionLayout.All.Min(s => s.Rect.Bottom) - 10f, bounds.Bottom, Eps);
+            Assert.AreEqual(SectionLayout.All.Max(s => s.Rect.Top) + 10f, bounds.Top, Eps);
+        }
     }
 }

@@ -47,14 +47,14 @@ namespace Hud.Core
         public static readonly IReadOnlyList<SectionSpec> All = new[]
         {
             //   id                      form             yaw   pitch  width height flow                 anchor
-            Make(SectionId.TopLeft,      SlotSize.Corner, -17f,   5f,   14f,  9f,  FlowAxis.Vertical,   SectionAnchor.Left),
-            Make(SectionId.TopCenter,    SlotSize.Strip,    0f,   6.5f, 18f,  6f,  FlowAxis.Horizontal, SectionAnchor.Top),
-            Make(SectionId.TopRight,     SlotSize.Corner,  17f,   5f,   14f,  9f,  FlowAxis.Vertical,   SectionAnchor.Right),
-            Make(SectionId.Left,         SlotSize.Edge,   -21f,  -9.5f, 10f, 17f,  FlowAxis.Vertical,   SectionAnchor.Left),
-            Make(SectionId.Right,        SlotSize.Edge,    21f,  -9.5f, 10f, 17f,  FlowAxis.Vertical,   SectionAnchor.Right),
-            Make(SectionId.BottomLeft,   SlotSize.Corner, -17f, -25f,   14f,  8f,  FlowAxis.Vertical,   SectionAnchor.Left),
-            Make(SectionId.BottomCenter, SlotSize.Strip,    0f, -26.5f, 18f,  6f,  FlowAxis.Horizontal, SectionAnchor.Bottom),
-            Make(SectionId.BottomRight,  SlotSize.Corner,  17f, -25f,   14f,  8f,  FlowAxis.Vertical,   SectionAnchor.Right),
+            Make(SectionId.TopLeft,      SlotSize.Corner, -17.5f,   5f,   14f,  9f,  FlowAxis.Vertical,   SectionAnchor.Left),
+            Make(SectionId.TopCenter,    SlotSize.Strip,    0f,   6.5f, 20f,  6f,  FlowAxis.Horizontal, SectionAnchor.Top),
+            Make(SectionId.TopRight,     SlotSize.Corner,  17.5f,   5f,   14f,  9f,  FlowAxis.Vertical,   SectionAnchor.Right),
+            Make(SectionId.Left,         SlotSize.Edge,   -19.5f, -9.5f, 13f, 17f,  FlowAxis.Vertical,   SectionAnchor.Left),
+            Make(SectionId.Right,        SlotSize.Edge,    19.5f, -9.5f, 13f, 17f,  FlowAxis.Vertical,   SectionAnchor.Right),
+            Make(SectionId.BottomLeft,   SlotSize.Corner, -17.5f, -25f,   14f,  8f,  FlowAxis.Vertical,   SectionAnchor.Left),
+            Make(SectionId.BottomCenter, SlotSize.Strip,    0f, -26.5f, 20f,  6f,  FlowAxis.Horizontal, SectionAnchor.Bottom),
+            Make(SectionId.BottomRight,  SlotSize.Corner,  17.5f, -25f,   14f,  8f,  FlowAxis.Vertical,   SectionAnchor.Right),
             Make(SectionId.Centre,       SlotSize.Strip,    0f,  -9f,   20f, 10f,  FlowAxis.Horizontal, SectionAnchor.Centre, true),
         };
 
@@ -88,6 +88,57 @@ namespace Hud.Core
         }
 
         public static bool Fits(SlotSize supported, SectionId id) { return (supported & Get(id).Form) != 0; }
+
+        /// <summary>Comfort limits as seen from the eye, in degrees; pitch is from the horizon.</summary>
+        public const float MaxYawDegrees = 30f, MinPitchDegrees = -32f, MaxPitchDegrees = 12f;
+
+        /// <summary>
+        /// The largest size multiplier, about the visor centre, that keeps every section corner within
+        /// the comfort limits.
+        /// </summary>
+        public static float MaxScale(float radius)
+        {
+            float low = 0f, high = FollowSettings.MaxScale;
+            if (IsComfortable(high, radius)) return high;
+            for (int i = 0; i < 20; i++)
+            {
+                float middle = (low + high) / 2f;
+                if (IsComfortable(middle, radius)) low = middle; else high = middle;
+            }
+            return low;
+        }
+
+        private static bool IsComfortable(float scale, float radius)
+        {
+            foreach (var spec in All)
+            {
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    float u = (corner & 1) == 0 ? spec.Rect.Left : spec.Rect.Right;
+                    float v = (corner & 2) == 0 ? spec.Rect.Bottom : spec.Rect.Top;
+                    float yaw, pitch;
+                    VisorSurface.EyeAngles(u * scale, v * scale, radius, out yaw, out pitch);
+                    if (Math.Abs(yaw) > MaxYawDegrees || pitch < MinPitchDegrees || pitch > MaxPitchDegrees) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>The smallest rectangle around every section, grown by <paramref name="margin"/> on each side.</summary>
+        public static FlatRect Bounds(float margin)
+        {
+            FlatRect first = All[0].Rect;
+            float left = first.Left, right = first.Right, bottom = first.Bottom, top = first.Top;
+            foreach (var spec in All)
+            {
+                left = Math.Min(left, spec.Rect.Left);
+                right = Math.Max(right, spec.Rect.Right);
+                bottom = Math.Min(bottom, spec.Rect.Bottom);
+                top = Math.Max(top, spec.Rect.Top);
+            }
+            return new FlatRect((left + right) / 2f, (bottom + top) / 2f,
+                                right - left + 2f * margin, top - bottom + 2f * margin);
+        }
 
         private static SectionSpec Make(SectionId id, SlotSize form, float yaw, float pitch, float width, float height,
                                         FlowAxis flow, SectionAnchor anchor, bool overlayOnly = false)

@@ -18,7 +18,7 @@ namespace Hud
         /// <summary>Returns the named font, or TextMeshPro's default if it is missing.</summary>
         public static TMP_FontAsset Get(string name)
         {
-            if (string.IsNullOrEmpty(name)) return Bent(TMP_Settings.defaultFontAsset);
+            if (string.IsNullOrEmpty(name)) return TMP_Settings.defaultFontAsset;
             TMP_FontAsset asset;
             if (Cache.TryGetValue(name, out asset) && asset != null) return asset;
 
@@ -39,15 +39,32 @@ namespace Hud
                 asset.hideFlags = HideFlags.HideAndDontSave;
                 var fallback = TMP_Settings.defaultFontAsset;
                 if (fallback != null) asset.fallbackFontAssetTable = new List<TMP_FontAsset> { fallback };
+                AlignDigits(asset);
             }
-            Cache[name] = Bent(asset);
+            Cache[name] = asset;
             return asset;
         }
 
-        static TMP_FontAsset Bent(TMP_FontAsset asset)
+        /// <summary>
+        /// Gives every digit the width of the widest, so a running clock does not jitter. TextMeshPro
+        /// cannot switch on a font's own tabular figures.
+        /// </summary>
+        static void AlignDigits(TMP_FontAsset asset)
         {
-            VisorMaterials.ApplyTo(asset);
-            return asset;
+            const string Digits = "0123456789";
+            if (!asset.TryAddCharacters(Digits)) return;
+
+            float widest = 0f;
+            foreach (char digit in Digits)
+                widest = Mathf.Max(widest, asset.characterLookupTable[digit].glyph.metrics.horizontalAdvance);
+            foreach (char digit in Digits)
+            {
+                var glyph = asset.characterLookupTable[digit].glyph;
+                var metrics = glyph.metrics;
+                metrics.horizontalBearingX += (widest - metrics.horizontalAdvance) * 0.5f;
+                metrics.horizontalAdvance = widest;
+                glyph.metrics = metrics;
+            }
         }
     }
 }

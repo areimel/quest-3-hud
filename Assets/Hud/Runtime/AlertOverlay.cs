@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Hud.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR;
@@ -5,65 +7,189 @@ using UnityEngine.XR;
 namespace Hud
 {
     /// <summary>
-    /// Brief messages in the otherwise empty centre of the view: a profile name on switching, or a
-    /// timer finishing. Alerts can also beep and pulse the controllers.
+    /// The two ways the HUD speaks up. A notice is a brief line under the top strip. An alert is an
+    /// emergency: it takes the head-locked centre with sound and haptics until it is acknowledged or
+    /// times out, then stays as a line until acknowledged. Alerts queue, and notices never replace them.
     /// </summary>
     public sealed class AlertOverlay
     {
+        const float NoticeSeconds = 2.5f;
         const float FadeSeconds = 0.35f;
+        const float OnsetSeconds = 0.25f;
+        const float OnsetScale = 0.94f;
+        const float LineHeight = 32f, LineGap = 6f, LinePadding = 3f;
+        const int LineSortingOrder = 30;
+
+        struct Message
+        {
+            public string Title, Text;
+            public string Line { get { return string.IsNullOrEmpty(Title) ? Text : Title + ": " + Text; } }
+        }
 
         readonly HudApp app;
-        readonly RectTransform zone;
-        readonly CanvasGroup group;
+        readonly RectTransform zone, line;
+        readonly CanvasGroup zoneGroup, lineGroup;
         readonly AudioSource audio;
+        readonly Queue<Message> waiting = new Queue<Message>();
         AudioClip beep;
-        float hideAt = -1f;
+
+        Message? current;           // the alert in the centre
+        RectTransform currentBody;
+        float currentSince;
+        string notice, unseen;      // a brief notice, and the last alert not yet acknowledged
+        float noticeUntil;
+
+        /// <summary>Whether an alert is in the centre now.</summary>
+        public bool IsAlerting { get { return current.HasValue; } }
 
         public AlertOverlay(HudApp app)
         {
             this.app = app;
             zone = app.Rig.CentreZone;
-            group = zone.GetComponent<CanvasGroup>();
-            group.alpha = 0f;
-            group.blocksRaycasts = false;
+            var top = SectionLayout.Get(SectionId.TopCenter).Rect;
+            line = app.Rig.AddCanvas("Notice line",
+                new FlatRect(top.X, top.Bottom - LineGap - LineHeight / 2f, top.Width, LineHeight),
+                sortingOrder: LineSortingOrder);
+            zoneGroup = Passive(zone);
+            lineGroup = Passive(line);
+
             audio = app.gameObject.AddComponent<AudioSource>();
             audio.playOnAwake = false;
             audio.spatialBlend = 0f;
+            // A rebuild replaces the UI kits, so whatever is showing is redrawn in the new theme.
+            app.Rebuilt += Redraw;
         }
 
-        /// <summary>Shows a message for a few seconds. <paramref name="alert"/> adds sound and haptics.</summary>
-        public void Show(string title, string message, bool alert = false, float seconds = 2f)
+        static CanvasGroup Passive(RectTransform canvas)
         {
-            var ui = app.Ui;
-            if (ui == null) return;
-            Ui.Clear(zone);
-            var content = ui.Panel(zone);
-            var column = ui.Column(content, 2f, TextAnchor.MiddleCenter);
-            var heading = ui.Label(column, title, TextStyle.Title, TextAlignmentOptions.Center, alert ? ui.Alert : ui.Primary);
-            heading.textWrappingMode = TextWrappingModes.NoWrap;
-            ui.Label(column, message, TextStyle.Value, TextAlignmentOptions.Center);
+            var group = canvas.GetComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+            return group;
+        }
 
-            group.alpha = 1f;
-            hideAt = Time.unscaledTime + Mathf.Max(0.5f, seconds);
-            if (!alert) return;
+        // ---- Speaking up -----------------------------------------------------------------
 
+        /// <summary>A brief line under the top strip, for routine news.</summary>
+        public void Notify(string text)
+        {
+            notice = text;
+            noticeUntil = Time.unscaledTime + NoticeSeconds;
+            DrawLine();
+        }
+
+        /// <summary>An emergency in the centre. Waits its turn if another is showing.</summary>
+        public void Alert(string title, string message)
+        {
+            waiting.Enqueue(new Message { Title = title, Text = message });
+        }
+
+        /// <summary>For callers that predate the two kinds. Alerts are held for the theme's time instead.</summary>
+        public void Show(string title, string message, bool alert = false, float seconds = NoticeSeconds)
+        {
+            if (alert) Alert(title, message);
+            else Notify(new Message { Title = title, Text = message }.Line);
+        }
+
+        /// <summary>The wearer has seen it: collapses the alert in the centre, or clears its leftover line.</summary>
+        public void Acknowledge()
+        {
+            if (current.HasValue) Collapse();
+            else if (unseen != null)
+            {
+                unseen = null;
+                DrawLine();
+            }
+        }
+
+        // ---- Running ---------------------------------------------------------------------
+
+        public void Tick()
+        {
+            if (app.FlatUi == null) return;
+            float now = Time.unscaledTime;
+
+            if (current.HasValue && now - currentSince >= app.FlatUi.Theme.AlertSeconds) Collapse();
+            if (!current.HasValue && waiting.Count > 0) Begin(waiting.Dequeue());
+            if (current.HasValue) AnimateOnset(now - currentSince);
+
+            if (notice == null) return;
+            float remaining = noticeUntil - now;
+            if (remaining <= 0f)
+            {
+                notice = null;
+                DrawLine();
+            }
+            else if (app.State.EffectsEnabled) lineGroup.alpha = Mathf.Clamp01(remaining / FadeSeconds);
+        }
+
+        void Begin(Message message)
+        {
+            current = message;
+            currentSince = Time.unscaledTime;
+            DrawAlert();
             if (app.State.SoundEnabled) audio.PlayOneShot(Beep(), 0.6f);
             Pulse(XRNode.LeftHand);
             Pulse(XRNode.RightHand);
         }
 
-        public void Tick()
+        void Collapse()
         {
-            if (hideAt < 0f) return;
-            float remaining = hideAt - Time.unscaledTime;
-            if (remaining <= 0f)
+            unseen = current.Value.Line;
+            current = null;
+            DrawAlert();
+            DrawLine();
+        }
+
+        /// <summary>One smooth fade with a slight growth; nothing flashes.</summary>
+        void AnimateOnset(float elapsed)
+        {
+            float t = app.State.EffectsEnabled ? Mathf.SmoothStep(0f, 1f, elapsed / OnsetSeconds) : 1f;
+            zoneGroup.alpha = t;
+            if (currentBody != null) currentBody.localScale = Vector3.one * Mathf.Lerp(OnsetScale, 1f, t);
+        }
+
+        // ---- Drawing ---------------------------------------------------------------------
+
+        void Redraw()
+        {
+            DrawAlert();
+            DrawLine();
+        }
+
+        void DrawAlert()
+        {
+            Ui.Clear(zone);
+            currentBody = null;
+            var ui = app.FlatUi;
+            if (!current.HasValue || ui == null)
             {
-                hideAt = -1f;
-                group.alpha = 0f;
-                Ui.Clear(zone);
+                zoneGroup.alpha = 0f;
                 return;
             }
-            group.alpha = Mathf.Clamp01(remaining / FadeSeconds);
+            currentBody = Ui.Stretch(Ui.Node(zone, "Alert"));
+            var column = ui.Column(ui.Dialog(currentBody), Ui.Spacing, TextAnchor.MiddleCenter);
+            ui.Label(column, current.Value.Title, TextStyle.Title, TextAlignmentOptions.Center, ui.Alert);
+            var text = ui.Label(column, current.Value.Text, TextStyle.Hero, TextAlignmentOptions.Center);
+            text.textWrappingMode = TextWrappingModes.Normal;
+            AnimateOnset(Time.unscaledTime - currentSince);
+        }
+
+        void DrawLine()
+        {
+            Ui.Clear(line);
+            var ui = app.Ui;
+            string text = notice ?? unseen;
+            if (text == null || ui == null)
+            {
+                lineGroup.alpha = 0f;
+                return;
+            }
+            Color? color = null;
+            if (notice == null) color = ui.Alert;
+            var label = ui.Label(ui.Panel(line, LinePadding), text, TextStyle.Body, TextAlignmentOptions.Center, color);
+            Ui.Stretch(label.rectTransform);
+            lineGroup.alpha = 1f;
         }
 
         static void Pulse(XRNode node)

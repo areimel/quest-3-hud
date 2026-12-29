@@ -1,6 +1,4 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
 
@@ -15,6 +13,7 @@ namespace Hud
     {
         const float TickSeconds = 0.2f;
         const float SaveDelaySeconds = 1f;
+        const float SaveRetrySeconds = 10f;
 
         public static HudApp Instance { get; private set; }
 
@@ -29,16 +28,17 @@ namespace Hud
         public EditMode Edit { get; private set; }
         /// <summary>The UI kit for the current theme. Replaced on every rebuild.</summary>
         public Ui Ui { get; private set; }
+        /// <summary>The same look drawn flat, for the head-locked centre. Also replaced on every rebuild.</summary>
+        public Ui FlatUi { get; private set; }
 
         /// <summary>Raised after the widgets have been rebuilt.</summary>
         public event Action Rebuilt;
 
         /// <summary>How many widgets are currently on screen.</summary>
-        public int WidgetCount { get { return widgets.Count; } }
+        public int WidgetCount { get { return widgets != null ? widgets.Count : 0; } }
 
-        readonly List<WidgetBase> widgets = new List<WidgetBase>();
-        const float DimmedAlpha = 0.1f;
-        bool stateDirty, widgetsDimmed;
+        WidgetHost widgets;
+        bool stateDirty;
         float saveAt, nextTick;
 
         void Awake()
@@ -54,14 +54,15 @@ namespace Hud
             Rig.transform.SetParent(transform, false);
             Rig.Build();
 
+            widgets = new WidgetHost(this);
             Alerts = new AlertOverlay(this);
             Services = HudServices.CreateAll(this);
 
             Input = new HudInput();
             Input.NextProfilePressed += NextProfile;
-            Input.RecentrePressed += Rig.Recentre;
+            Input.RecentrePressed += () => { Alerts.Acknowledge(); Rig.Recentre(); };
             Edit = new EditMode(this);
-            Input.EditModePressed += Edit.Toggle;
+            Input.EditModePressed += () => { Alerts.Acknowledge(); Edit.Toggle(); };
 
             Rig.Apply(Active.Follow);
             Rebuild(true);
@@ -70,7 +71,7 @@ namespace Hud
         void OnDestroy()
         {
             Flush();
-            DisposeWidgets();
+            if (widgets != null) widgets.Dispose();
             if (Input != null) Input.Dispose();
             if (Instance == this) Instance = null;
         }
@@ -82,11 +83,11 @@ namespace Hud
             Alerts.Tick();
             Edit.Tick();
 
-            for (int i = 0; i < widgets.Count; i++) widgets[i].Frame(now);
+            widgets.Frame(now);
             if (Time.unscaledTime >= nextTick)
             {
                 nextTick = Time.unscaledTime + TickSeconds;
-                for (int i = 0; i < widgets.Count; i++) widgets[i].Tick(now);
+                widgets.Tick(now);
             }
 
             if (stateDirty && Time.unscaledTime >= saveAt) Flush();
@@ -113,8 +114,11 @@ namespace Hud
         void Flush()
         {
             if (!stateDirty || State == null) return;
-            stateDirty = false;
-            if (!HudStorage.SaveState(State)) Debug.LogWarning("[HUD] Could not save state to " + HudStorage.StatePath);
+            stateDirty = !HudStorage.SaveState(State);
+            if (!stateDirty) return;
+            // Still dirty, so Update tries again.
+            saveAt = Time.unscaledTime + SaveRetrySeconds;
+            Debug.LogWarning("[HUD] Could not save state to " + HudStorage.StatePath);
         }
 
         // ---- Profiles and themes ---------------------------------------------------------
@@ -128,7 +132,7 @@ namespace Hud
             MarkStateDirty();
             Rig.Apply(Active.Follow);
             Rebuild(true);
-            if (Edit == null || !Edit.IsActive) Alerts.Show("Profile", Active.Name);
+            if (Edit == null || !Edit.IsActive) Alerts.Notify(Active.Name);
         }
 
         public void SetTheme(string themeId)
@@ -159,46 +163,19 @@ namespace Hud
         /// <summary>Destroys and recreates every widget for the active profile and theme.</summary>
         public void Rebuild(bool animate = false)
         {
-            DisposeWidgets();
+            widgets.Clear();
+            // Shared preferences reach the rig here, because changing one always ends in a rebuild.
+            Rig.CurveRadius = State.Visor.CurveRadius;
+            Rig.SwayEnabled = State.EffectsEnabled;
+
             var theme = Themes.Get(Active.ThemeId);
-            Ui = new Ui(theme, State.Brightness);
+            Ui = new Ui(theme, State.Brightness, State.BrightRoom);
+            FlatUi = new Ui(theme, State.Brightness, State.BrightRoom, bent: false);
 
-            int index = 0;
-            foreach (var spec in SlotLayout.All)
-            {
-                var slot = Rig.Slot(spec.Id);
-                Ui.Clear(slot);
-                var group = slot.GetComponent<CanvasGroup>();
-                group.alpha = widgetsDimmed ? DimmedAlpha : 1f;
-
-                var placement = Active.At(spec.Id);
-                var definition = placement != null ? WidgetRegistry.Find(placement.Widget) : null;
-                if (definition == null || !SlotLayout.Fits(definition.Sizes, spec.Id)) continue;
-
-                var content = Ui.Panel(slot);
-                var widget = definition.Create();
-                var context = new WidgetContext
-                {
-                    App = this, Ui = Ui, Slot = spec.Id, Size = spec.Size, Placement = placement,
-                    ContentSize = slot.sizeDelta - Vector2.one * (2f * Ui.Padding)
-                };
-                try
-                {
-                    widget.Attach(context, content);
-                    widgets.Add(widget);
-                }
-                catch (Exception e)
-                {
-                    // One broken widget must not take the rest of the HUD down.
-                    Debug.LogException(e);
-                    Ui.Clear(slot);
-                    continue;
-                }
-
-                if (animate && !widgetsDimmed && theme.EnterSeconds > 0f)
-                    StartCoroutine(FadeIn(group, index * theme.EnterStaggerSeconds, theme.EnterSeconds));
-                index++;
-            }
+            widgets.Build(Ui);
+            Ui.Clear(Rig.Frame);
+            VisorFrame.Build(Ui, Rig.Frame, widgets.Occupied);
+            widgets.Reveal(theme, animate);
 
             nextTick = 0f;
             var handler = Rebuilt;
@@ -206,37 +183,6 @@ namespace Hud
         }
 
         /// <summary>Fades the widgets right back so edit-mode overlays are readable on top of them.</summary>
-        public void SetWidgetsDimmed(bool dimmed)
-        {
-            widgetsDimmed = dimmed;
-            StopAllCoroutines();
-            foreach (var spec in SlotLayout.All)
-                Rig.Slot(spec.Id).GetComponent<CanvasGroup>().alpha = dimmed ? DimmedAlpha : 1f;
-        }
-
-        void DisposeWidgets()
-        {
-            StopAllCoroutines();
-            for (int i = 0; i < widgets.Count; i++)
-            {
-                try { widgets[i].Dispose(); }
-                catch (Exception e) { Debug.LogException(e); }
-            }
-            widgets.Clear();
-        }
-
-        static IEnumerator FadeIn(CanvasGroup group, float delay, float seconds)
-        {
-            group.alpha = 0f;
-            float start = Time.unscaledTime + delay;
-            while (Time.unscaledTime < start) yield return null;
-            while (group != null)
-            {
-                float t = (Time.unscaledTime - start) / seconds;
-                group.alpha = Mathf.Clamp01(t);
-                if (t >= 1f) yield break;
-                yield return null;
-            }
-        }
+        public void SetWidgetsDimmed(bool dimmed) { widgets.SetDimmed(dimmed); }
     }
 }

@@ -4,14 +4,27 @@ using UnityEngine;
 
 namespace Hud
 {
+    /// <summary>Which ends of a line fade to nothing. Start is the left or the bottom.</summary>
+    public enum LineFade { None, Both, Start, End }
+
     /// <summary>
-    /// Draws the panel shapes themes ask for (rounded, notched, square) as nine-sliced sprites at
-    /// runtime, so the project needs no image assets and a theme can pick any radius or stroke.
+    /// Draws the shapes themes ask for (rounded, notched and square panels, soft patches, tapered
+    /// lines) at runtime, so the project needs no image assets and a theme can pick any radius or stroke.
     /// </summary>
     public static class ShapeSprites
     {
         /// <summary>Texels per canvas unit. Canvas units are millimetres at one metre.</summary>
         const int Density = 4;
+
+        /// <summary>
+        /// Share of a line sprite's width that is the line itself. The rest is a faint dark edge, which
+        /// keeps the line visible against a bright wall and stops it shimmering as the head moves.
+        /// </summary>
+        public const float LineCore = 0.4f;
+        const float LineEdgeAlpha = 0.6f;
+        const int LineLength = 128, LineWidth = 16;    // texels
+        /// <summary>Share of a line's length that fades, at each end or at the only fading end.</summary>
+        const float BothEndsFade = 0.35f, OneEndFade = 0.6f;
 
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
@@ -20,6 +33,68 @@ namespace Hud
         public static Sprite Outline(CornerStyle corner, float radius, float stroke)
         {
             return Get(corner, radius, Mathf.Max(0.5f, stroke));
+        }
+
+        /// <summary>A rectangle whose edge fades out over <paramref name="feather"/> canvas units.</summary>
+        public static Sprite Feather(float feather)
+        {
+            string key = "Feather/" + feather.ToString("0.0");
+            Sprite sprite;
+            if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
+
+            int border = Mathf.CeilToInt(feather);
+            int size = (border * 2 + 2) * Density;
+            float half = size * 0.5f, reach = feather * Density;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Distance(CornerStyle.Rounded, x + 0.5f - half, y + 0.5f - half, half, reach);
+                    pixels[y * size + x] = White(Mathf.SmoothStep(0f, 1f, -d / reach));
+                }
+            }
+            sprite = Create("HudFeather", pixels, size, size, border * Density);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>A line with a soft dark edge, to stretch along its length and tint.</summary>
+        public static Sprite Line(bool vertical, LineFade fade)
+        {
+            string key = "Line/" + vertical + "/" + fade;
+            Sprite sprite;
+            if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
+
+            int width = vertical ? LineWidth : LineLength, height = vertical ? LineLength : LineWidth;
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float along = ((vertical ? y : x) + 0.5f) / LineLength;
+                    float across = Mathf.Abs(((vertical ? x : y) + 0.5f) / LineWidth * 2f - 1f);
+                    bool core = across < LineCore;
+                    float alpha = core ? 1f : LineEdgeAlpha * (1f - across) / (1f - LineCore);
+                    // Black stays black under any tint, so one quad draws both the line and its edge.
+                    byte tone = core ? (byte)255 : (byte)0;
+                    pixels[y * width + x] = new Color32(tone, tone, tone, White(alpha * FadeAt(along, fade)).a);
+                }
+            }
+            sprite = Create("HudLine", pixels, width, height, 0);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        static float FadeAt(float along, LineFade fade)
+        {
+            switch (fade)
+            {
+                case LineFade.Both: return Mathf.SmoothStep(0f, 1f, Mathf.Min(along, 1f - along) / BothEndsFade);
+                case LineFade.Start: return Mathf.SmoothStep(0f, 1f, along / OneEndFade);
+                case LineFade.End: return Mathf.SmoothStep(0f, 1f, (1f - along) / OneEndFade);
+                default: return 1f;
+            }
         }
 
         static Sprite Get(CornerStyle corner, float radius, float stroke)
@@ -49,13 +124,21 @@ namespace Hud
                     float d = Distance(corner, px, py, half, r);
                     float alpha = Mathf.Clamp01(0.5f - d);
                     if (stroke > 0f) alpha *= Mathf.Clamp01(0.5f + d + s);
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                    pixels[y * size + x] = White(alpha);
                 }
             }
 
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            return Create("HudShape " + corner, pixels, size, size, border * Density);
+        }
+
+        static Color32 White(float alpha) { return new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f)); }
+
+        /// <summary><paramref name="border"/> is the nine-slice border in texels.</summary>
+        static Sprite Create(string name, Color32[] pixels, int width, int height, int border)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
-                name = "HudShape " + corner,
+                name = name,
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear,
                 hideFlags = HideFlags.HideAndDontSave
@@ -63,9 +146,8 @@ namespace Hud
             texture.SetPixels32(pixels);
             texture.Apply(true, true);
 
-            float b = border * Density;
-            var sprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f),
-                100f * Density, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f),
+                100f * Density, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
             sprite.hideFlags = HideFlags.HideAndDontSave;
             return sprite;
         }

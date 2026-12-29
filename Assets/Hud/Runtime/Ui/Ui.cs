@@ -1,4 +1,3 @@
-using System;
 using Hud.Core;
 using TMPro;
 using UnityEngine;
@@ -10,10 +9,11 @@ namespace Hud
 
     /// <summary>
     /// The only place HUD elements are created. Everything it makes takes its colours, font, shapes
-    /// and sizes from the current theme, so widgets never hard-code a look.
+    /// and sizes from the current theme, so widgets never hard-code a look. This file holds colours,
+    /// type and structure; UiElements.cs the text and controls; UiVisor.cs the line work.
     /// Canvas units are millimetres at one metre viewing distance.
     /// </summary>
-    public sealed class Ui
+    public sealed partial class Ui
     {
         public const float MetresPerUnit = 0.001f;
         public const float Padding = 10f;
@@ -21,12 +21,25 @@ namespace Hud
 
         public readonly ThemeTokens Theme;
         public readonly Color Primary, Accent, Backplate, Alert, Text, Muted;
+        /// <summary>For running or selected things only.</summary>
+        public readonly Color LiveColor;
+        /// <summary>Rails, ticks and brackets, at the theme's rail opacity.</summary>
+        public readonly Color RailColor;
+        /// <summary>The soft patch behind readouts. Never lightened by brightness.</summary>
+        public readonly Color PatchColor;
 
+        /// <summary>Width of the patch's soft edge, as a share of a list row.</summary>
+        const float FeatherRows = 0.65f;
+
+        readonly bool bent;
         readonly TMP_FontAsset font, fontBold;
         readonly Sprite fillSprite, outlineSprite, smallFill, smallOutline;
 
-        public Ui(ThemeTokens theme, float brightness)
+        /// <param name="brightRoom">Uses the theme's stronger patch behind readouts.</param>
+        /// <param name="bent">False draws with stock flat materials, for canvases off the visor.</param>
+        public Ui(ThemeTokens theme, float brightness, bool brightRoom = false, bool bent = true)
         {
+            this.bent = bent;
             Theme = theme;
             brightness = Mathf.Clamp(brightness, 0.3f, 1f);
             Primary = ToColor(theme.Primary, Color.cyan, brightness);
@@ -36,6 +49,11 @@ namespace Hud
             Muted = ToColor(theme.Muted, Color.gray, brightness);
             Backplate = ToColor(theme.Backplate, Color.black, 1f);
             Backplate.a = theme.BackplateOpacity;
+            LiveColor = ToColor(theme.Live, Color.yellow, brightness);
+            RailColor = ToColor(theme.Rail, Color.cyan, brightness);
+            RailColor.a = theme.RailOpacity;
+            PatchColor = ToColor(theme.Halo, Color.black);
+            PatchColor.a = brightRoom ? theme.PatchOpacityBright : theme.PatchOpacity;
 
             font = FontLibrary.Get(theme.Font);
             fontBold = string.IsNullOrEmpty(theme.FontBold) ? font : FontLibrary.Get(theme.FontBold);
@@ -56,16 +74,14 @@ namespace Hud
 
         public float FontSize(TextStyle style)
         {
-            float size;
             switch (style)
             {
-                case TextStyle.Small: size = 11f; break;
-                case TextStyle.Title: size = 11f; break;
-                case TextStyle.Value: size = 24f; break;
-                case TextStyle.Hero: size = 42f; break;
-                default: size = 14f; break;
+                case TextStyle.Small:
+                case TextStyle.Title: return Theme.Size(TextRole.Caption);
+                case TextStyle.Value: return Theme.Size(TextRole.Value);
+                case TextStyle.Hero: return Theme.Size(TextRole.Hero);
+                default: return Theme.Size(TextRole.Body);
             }
-            return size * Theme.FontScale;
         }
 
         // ---- Structure -------------------------------------------------------------------
@@ -101,8 +117,26 @@ namespace Hud
             }
         }
 
-        /// <summary>The themed backplate and outline. Returns the padded area to put content in.</summary>
+        /// <summary>
+        /// A readout area drawn straight on the glass: no card and no border, only a soft dark patch
+        /// that hugs whatever is put inside. Returns the padded area to put content in.
+        /// </summary>
         public RectTransform Panel(RectTransform parent, float padding = Padding)
+        {
+            float feather = Theme.RowHeight * FeatherRows;
+            var patch = AddImage(Node(parent, "Patch"));
+            Shape(patch, ShapeSprites.Feather(feather), PatchColor);
+            patch.raycastTarget = false;
+            var content = Stretch(Node(parent, "Content"), padding, padding, padding, padding);
+            patch.gameObject.AddComponent<PatchFit>().Follow(content, patch, feather);
+            return content;
+        }
+
+        /// <summary>
+        /// The themed plate and outline, for settings and edit overlays only. It stops the ray reaching
+        /// what is underneath. Returns the padded area to put content in.
+        /// </summary>
+        public RectTransform Dialog(RectTransform parent, float padding = Padding)
         {
             var plate = Stretch(Node(parent, "Backplate"));
             var plateImage = AddImage(plate);
@@ -169,149 +203,13 @@ namespace Hud
             return rt;
         }
 
-        // ---- Elements --------------------------------------------------------------------
-
-        public TMP_Text Label(Transform parent, string text, TextStyle style = TextStyle.Body,
-            TextAlignmentOptions align = TextAlignmentOptions.Left, Color? color = null)
-        {
-            var rt = Node(parent, "Label");
-            var label = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            bool heavy = style == TextStyle.Title || style == TextStyle.Value || style == TextStyle.Hero;
-            label.font = heavy ? fontBold : font;
-            label.fontSize = FontSize(style);
-            label.alignment = align;
-            label.color = color ?? (style == TextStyle.Title ? Primary : (style == TextStyle.Small ? Muted : Text));
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.overflowMode = TextOverflowModes.Ellipsis;
-            label.raycastTarget = false;
-            label.richText = false;
-            if (style == TextStyle.Title)
-            {
-                label.characterSpacing = Theme.TitleSpacing;
-                if (Theme.UppercaseTitles) label.fontStyle = FontStyles.UpperCase;
-            }
-            label.text = text ?? "";
-            return label;
-        }
-
-        /// <summary>A plain themed rectangle, for dividers, ticks and markers.</summary>
-        public Image Block(Transform parent, Color color, bool shaped = false)
-        {
-            var rt = Node(parent, "Block");
-            var image = AddImage(rt);
-            if (shaped) Shape(image, smallFill, color); else image.color = color;
-            image.raycastTarget = false;
-            return image;
-        }
-
-        /// <summary>A thin line across a column.</summary>
-        public Image Divider(Transform parent)
-        {
-            Color c = Primary;
-            c.a *= 0.5f;
-            var image = Block(parent, c);
-            Layout(image, height: Mathf.Max(1f, Theme.StrokeWidth), flexWidth: 1f);
-            return image;
-        }
-
-        public HudBar Bar(Transform parent, float height = 8f, Color? color = null)
-        {
-            Color c = color ?? Primary;
-            var root = Node(parent, "Bar");
-            Layout(root, height: height, flexWidth: 1f);
-
-            if (Theme.BarSegments > 0)
-            {
-                var group = root.gameObject.AddComponent<HorizontalLayoutGroup>();
-                Configure(group, 2f, TextAnchor.MiddleLeft);
-                group.childForceExpandWidth = true;
-                group.childForceExpandHeight = true;
-                var segments = new Image[Theme.BarSegments];
-                for (int i = 0; i < segments.Length; i++) segments[i] = Block(root, c, true);
-                return new HudBar(root, segments, null, null, c);
-            }
-
-            var track = Block(root, c, true);
-            Stretch(track.rectTransform);
-            var fill = Block(root, c, true);
-            Stretch(fill.rectTransform);
-            return new HudBar(root, null, track, fill, c);
-        }
-
-        /// <summary>A pressable button. <paramref name="emphasised"/> fills it with the primary colour.</summary>
-        public Button Button(Transform parent, string label, Action onClick, bool emphasised = false, TextStyle style = TextStyle.Small)
-        {
-            var rt = Node(parent, "Button " + label);
-            var background = AddImage(rt);
-            Color resting = emphasised ? Primary : new Color(Primary.r, Primary.g, Primary.b, 0.16f);
-            Shape(background, emphasised ? smallFill : smallOutline, emphasised ? Primary : Primary);
-            if (!emphasised)
-            {
-                // Outline plus a faint fill so the whole area reads as pressable and catches the ray.
-                var fill = AddImage(Stretch(Node(rt, "Fill")));
-                Shape(fill, smallFill, resting);
-            }
-
-            var button = rt.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            var colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 1f, 1f, 0.75f);
-            colors.pressedColor = new Color(1f, 1f, 1f, 0.5f);
-            colors.selectedColor = Color.white;
-            colors.fadeDuration = 0.05f;
-            button.colors = colors;
-            var nav = button.navigation;
-            nav.mode = Navigation.Mode.None;
-            button.navigation = nav;
-            if (onClick != null) button.onClick.AddListener(() => onClick());
-
-            var text = Label(rt, label, style, TextAlignmentOptions.Center, emphasised ? Backplate : Accent);
-            if (emphasised)
-            {
-                text.color = new Color(Backplate.r, Backplate.g, Backplate.b, 1f);
-                text.font = fontBold;
-            }
-            Stretch(text.rectTransform, 4f, 1f, 4f, 1f);
-
-            float height = FontSize(style) + 10f;
-            Layout(rt, width: Mathf.Max(height, text.GetPreferredValues(label).x + 14f), height: height);
-            return button;
-        }
-
-        /// <summary>A tick box. Returns the button; call <see cref="SetChecked"/> to change its mark.</summary>
-        public Button Checkbox(Transform parent, bool on, Action onClick, float size = 14f)
-        {
-            var rt = Node(parent, "Checkbox");
-            var box = AddImage(rt);
-            Shape(box, smallOutline, Primary);
-            var hit = AddImage(Stretch(Node(rt, "Hit"), -4f, -4f, -4f, -4f));
-            hit.color = Color.clear;                         // larger invisible target for the ray
-            var mark = AddImage(Stretch(Node(rt, "Mark"), 3f, 3f, 3f, 3f));
-            Shape(mark, smallFill, Primary);
-            mark.raycastTarget = false;
-            mark.enabled = on;
-
-            var button = rt.gameObject.AddComponent<Button>();
-            button.targetGraphic = box;
-            var nav = button.navigation;
-            nav.mode = Navigation.Mode.None;
-            button.navigation = nav;
-            if (onClick != null) button.onClick.AddListener(() => onClick());
-            Layout(rt, width: size, height: size);
-            return button;
-        }
-
-        public static void SetChecked(Button checkbox, bool on)
-        {
-            var mark = checkbox.transform.Find("Mark");
-            if (mark != null) mark.GetComponent<Image>().enabled = on;
-        }
+        // ---- Images ----------------------------------------------------------------------
 
         /// <summary>The only way the kit makes an Image, so that every one follows the visor's curve.</summary>
-        static Image AddImage(RectTransform rt)
+        Image AddImage(RectTransform rt)
         {
             var image = rt.gameObject.AddComponent<Image>();
+            if (!bent) return image;
             image.material = VisorMaterials.Ui;
             rt.gameObject.AddComponent<VisorMeshEffect>();
             return image;

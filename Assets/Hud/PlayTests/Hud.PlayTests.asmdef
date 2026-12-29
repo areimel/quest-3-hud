@@ -1,7 +1,7 @@
 {
   "name": "Hud.PlayTests",
   "rootNamespace": "Hud.PlayTests",
-  "references": ["Hud.Core", "Hud.Runtime", "UnityEngine.TestRunner", "Unity.TextMeshPro", "UnityEngine.UI"],
+  "references": ["Hud.Core", "Hud.Runtime", "UnityEngine.TestRunner", "Unity.TextMeshPro", "UnityEngine.UI", "Unity.XR.Interaction.Toolkit"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "overrideReferences": true,

@@ -3,28 +3,39 @@ using UnityEngine.UI;
 
 namespace Hud
 {
-    /// <summary>A progress bar created by <see cref="Ui.Bar"/>: segmented or continuous per theme.</summary>
+    /// <summary>
+    /// A thin gauge created by <see cref="Ui.Bar"/> or <see cref="Ui.Gauge"/>: segmented or continuous
+    /// per theme, filling from the left or the bottom. The unlit part is a hairline and the lit part is
+    /// full thickness, so the level reads without relying on colour.
+    /// </summary>
     public sealed class HudBar
     {
-        const float UnlitAlpha = 0.22f;
+        const float UnlitThickness = 0.3f;
 
         readonly Image[] segments;      // null for a continuous bar
-        readonly Image track;
         readonly RectTransform fill;
         readonly Image fillImage;
+        readonly Color unlit;
+        readonly bool vertical;
         Color color;
         float value = -1f;
 
         public RectTransform Root { get; }
 
-        internal HudBar(RectTransform root, Image[] segments, Image track, Image fillImage, Color color)
+        internal HudBar(RectTransform root, Image[] segments, Image track, Image fillImage, Color color, Color unlit, bool vertical)
         {
             Root = root;
             this.segments = segments;
-            this.track = track;
             this.fillImage = fillImage;
-            fill = fillImage != null ? fillImage.rectTransform : null;
             this.color = color;
+            this.unlit = unlit;
+            this.vertical = vertical;
+            fill = fillImage != null ? fillImage.rectTransform : null;
+            if (track != null)
+            {
+                track.color = unlit;
+                SetThickness(track.rectTransform, UnlitThickness);
+            }
             Set(0f);
         }
 
@@ -49,18 +60,25 @@ namespace Hud
                 int lit = value01 <= 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(value01 * segments.Length - 0.0001f), 1, segments.Length);
                 for (int i = 0; i < segments.Length; i++)
                 {
-                    Color c = color;
-                    if (i >= lit) c.a *= UnlitAlpha;
-                    segments[i].color = c;
+                    segments[i].color = i < lit ? color : unlit;
+                    SetThickness(segments[i].rectTransform, i < lit ? 1f : UnlitThickness);
                 }
                 return;
             }
 
-            Color trackColor = color;
-            trackColor.a *= UnlitAlpha;
-            track.color = trackColor;
             fillImage.color = color;
-            fill.anchorMax = new Vector2(value01, 1f);
+            fill.anchorMax = vertical ? new Vector2(1f, value01) : new Vector2(value01, 1f);
+        }
+
+        /// <summary>Centres an element across the bar at a share of its thickness.</summary>
+        void SetThickness(RectTransform rt, float share)
+        {
+            Vector2 min = rt.anchorMin, max = rt.anchorMax;
+            int across = vertical ? 0 : 1;
+            min[across] = 0.5f - share * 0.5f;
+            max[across] = 0.5f + share * 0.5f;
+            rt.anchorMin = min;
+            rt.anchorMax = max;
         }
     }
 }
