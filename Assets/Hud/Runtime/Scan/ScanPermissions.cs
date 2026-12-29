@@ -13,6 +13,7 @@ namespace Hud
 #if UNITY_ANDROID && !UNITY_EDITOR
         static volatile bool asking;
         static volatile bool answered;
+        static volatile string lastAsked;
 
         public static bool Has(string permission) { return Permission.HasUserAuthorizedPermission(permission); }
 
@@ -20,16 +21,18 @@ namespace Hud
         public static bool Answered { get { return answered || Has(Camera); } }
 
         /// <summary>Asks for whatever is missing, unless a request is still open.</summary>
-        public static void RequestAll()
+        /// <param name="withScene">Also ask for the scene data, which only measuring distance needs.</param>
+        public static void RequestAll(bool withScene)
         {
             if (asking) return;
             var missing = new System.Collections.Generic.List<string>();
             if (!Has(Camera)) missing.Add(Camera);
-            if (!Has(Scene)) missing.Add(Scene);
+            if (withScene && !Has(Scene)) missing.Add(Scene);
             if (missing.Count == 0) return;
 
             asking = true;
             if (missing.Contains(Camera)) answered = false;
+            lastAsked = missing[missing.Count - 1];
             var callbacks = new PermissionCallbacks();
             callbacks.PermissionGranted += Reply;
             callbacks.PermissionDenied += Reply;
@@ -40,8 +43,8 @@ namespace Hud
         static void Reply(string permission)
         {
             if (permission == Camera) answered = true;
-            // Open until the scene permission, asked second, is answered or already held.
-            if (permission == Scene || Has(Scene)) asking = false;
+            // Open until the permission asked last is answered or already held.
+            if (permission == lastAsked || Has(lastAsked)) asking = false;
         }
 #else
         public static bool Has(string permission) { return false; }
@@ -50,7 +53,7 @@ namespace Hud
         public static bool Answered { get { return true; } }
 
         /// <summary>Asks for whatever is missing.</summary>
-        public static void RequestAll() { }
+        public static void RequestAll(bool withScene) { }
 #endif
     }
 }

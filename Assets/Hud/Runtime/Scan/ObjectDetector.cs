@@ -24,6 +24,7 @@ namespace Hud
         private const float MinConfidence = 0.35f;
         private const float IouThreshold = 0.45f;
         private const int MaxResults = 20;
+        private const int MaxFailures = 3;
 
         // The grey that YOLOX letterboxes with.
         private static readonly Color32 Padding = new Color32(114, 114, 114, 255);
@@ -48,6 +49,8 @@ namespace Hud
         private bool _running;
         private bool _stale;
         private bool _disposed;
+        private int _failures;
+        private int _lastTickFrame;
 
         /// <summary>Wearer-facing reason the detector does not work, or null.</summary>
         public string Problem { get; private set; }
@@ -86,6 +89,13 @@ namespace Hud
                     return;
                 }
 
+                // A readback's data lives one frame, so a run that missed a frame is out of date.
+                if (_running && Time.frameCount - _lastTickFrame > 1)
+                {
+                    _stale = true;
+                }
+
+                _lastTickFrame = Time.frameCount;
                 if (_running)
                 {
                     Advance(frame);
@@ -148,10 +158,7 @@ namespace Hud
             _labels.Clear();
             if (names != null)
             {
-                foreach (var line in names.text.Split('\n'))
-                {
-                    _labels.Add(line.Trim());
-                }
+                _labels.AddRange(Array.ConvertAll(names.text.Split('\n'), line => line.Trim()));
             }
 
             _input = new Tensor<float>(new TensorShape(1, 3, InputSize, InputSize));
@@ -263,7 +270,18 @@ namespace Hud
 
         private void Publish()
         {
-            var raw = _output.DownloadToArray();
+            float[] raw;
+            try
+            {
+                raw = _output.DownloadToArray();
+            }
+            catch (Exception) when (++_failures < MaxFailures)
+            {
+                // One lost readback only costs its run. The last one allowed reaches Tick's catch.
+                _submitted = null;
+                return;
+            }
+
             YoloxHead.Expand(raw, InputSize, ClassCount, _expanded);
 
             // Dividing by the content size, not the square's, normalises to the camera image.
@@ -271,6 +289,7 @@ namespace Hud
                 _expanded, YoloxHead.BoxCount(InputSize), ClassCount, false,
                 _contentWidth, _contentHeight, MinConfidence, _detections);
             DetectionDecoder.NonMaxSuppress(_detections, IouThreshold, MaxResults);
+            _failures = 0;
             ResultId++;
         }
     }

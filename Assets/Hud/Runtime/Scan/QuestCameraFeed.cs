@@ -33,12 +33,13 @@ namespace Hud
         bool cameraOpen;
         bool restarted;
         bool converting;
+        bool askedPermissions;
         XRCpuImage.AsyncConversion conversion;
         int pendingWidth, pendingHeight;
         Pose pendingHead;
         long lastTickMs, lastTryMs, waitingSinceMs;
 
-        public QuestCameraFeed(Func<bool> detectorIdle, DepthLocator depth)
+        public QuestCameraFeed(Func<bool> detectorIdle, DepthLocator depth = null)
         {
             this.detectorIdle = detectorIdle;
             this.depth = depth;
@@ -80,7 +81,10 @@ namespace Hud
                 Problem = Unavailable;
                 return;
             }
-            ScanPermissions.RequestAll();
+            // Once only: Start follows every alert and edit session, and a refusal should stand.
+            if (askedPermissions) return;
+            askedPermissions = true;
+            ScanPermissions.RequestAll(depth != null);
         }
 
         public void Tick(HudTime now)
@@ -88,7 +92,8 @@ namespace Hud
             if (!running || manager == null) return;
 
             // A long gap means a readout or the system was in front; what is held is out of date.
-            if (lastTickMs == 0 || now.UtcMs - lastTickMs > GapMs)
+            // A clock stepped backwards would otherwise stop images being fetched until it caught up.
+            if (lastTickMs == 0 || now.UtcMs - lastTickMs > GapMs || now.UtcMs < lastTickMs)
             {
                 IsReady = false;
                 DropConversion();
@@ -104,7 +109,7 @@ namespace Hud
                 return;
             }
 
-            depth.Tick();
+            depth?.Tick();
             if (converting) FinishConversion(now);
 
             bool wanted = !IsReady || detectorIdle();
@@ -214,7 +219,7 @@ namespace Hud
                 float focal = width * 0.5f / Mathf.Tan(FallbackFov * 0.5f * Mathf.Deg2Rad);
                 lens = CameraLens.From(new Vector2(focal, focal), new Vector2(width / 2f, height / 2f),
                     new Vector2Int(width, height), width, height, pose);
-                Debug.LogWarning("Camera intrinsics not available; assuming 70 degrees across.");
+                Debug.LogWarning($"Camera intrinsics not available; assuming {FallbackFov} degrees across.");
             }
             hasLens = true;
         }
@@ -228,7 +233,7 @@ namespace Hud
         public float Distance(Detection box)
         {
             int index = frames.Result(detectorIdle());
-            if (index < 0 || !hasLens) return 0f;
+            if (depth == null || index < 0 || !hasLens) return 0f;
 
             Pose head = frames.Head(index);
             var ray = new Ray(head.position + head.rotation * lens.HeadFromCamera.position,
@@ -245,7 +250,7 @@ namespace Hud
             running = false;
             IsReady = false;
             DropConversion();
-            depth.Stop();
+            depth?.Stop();
         }
 
         public void Dispose()

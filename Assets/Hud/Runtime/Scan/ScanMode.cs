@@ -26,6 +26,7 @@ namespace Hud
         bool saved;
         bool triggerDown;
         bool ignorePress;        // the current press began on the HUD, so it belongs to a button
+        bool boxesCurrent;       // the detector's boxes are newer than the last interruption
         int lastResultId;
         int lastLockId;
 
@@ -52,7 +53,7 @@ namespace Hud
             DestroyCrop();
             Result = null;
             suspended = true;
-            catalogOpen = saved = triggerDown = ignorePress = false;
+            catalogOpen = saved = triggerDown = ignorePress = boxesCurrent = false;
             lastResultId = lastLockId = 0;
             sources = createSources(app);
             overlay = new ScanOverlay(app);
@@ -95,6 +96,7 @@ namespace Hud
             }
 
             if (feed != null) feed.Stop();
+            boxesCurrent = false;
             HideAll();
             if (targets != null) targets.Clear();
             // A finished scan is kept, so its readout comes back on resume.
@@ -137,6 +139,7 @@ namespace Hud
             {
                 overlay.ShowMessage(problem);
                 targets.Clear();
+                boxesCurrent = false;
                 session.Tick(false, false, now.UtcMs);
                 return;
             }
@@ -145,6 +148,7 @@ namespace Hud
             if (detector.ResultId != lastResultId)
             {
                 lastResultId = detector.ResultId;
+                boxesCurrent = true;
                 float x, y;
                 ToolPlane.Aim(feed.View, out x, out y);
                 targets.Update(detector.Detections, x, y, now.UtcMs);
@@ -162,7 +166,9 @@ namespace Hud
             }
 
             string label = targets.HasTarget ? detector.Label(targets.Target.ClassId) : "";
-            overlay.Show(session.Phase, session.Progress, targets, label, detector.Detections, feed.View);
+            // Until a new result, the detector still holds boxes of what was in view before.
+            var detections = boxesCurrent ? detector.Detections : null;
+            overlay.Show(session.Phase, session.Progress, targets, label, detections, feed.View);
         }
 
         /// <summary>Adds the scan on show to the catalog, once.</summary>
@@ -195,6 +201,7 @@ namespace Hud
             DestroyCrop();
             Result = null;
             saved = false;
+            boxesCurrent = false;
             targets.Clear();
             session.Dismiss();
             if (!suspended && !catalogOpen) overlay.Draw();

@@ -58,14 +58,9 @@ namespace Hud
                 Save = app.Services.Get<CatalogService>().Save,
                 TriggerHeld = () => app.Input.ScanHeld
             };
-            if (Application.isMobilePlatform)
-            {
-                var camera = new QuestCameraFeed(() => detector.IsIdle, new DepthLocator());
-                sources.Feed = camera;
-                sources.Distance = camera.Distance;
-            }
-            // Off the headset there is no camera, so the editor and the scene tests scan a photo.
-            else sources.Feed = new StillCameraFeed(() => detector.IsIdle);
+            sources.Feed = CameraFeeds.Create(() => detector.IsIdle, new DepthLocator());
+            // Only the headset's camera can say how far away something is.
+            if (sources.Feed is QuestCameraFeed camera) sources.Distance = camera.Distance;
             return sources;
         }
     }
