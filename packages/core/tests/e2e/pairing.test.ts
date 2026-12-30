@@ -97,11 +97,14 @@ describe("a restarted PC", () => {
     await pair(first, headset);
     await waitFor(async () => (await first.client.invoke("catalog.list")).output.total === 2);
     await headset.disconnect();
+    const { lastSyncMs } = (await first.client.invoke("link.status")).output;
+    expect(lastSyncMs).not.toBeNull();
     await first.host.close();
 
     // Nothing asks for the link: a paired headset is enough to start it.
     const second = await rig.pc();
     expect(second.port).toBe(first.port);
+    expect((await second.client.invoke("link.status")).output).toMatchObject({ connected: false, lastSyncMs });
     await headset.connect();
     await headset.waitForIdle();
     expect((await second.client.invoke("catalog.list")).output.total).toBe(2);

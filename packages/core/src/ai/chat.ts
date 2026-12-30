@@ -6,8 +6,8 @@ import type { LanguageModel, ModelMessage } from "ai";
 
 import type { ChatControl, ChatMessage, OpContext, ToolStopReason } from "../ops/context.ts";
 import { OpError } from "../ops/errors.ts";
-import { DEFAULT_TITLE } from "./chatPersistence.ts";
-import type { ChatPersistence } from "./chatPersistence.ts";
+import { DEFAULT_TITLE } from "../store/chat.ts";
+import type { ChatStore } from "../store/chat.ts";
 import { appRegistry, registryTools } from "./chatTools.ts";
 import type { Answer, ToolRegistry } from "./chatTools.ts";
 import { failureFields, providerError } from "./errors.ts";
@@ -21,7 +21,7 @@ const MAX_OUTPUT_TOKENS = 16_000;
 const TITLE_LENGTH = 60;
 
 export interface ChatControlDeps extends ModelDeps {
-  persistence: ChatPersistence;
+  persistence: ChatStore;
   registry?: ToolRegistry;
   confirmTimeoutMs?: number;
 }

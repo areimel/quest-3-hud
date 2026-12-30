@@ -24,6 +24,7 @@ export const devices = sqliteTable("devices", {
   secret: blob("secret", { mode: "buffer" }).notNull(),
   pairedMs: integer("paired_ms").notNull(),
   lastSeenMs: integer("last_seen_ms"),
+  lastSyncMs: integer("last_sync_ms"),
 });
 
 export const pictures = sqliteTable("pictures", {

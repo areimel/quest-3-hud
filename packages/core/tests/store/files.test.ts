@@ -89,7 +89,13 @@ describe("paired headset", () => {
       name: "Renamed",
       pairedMs: START,
       lastSeenMs: START + 5,
+      lastSyncMs: null,
     });
+    await devices.synced(HS, START + 9);
+    expect((await devices.get())?.lastSyncMs).toBe(START + 9);
+    // A new pairing has not synced yet.
+    await devices.save({ deviceId: HS, name: "Quest 3", secret });
+    expect((await devices.get())?.lastSyncMs).toBeNull();
     expect(await devices.revealDeviceSecret(HS)).toEqual(secret);
     expect(await devices.revealDeviceSecret("hs_00000000000000bb")).toBeNull();
     await devices.remove();

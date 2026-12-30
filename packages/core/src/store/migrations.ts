@@ -51,4 +51,11 @@ CREATE TABLE secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: initial }];
+const lastSync = `
+ALTER TABLE devices ADD COLUMN last_sync_ms INTEGER;
+`;
+
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, sql: initial },
+  { version: 2, sql: lastSync },
+];

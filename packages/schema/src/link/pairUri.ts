@@ -1,8 +1,7 @@
 // Pure (no Node imports): the QR payload, the typed code and the local-address rule,
 // docs/companion/protocol.md sections 2 and 3. Errors never contain the secret or a code.
-import contract from "../../hud-contract.json" with { type: "json" };
-
-const { protocol } = contract;
+import { protocol } from "../contract.ts";
+import { isDeviceId } from "../ids.ts";
 
 export interface PairOffer {
   /** One or two local IPv4 addresses, best first. */
@@ -18,8 +17,6 @@ export type PairUriFailure = "not-pairing" | "version-unsupported" | "invalid";
 export type PairUriResult =
   | { ok: true; value: PairOffer & { version: 1 } }
   | { ok: false; reason: PairUriFailure };
-
-const PC_ID = /^pc_[0-9a-f]{16}$/;
 
 /** Four plain decimal numbers. Short, octal and hex spellings are refused. */
 function parseIpv4(host: string): number[] | null {
@@ -97,7 +94,7 @@ function areOfferFieldsValid(addresses: string[], port: number, pcId: string): b
     Number.isInteger(port) &&
     port >= 1 &&
     port <= 65535 &&
-    PC_ID.test(pcId)
+    isDeviceId(pcId, "pc")
   );
 }
 

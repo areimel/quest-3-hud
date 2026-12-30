@@ -11,8 +11,6 @@ import { safeIdSchema } from "../documents/shared.ts";
 import { isValidRevision } from "./revisions.ts";
 
 const SHA256_BYTES = 32; // HMAC-SHA256 proofs (4.3)
-const MAX_PICTURE_IDS = 200; // pictures.want, section 9
-const MAX_REJECT_MESSAGE = 200; // sync.reject, section 9
 
 /** Unpadded base64url of exactly `bytes` bytes (section 1, binary values). */
 function base64urlOf(bytes: number) {
@@ -58,7 +56,7 @@ export const syncRejectDocSchema = z.object({
   id: z.string(),
   rev: revisionSchema,
   code: z.enum(REJECT_CODES),
-  message: z.string().max(MAX_REJECT_MESSAGE),
+  message: z.string().max(protocol.maxRejectMessageLength),
 });
 
 export const helloSchema = z.object({
@@ -135,7 +133,7 @@ export const syncAckSchema = z.object({
 
 export const picturesWantSchema = z.object({
   type: z.literal("pictures.want"),
-  ids: z.array(safeIdSchema).max(MAX_PICTURE_IDS),
+  ids: z.array(safeIdSchema).max(protocol.maxWantedPictures),
 });
 
 export const unpairSchema = z.object({

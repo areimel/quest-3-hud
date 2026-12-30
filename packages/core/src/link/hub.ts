@@ -4,7 +4,7 @@ import { CLOSE_CODES, limits } from "@quest3hud/schema/contract";
 import { constantTimeEqual } from "@quest3hud/schema/link/crypto";
 import { flat } from "@quest3hud/schema/text";
 import type { DocumentStore, LinkStatus, Logger, PairedHeadset } from "../ops/context.ts";
-import type { DeviceStore } from "../store/devices.ts";
+import type { DeviceRecord, DeviceStore } from "../store/devices.ts";
 import type { LinkConnection, LinkPeerHandler } from "./connection.ts";
 import type { Peer } from "./handshake.ts";
 import { createQueue } from "./queue.ts";
@@ -25,6 +25,8 @@ interface LiveLink {
   deviceId: string;
   connection: LinkConnection;
   session: LinkSyncSession | null;
+  /** The sync time this link last wrote to the store. */
+  lastSyncMs: number | null;
 }
 
 export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(deps: HubDeps<D, P>) {
@@ -33,22 +35,20 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
   const changes = createQueue();
   const emissions = createQueue();
   let live: LiveLink | null = null;
-  let lastSyncMs: number | null = null;
   let rejected: LinkStatus["rejected"] = [];
 
-  const headset = async (): Promise<PairedHeadset | null> => {
-    const record = await devices.get();
-    return record ? { deviceId: record.deviceId, name: record.name } : null;
-  };
+  const identity = (record: DeviceRecord | null): PairedHeadset | null =>
+    record ? { deviceId: record.deviceId, name: record.name } : null;
+  const headset = async () => identity(await devices.get());
 
   async function status(): Promise<LinkStatus> {
-    const paired = await headset();
+    const record = await devices.get();
     const { port, problem } = deps.listener();
     return {
       connected: live !== null,
-      headset: paired,
+      headset: identity(record),
       port,
-      lastSyncMs,
+      lastSyncMs: record?.lastSyncMs ?? null,
       rejected: [...rejected],
       ...(problem ? { problem } : {}),
     };
@@ -81,7 +81,14 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
   // has synced or has something of its own.
   function onSyncStatus(link: LiveLink, report: LinkSyncStatus): void {
     if (live !== link) return;
-    lastSyncMs = report.lastSyncMs ?? lastSyncMs;
+    // Stored, so that it outlives the app. Reports that only repeat the time are not written.
+    if (report.lastSyncMs !== null && report.lastSyncMs !== link.lastSyncMs) {
+      link.lastSyncMs = report.lastSyncMs;
+      // Queued ahead of the read in `changed`, so the status below already has it.
+      void devices
+        .synced(link.deviceId, report.lastSyncMs)
+        .catch(() => log.warn("The time of the last sync could not be saved"));
+    }
     if (report.phase === "live" || report.rejected.length) rejected = [...report.rejected];
     changed();
   }
@@ -112,11 +119,10 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
         await devices.seen(deviceId, name);
       } else {
         await devices.save({ deviceId, name, secret: peer.deviceSecret });
-        lastSyncMs = null;
         rejected = [];
       }
 
-      const link: LiveLink = { deviceId, connection, session: null };
+      const link: LiveLink = { deviceId, connection, session: null, lastSyncMs: null };
       live = link;
       sendWelcome();
       link.session = deps.createSession({
@@ -166,7 +172,6 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
         // The record goes first, so nothing can resume while the live link is being told.
         await devices.remove();
         unpairLive();
-        lastSyncMs = null;
         rejected = [];
         changed();
       }),

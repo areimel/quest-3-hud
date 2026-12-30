@@ -20,7 +20,7 @@ export interface ChatStore {
   delete(threadId: string): Promise<void>;
 }
 
-const DEFAULT_TITLE = "New chat";
+export const DEFAULT_TITLE = "New chat";
 
 type Parts = Pick<ChatMessage, "text" | "toolCalls">;
 

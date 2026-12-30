@@ -1,7 +1,8 @@
 // Revisions, manifests and tombstones for the headset link (docs/companion/protocol.md, sections 6 and 7).
 // Pure functions only: no I/O and no Node-only imports, because the browser renderer imports this file.
 
-import { parseDocumentId } from "../ids.ts";
+import { DOCUMENT_KINDS, protocol } from "../contract.ts";
+import { isDeviceId, parseDocumentId } from "../ids.ts";
 
 /** Link time of an edit (integer Unix ms) and the device that made it. */
 export type Revision = { t: number; d: string };
@@ -27,18 +28,17 @@ export type IncomingDoc = { id: string; rev: Revision; deleted: boolean };
 /** `invalid` means the document must be rejected (sync.reject, 7.5). */
 export type Decision = "apply" | "ignore" | "invalid";
 
-export const MAX_REVISION_TIME = 4_102_444_800_000; // year 2100, section 6.1
+export const MAX_REVISION_TIME = protocol.maxRevisionMs; // section 6.1
 /** How far ahead of link time an incoming revision may be before it is refused. */
-export const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
-export const TOMBSTONE_TTL_MS = 90 * 86_400_000; // section 6.4
-export const TOMBSTONE_LIMIT = 1000;
+export const MAX_FUTURE_SKEW_MS = protocol.maxFutureSkewMs;
+export const TOMBSTONE_TTL_MS = protocol.tombstoneLifetimeMs; // section 6.4
+export const TOMBSTONE_LIMIT = protocol.maxTombstones;
 
 /** The PC's placeholder for content it has not touched (section 6.3). Never sent. */
 export const PC_UNTOUCHED_REVISION: Revision = { t: 0, d: "" };
 
 const SINGLETON_IDS: readonly string[] = ["timer", "weather", "prefs"];
-const KIND_ORDER: readonly string[] = ["profile", "notes", "timer", "weather", "prefs", "scan"];
-const DEVICE_ID = /^(hs|pc)_[0-9a-f]{16}$/;
+const KIND_ORDER: readonly string[] = DOCUMENT_KINDS;
 
 /** Code-unit comparison, the same as C# string.CompareOrdinal and JavaScript `<`. */
 function ordinal(a: string, b: string): number {
@@ -70,7 +70,7 @@ export function firstLinkRevision(isDefault: boolean, linkNow: number, headsetId
 
 /** Time in range and a device id. Used on incoming documents; the PC placeholder is not valid on the wire. */
 export function isValidRevision(r: Revision): boolean {
-  return Number.isSafeInteger(r.t) && r.t >= 0 && r.t <= MAX_REVISION_TIME && DEVICE_ID.test(r.d);
+  return Number.isSafeInteger(r.t) && r.t >= 0 && r.t <= MAX_REVISION_TIME && isDeviceId(r.d);
 }
 
 /** The part of an id before the slash; `timer`, `weather` and `prefs` are their own kind. */

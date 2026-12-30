@@ -19,8 +19,6 @@ import { missingPictures } from "./wantedPictures.ts";
 
 /** Local changes wait for this much quiet (7.3). */
 export const COALESCE_MS = 250;
-const MAX_WANTED_PER_MESSAGE = 200; // pictures.want, section 9
-const MAX_REJECT_MESSAGE = 200; // sync.reject, section 9
 
 export interface SyncStatus {
   phase: "syncing" | "live";
@@ -166,8 +164,8 @@ export function createSyncSession(deps: SyncSessionDeps): SyncSession {
   async function askForPictures(): Promise<void> {
     const ids = (await missingPictures(store, deps.pictures)).filter((id) => !wanted.has(id));
     for (const id of ids) wanted.add(id);
-    for (let from = 0; from < ids.length; from += MAX_WANTED_PER_MESSAGE) {
-      send({ type: "pictures.want", ids: ids.slice(from, from + MAX_WANTED_PER_MESSAGE) });
+    for (let from = 0; from < ids.length; from += protocol.maxWantedPictures) {
+      send({ type: "pictures.want", ids: ids.slice(from, from + protocol.maxWantedPictures) });
     }
   }
 
@@ -195,7 +193,7 @@ export function createSyncSession(deps: SyncSessionDeps): SyncSession {
     }
     const rejected = results.flatMap((result) =>
       result.outcome === "rejected"
-        ? [{ id: result.id, rev: result.rev, code: result.code, message: result.message.slice(0, MAX_REJECT_MESSAGE) }]
+        ? [{ id: result.id, rev: result.rev, code: result.code, message: result.message.slice(0, protocol.maxRejectMessageLength) }]
         : [],
     );
     for (const { id, code } of rejected) log.warn("Rejected a document.", { id, code });

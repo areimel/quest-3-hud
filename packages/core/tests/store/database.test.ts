@@ -45,6 +45,26 @@ describe("database", () => {
     expect(second.movedAside).toBeNull();
   });
 
+  it("brings a version 1 file up to date and keeps the pairing", async () => {
+    const dir = temporary.folder();
+    const before = openDatabase(fileIn(dir), { now: () => START, migrations: MIGRATIONS.slice(0, 1) });
+    await before.close();
+    const sqlite = new DatabaseSync(fileIn(dir));
+    sqlite
+      .prepare("INSERT INTO devices VALUES (?, ?, ?, ?, ?)")
+      .run("hs_00000000000000aa", "Quest 3", new Uint8Array(32), START, START + 1);
+    sqlite.close();
+
+    const { devices } = await temporary.open({ dataDir: dir });
+    expect(await devices.get()).toEqual({
+      deviceId: "hs_00000000000000aa",
+      name: "Quest 3",
+      pairedMs: START,
+      lastSeenMs: START + 1,
+      lastSyncMs: null,
+    });
+  });
+
   it("refuses a database from a newer version and leaves it alone", async () => {
     const dir = temporary.folder();
     const sqlite = new DatabaseSync(fileIn(dir));

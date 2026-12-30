@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as c from "../src/contract.ts";
+import { picturesWantSchema, syncRejectDocSchema } from "../src/link/messages.ts";
+import * as revisions from "../src/link/revisions.ts";
 import raw from "../hud-contract.json" with { type: "json" };
 
 describe("contract lists written in TypeScript", () => {
@@ -43,5 +45,31 @@ describe("contract lists written in TypeScript", () => {
       expect(c.FLOW_AXES).toContain(section.flow);
       expect(c.SECTION_ANCHORS).toContain(section.anchor);
     }
+  });
+});
+
+describe("protocol limits", () => {
+  it("are the ones the revision rules use", () => {
+    expect(revisions.MAX_REVISION_TIME).toBe(raw.protocol.maxRevisionMs);
+    expect(revisions.MAX_FUTURE_SKEW_MS).toBe(raw.protocol.maxFutureSkewMs);
+    expect(revisions.TOMBSTONE_TTL_MS).toBe(raw.protocol.tombstoneLifetimeMs);
+    expect(revisions.TOMBSTONE_LIMIT).toBe(raw.protocol.maxTombstones);
+  });
+
+  it("bound wanted pictures and reject messages in the message schemas", () => {
+    const want = (count: number) =>
+      picturesWantSchema.safeParse({ type: "pictures.want", ids: new Array<string>(count).fill("a") }).success;
+    expect(want(raw.protocol.maxWantedPictures)).toBe(true);
+    expect(want(raw.protocol.maxWantedPictures + 1)).toBe(false);
+
+    const rejected = (length: number) =>
+      syncRejectDocSchema.safeParse({
+        id: "timer",
+        rev: { t: 1, d: "pc_0000000000000001" },
+        code: "invalid",
+        message: "a".repeat(length),
+      }).success;
+    expect(rejected(raw.protocol.maxRejectMessageLength)).toBe(true);
+    expect(rejected(raw.protocol.maxRejectMessageLength + 1)).toBe(false);
   });
 });

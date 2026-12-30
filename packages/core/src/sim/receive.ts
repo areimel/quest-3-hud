@@ -1,5 +1,5 @@
 // The headset's receive rules (protocol 5.2 to 5.7, 6.4 and 7.4).
-import { isShippedProfileId, limits } from "@quest3hud/schema/contract";
+import { DOCUMENT_KINDS, isShippedProfileId, limits, protocol } from "@quest3hud/schema/contract";
 import type { RejectCode } from "@quest3hud/schema/contract";
 import { parseDocument } from "@quest3hud/schema/documents/kinds";
 import type { DocumentBody } from "@quest3hud/schema/documents/kinds";
@@ -9,7 +9,7 @@ import { SCAN_EDITABLE_FIELDS } from "@quest3hud/schema/documents/scan";
 import type { Scan } from "@quest3hud/schema/documents/scan";
 import { PREFS_DOC_ID, compareApplyOrder, isDeletableKind, parseDocumentId, scanDocId } from "@quest3hud/schema/ids";
 import type { SyncDocEntry } from "@quest3hud/schema/link/messages";
-import { classifyIncoming } from "@quest3hud/schema/link/revisions";
+import { classifyIncoming, kindOf } from "@quest3hud/schema/link/revisions";
 import type { Revision } from "@quest3hud/schema/link/revisions";
 import { equalsIgnoreCase, joined, uniqueNoteListName } from "@quest3hud/schema/text";
 
@@ -47,7 +47,7 @@ export function evictScans(state: HeadsetState): string[] {
   return oldest.map((scan) => scanDocId(scan.id)).filter((id) => state.remove(id));
 }
 
-const KNOWN_KIND = /^(profile|notes|scan|timer|weather|prefs)(\/|$)/;
+const KNOWN_KINDS: readonly string[] = DOCUMENT_KINDS;
 
 type Outcome = { reject: [RejectCode, string] } | { applied: boolean; correction?: boolean };
 
@@ -121,7 +121,7 @@ function applyUpsert(state: HeadsetState, doc: SyncDocEntry): Outcome {
 
 function applyOne(state: HeadsetState, doc: SyncDocEntry): Outcome {
   if (!parseDocumentId(doc.id)) {
-    return { reject: [KNOWN_KIND.test(doc.id) ? "invalid" : "unknown-kind", "unusable document id"] };
+    return { reject: [KNOWN_KINDS.includes(kindOf(doc.id)) ? "invalid" : "unknown-kind", "unusable document id"] };
   }
   return doc.deleted ? applyDelete(state, doc) : applyUpsert(state, doc);
 }
@@ -133,7 +133,7 @@ export function applyIncoming(state: HeadsetState, docs: readonly SyncDocEntry[]
     const outcome = applyOne(state, doc);
     if ("reject" in outcome) {
       const [code, message] = outcome.reject;
-      result.rejected.push({ id: doc.id, rev: doc.rev, code, message: message.slice(0, 200) });
+      result.rejected.push({ id: doc.id, rev: doc.rev, code, message: message.slice(0, protocol.maxRejectMessageLength) });
       continue;
     }
     if (outcome.applied) result.applied.push(doc.id);

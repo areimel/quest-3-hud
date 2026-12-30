@@ -1,26 +1,12 @@
-// Where threads are kept: the shape of the store's `ChatStore`, and an in-memory one for tests.
+// The store's `ChatStore` kept in memory, for tests.
 import { randomUUID } from "node:crypto";
 
 import type { ChatMessage, ChatThread } from "../ops/context.ts";
 import { OpError } from "../ops/errors.ts";
+import { DEFAULT_TITLE } from "../store/chat.ts";
+import type { ChatStore } from "../store/chat.ts";
 
-export type NewChatMessage = Pick<ChatMessage, "role" | "text" | "toolCalls"> &
-  Partial<Pick<ChatMessage, "id" | "createdMs">>;
-
-export interface ChatPersistence {
-  /** The most recently used first. */
-  threads(): Promise<ChatThread[]>;
-  create(title?: string): Promise<ChatThread>;
-  /** Messages oldest first. The methods below throw OpError `not_found`. */
-  get(threadId: string): Promise<{ thread: ChatThread; messages: ChatMessage[] }>;
-  append(threadId: string, message: NewChatMessage): Promise<ChatMessage>;
-  rename(threadId: string, title: string): Promise<ChatThread>;
-  delete(threadId: string): Promise<void>;
-}
-
-export const DEFAULT_TITLE = "New chat";
-
-export function createMemoryChatPersistence(now: () => number = Date.now): ChatPersistence {
+export function createMemoryChatPersistence(now: () => number = Date.now): ChatStore {
   const entries = new Map<string, { thread: ChatThread; messages: ChatMessage[] }>();
   const find = (id: string) => {
     const entry = entries.get(id);

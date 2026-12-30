@@ -7,6 +7,8 @@ import { devices } from "./schema.ts";
 export interface DeviceRecord extends PairedHeadset {
   pairedMs: number;
   lastSeenMs: number | null;
+  /** When the two last synced; null until the first sync of this pairing. */
+  lastSyncMs: number | null;
 }
 
 export interface DeviceStore {
@@ -17,6 +19,8 @@ export interface DeviceStore {
   revealDeviceSecret(deviceId: string): Promise<Uint8Array | null>;
   /** Records that the headset was heard from now, with its present name if given. */
   seen(deviceId: string, name?: string): Promise<void>;
+  /** Records when a sync with the headset completed. */
+  synced(deviceId: string, atMs: number): Promise<void>;
   remove(): Promise<void>;
 }
 
@@ -31,6 +35,7 @@ export function createDeviceStore(database: Database, now: () => number): Device
             name: devices.name,
             pairedMs: devices.pairedMs,
             lastSeenMs: devices.lastSeenMs,
+            lastSyncMs: devices.lastSyncMs,
           })
           .from(devices);
         return rows[0] ?? null;
@@ -56,6 +61,10 @@ export function createDeviceStore(database: Database, now: () => number): Device
           .update(devices)
           .set({ lastSeenMs: now(), ...(name === undefined ? {} : { name }) })
           .where(eq(devices.deviceId, deviceId));
+      }),
+    synced: (deviceId, atMs) =>
+      database.run(async () => {
+        await orm.update(devices).set({ lastSyncMs: atMs }).where(eq(devices.deviceId, deviceId));
       }),
     remove: () =>
       database.run(async () => {

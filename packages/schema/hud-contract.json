@@ -27,7 +27,9 @@
     "maxDocumentBytes": 65536,
     "batchTargetBytes": 262144,
     "maxDocumentsPerMessage": 50,
+    "maxRejectMessageLength": 200,
     "maxPictureBytes": 2097152,
+    "maxWantedPictures": 200,
     "maxDescriberBodyBytes": 4194304,
     "maxDescriberReplyBytes": 262144,
     "describerDeadlineMs": 80000,
@@ -44,6 +46,7 @@
     "tombstoneLifetimeMs": 7776000000,
     "maxTombstones": 1000,
     "maxRevisionMs": 4102444800000,
+    "maxFutureSkewMs": 600000,
     "reconnectDelaysMs": [1000, 2000, 5000, 10000, 30000],
     "messageTypes": [
       "hello", "challenge", "auth", "welcome", "ping", "pong", "sync.manifest", "sync.docs",
