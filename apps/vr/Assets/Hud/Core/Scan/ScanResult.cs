@@ -34,27 +34,17 @@ namespace Hud.Core
         /// <summary>Trims and limits everything, since the text comes from a model that may ramble.</summary>
         public void Normalise()
         {
-            Name = Clean(Name, MaxNameLength);
-            Category = Clean(Category, MaxCategoryLength);
-            Summary = Clean(Summary, MaxSummaryLength);
+            Name = LineText.Flat(Name, MaxNameLength);
+            Category = LineText.Flat(Category, MaxCategoryLength);
+            Summary = LineText.Flat(Summary, MaxSummaryLength);
             var kept = new List<string>();
             if (Details != null)
                 foreach (string detail in Details)
                 {
-                    string line = Clean(detail, MaxDetailLength);
+                    string line = LineText.Flat(detail, MaxDetailLength);
                     if (line.Length > 0 && kept.Count < MaxDetails) kept.Add(line);
                 }
             Details = kept;
-        }
-
-        static string Clean(string text, int maxLength)
-        {
-            if (string.IsNullOrWhiteSpace(text)) return "";
-            string line = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
-            if (line.Length <= maxLength) return line;
-            // Do not cut a surrogate pair in half.
-            int length = char.IsHighSurrogate(line[maxLength - 1]) ? maxLength - 1 : maxLength;
-            return line.Substring(0, length).TrimEnd();
         }
     }
 

@@ -22,8 +22,16 @@ namespace Hud.Core
     /// <summary>A named list of lines.</summary>
     public sealed class NoteList
     {
+        private string _id = "";
         private string _name = "";
         private List<NoteLine> _lines = new List<NoteLine>();
+
+        /// <summary>What the PC app knows the list by; it stays the same when the list is renamed.</summary>
+        public string Id
+        {
+            get { return _id; }
+            set { _id = value ?? ""; }
+        }
 
         public string Name
         {
@@ -39,15 +47,14 @@ namespace Hud.Core
     }
 
     /// <summary>All note lists, persisted as JSON and shared by every HUD profile.</summary>
-    public sealed class NotesBook
+    public sealed partial class NotesBook
     {
         public const int MaxLinesPerList = 30;
         public const int MaxLineLength = 80;
 
         private const int MaxNameLength = 24;
+        private const int MaxIdLength = 32;
         private const string FallbackListName = "To-do";
-
-        private static readonly char[] NewlineChars = { '\r', '\n', '\u0085', '\u2028', '\u2029' };
 
         private List<NoteList> _lists = new List<NoteList>();
 
@@ -83,14 +90,7 @@ namespace Hud.Core
                 cleaned = FallbackListName;
             }
 
-            var list = Find(cleaned);
-            if (list == null)
-            {
-                list = new NoteList { Name = cleaned };
-                Lists.Add(list);
-            }
-
-            return list;
+            return Find(cleaned) ?? NewList(cleaned);
         }
 
         public bool AddLine(string listName, string text, bool isCheckbox)
@@ -173,19 +173,14 @@ namespace Hud.Core
                 return false;
             }
 
-            Lists.Add(new NoteList { Name = cleaned });
+            NewList(cleaned);
             return true;
         }
 
+        /// <summary>Refuses to remove the last list.</summary>
         public bool RemoveList(string name)
         {
-            var list = Find(name);
-            if (list == null || Lists.Count <= 1)
-            {
-                return false;
-            }
-
-            return Lists.Remove(list);
+            return Drop(Find(name));
         }
 
         public bool RenameList(string from, string to)
@@ -241,6 +236,19 @@ namespace Hud.Core
             return null;
         }
 
+        private NoteList NewList(string cleanedName)
+        {
+            var id = LineText.Unique(SlugId(cleanedName), "-", int.MaxValue, taken => FindById(taken) != null);
+            var list = new NoteList { Id = id, Name = cleanedName };
+            Lists.Add(list);
+            return list;
+        }
+
+        private bool Drop(NoteList list)
+        {
+            return list != null && Lists.Count > 1 && Lists.Remove(list);
+        }
+
         private static NoteLine LineAt(NoteList list, int index)
         {
             if (list == null || index < 0 || index >= list.Lines.Count)
@@ -253,45 +261,12 @@ namespace Hud.Core
 
         private static string CleanName(string name)
         {
-            return Truncate(CleanSingleLine(name), MaxNameLength);
+            return LineText.Joined(name, MaxNameLength);
         }
 
         private static string CleanLine(string text)
         {
-            return Truncate(CleanSingleLine(text), MaxLineLength);
-        }
-
-        private static string CleanSingleLine(string text)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return "";
-            }
-
-            var parts = text.Split(NewlineChars, StringSplitOptions.RemoveEmptyEntries);
-            var kept = new List<string>(parts.Length);
-            foreach (var part in parts)
-            {
-                var trimmed = part.Trim();
-                if (trimmed.Length > 0)
-                {
-                    kept.Add(trimmed);
-                }
-            }
-
-            return string.Join(" ", kept);
-        }
-
-        private static string Truncate(string text, int maxLength)
-        {
-            if (text.Length <= maxLength)
-            {
-                return text;
-            }
-
-            // Do not cut a surrogate pair (for example an emoji) in half.
-            var length = char.IsHighSurrogate(text[maxLength - 1]) ? maxLength - 1 : maxLength;
-            return text.Substring(0, length).TrimEnd();
+            return LineText.Joined(text, MaxLineLength);
         }
     }
 }

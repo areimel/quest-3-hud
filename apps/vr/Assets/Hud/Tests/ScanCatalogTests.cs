@@ -140,6 +140,52 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void Catalog_Normalise_CleansNotesAndTags()
+        {
+            var entry = new ScanEntry
+            {
+                Id = "a",
+                Notes = "  first\r\nsecond\rthird\n ",
+                Tags = new List<string> { " Tool ", null, "", "tool", "A\nB", new string('t', 40) }
+            };
+            var many = new ScanEntry { Id = "b", Notes = new string('n', 500), Tags = new List<string>() };
+            for (int i = 0; i < 12; i++) many.Tags.Add("tag" + i);
+            var none = new ScanEntry { Id = "c", Notes = null, Tags = null };
+            var catalog = new ScanCatalog { Entries = new List<ScanEntry> { entry, many, none } };
+
+            catalog.Normalise();
+
+            Assert.AreEqual("first\nsecond\nthird", entry.Notes);
+            CollectionAssert.AreEqual(new[] { "tool", "a b", new string('t', ScanEntry.MaxTagLength) }, entry.Tags);
+            Assert.AreEqual(ScanEntry.MaxNotesLength, many.Notes.Length);
+            Assert.AreEqual(ScanEntry.MaxTags, many.Tags.Count);
+            Assert.AreEqual("", none.Notes);
+            Assert.IsEmpty(none.Tags);
+        }
+
+        [Test]
+        public void Catalog_NotesAndTags_RoundTrip_AndOldFilesStillLoad()
+        {
+            var catalog = new ScanCatalog();
+            catalog.Add(Result("cup"), "a", 1L, null);
+            catalog.Entries[0].Notes = "one\ntwo";
+            catalog.Entries[0].Tags.Add("kitchen");
+
+            string json = HudJson.Write(catalog);
+            ScanCatalog back, old;
+
+            StringAssert.Contains("\"notes\"", json);
+            StringAssert.Contains("\"tags\"", json);
+            Assert.IsTrue(HudJson.TryRead(json, out back));
+            Assert.AreEqual("one\ntwo", back.Find("a").Notes);
+            CollectionAssert.AreEqual(new[] { "kitchen" }, back.Find("a").Tags);
+            Assert.IsTrue(HudJson.TryRead("{\"version\":1,\"entries\":[{\"id\":\"a\"}]}", out old));
+            old.Normalise();
+            Assert.AreEqual("", old.Find("a").Notes);
+            Assert.IsEmpty(old.Find("a").Tags);
+        }
+
+        [Test]
         public void Store_NoFile_GivesAnEmptyCatalogQuietly()
         {
             Assert.IsEmpty(Store().Load().Entries);

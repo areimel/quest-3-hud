@@ -34,7 +34,9 @@ namespace Hud.Core
             if (string.IsNullOrEmpty(ActiveProfileId)) ActiveProfileId = "workbench";
             Brightness = FollowMath.Clamp(Brightness, 0.3f, 1f);
             if (Timer == null) Timer = new TimerState();
-            if (Notes == null || Notes.Lists == null || Notes.Lists.Count == 0) Notes = NotesBook.CreateDefault();
+            if (Notes == null) Notes = NotesBook.CreateDefault();
+            Notes.AssignIds();
+            if (Notes.Lists.Count == 0) Notes = NotesBook.CreateDefault();
             if (Weather == null) Weather = new WeatherSettings();
             if (Visor == null) Visor = new VisorSettings();
             Visor.Clamp();

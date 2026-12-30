@@ -7,6 +7,10 @@ namespace Hud.Core
     /// <summary>One saved scan.</summary>
     public sealed class ScanEntry
     {
+        public const int MaxNotesLength = 400;
+        public const int MaxTags = 8;
+        public const int MaxTagLength = 24;
+
         public string Id { get; set; } = "";
         public long SavedUtcMs { get; set; }
         public string Label { get; set; } = "";
@@ -19,6 +23,26 @@ namespace Hud.Core
 
         /// <summary>A bare file name in the catalog's folder; empty when there is no picture.</summary>
         public string ImageFile { get; set; } = "";
+
+        /// <summary>The wearer's own words about it; may run over several lines.</summary>
+        public string Notes { get; set; } = "";
+
+        /// <summary>Lowercase, without repeats.</summary>
+        public List<string> Tags { get; set; } = new List<string>();
+
+        /// <summary>Trims and limits <see cref="Notes"/> and <see cref="Tags"/>, which the PC app can edit.</summary>
+        public void CleanNotesAndTags()
+        {
+            Notes = LineText.Block(Notes, MaxNotesLength);
+            var kept = new List<string>();
+            if (Tags != null)
+                foreach (string tag in Tags)
+                {
+                    string clean = LineText.Flat(tag, MaxTagLength).ToLowerInvariant();
+                    if (clean.Length > 0 && kept.Count < MaxTags && !kept.Contains(clean)) kept.Add(clean);
+                }
+            Tags = kept;
+        }
 
         [JsonIgnore]
         public string Title { get { return ScanFormat.Title(Label, Description); } }
@@ -107,6 +131,7 @@ namespace Hud.Core
                 if (e.ImageFile == null) e.ImageFile = "";
                 if (e.Description == null) e.Description = new ScanDescription();
                 e.Description.Normalise();
+                e.CleanNotesAndTags();
                 kept.Add(e);
             }
             Entries = kept;

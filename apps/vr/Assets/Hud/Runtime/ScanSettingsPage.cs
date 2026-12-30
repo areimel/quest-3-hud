@@ -10,12 +10,12 @@ namespace Hud
     /// The settings panel's page for the optional description server: whether to use it, where it
     /// is, which model to ask for and the API key. The key is only ever shown masked.
     /// </summary>
-    public sealed class ScanSettingsPage
+    public sealed class ScanSettingsPage : ISettingsPage
     {
         const int AddressLength = 200, ModelLength = 120, KeyLength = 300;
 
-        /// <summary>The row labels, for measuring the panel.</summary>
-        public static readonly string[] Labels = { "Server", "Address", "Model", "API key" };
+        static readonly string[] RowLabels = { "Server", "Address", "Model", "API key" };
+        static readonly string[] CycledNames = { "192.168.100.200:8888" };    // room for a local address
 
         readonly HudApp app;
         readonly Action refresh;
@@ -26,6 +26,11 @@ namespace Hud
             this.app = app;
             this.refresh = refresh;
         }
+
+        public IEnumerable<string> Labels { get { return RowLabels; } }
+        public IEnumerable<string> CycleValues { get { return CycledNames; } }
+        public IEnumerable<string> StepperValues { get { return Array.Empty<string>(); } }
+        public IEnumerable<string> ButtonNames { get { return Array.Empty<string>(); } }
 
         DescriberService Describer { get { return app.Services.Get<DescriberService>(); } }
 

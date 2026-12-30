@@ -36,7 +36,8 @@ namespace Hud
 
         protected override void Build()
         {
-            list = State.Notes.GetOrCreate(Ctx.Placement.Option(ListOption, DefaultList));
+            // Never creates: that would bring back a list deleted on the PC. The book always has one.
+            list = State.Notes.Resolve(Ctx.Placement.Option(ListOption, DefaultList)) ?? State.Notes.Lists[0];
             stamp = NotesView.Stamp(list);
 
             float spacing = Ui.Theme.Gap * 0.5f;
@@ -190,10 +191,11 @@ namespace Hud
 
         void AddLine()
         {
-            string name = list.Name;
+            var target = list;
             Ctx.Service<TextEntryService>().Request("", value =>
             {
-                if (!State.Notes.AddLine(name, value, true)) return;
+                // The name is read now: the list may have been renamed while the keyboard was open.
+                if (!State.Notes.AddLine(target.Name, value, true)) return;
                 Ctx.SaveState();
                 // The keyboard can outlive the widget (profile or theme switch).
                 // A page number past the end shows the last page, where the new line is.

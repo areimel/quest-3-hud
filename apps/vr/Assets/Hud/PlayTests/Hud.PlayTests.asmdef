@@ -1,11 +1,24 @@
 {
   "name": "Hud.PlayTests",
   "rootNamespace": "Hud.PlayTests",
-  "references": ["Hud.Core", "Hud.Runtime", "UnityEngine.TestRunner", "Unity.TextMeshPro", "UnityEngine.UI", "Unity.XR.Interaction.Toolkit"],
+  "references": [
+    "Hud.Core",
+    "Hud.Runtime",
+    "UnityEngine.TestRunner",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
+    "Unity.XR.Interaction.Toolkit"
+  ],
   "includePlatforms": [],
   "excludePlatforms": [],
   "overrideReferences": true,
-  "precompiledReferences": ["nunit.framework.dll"],
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "zxing.dll",
+    "Newtonsoft.Json.dll"
+  ],
   "autoReferenced": false,
-  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
 }
