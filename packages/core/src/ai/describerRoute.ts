@@ -60,7 +60,7 @@ function readRequest(body: unknown): { jpeg: Uint8Array; hintLabel: string } | n
   const jpeg = Buffer.from(base64, "base64");
   if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[2] !== 0xff) return null;
   const text = parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ");
-  const hintLabel = /detector guessed "(.*)"\. Treat/s.exec(text)?.[1] ?? "";
+  const hintLabel = /detector guessed "([^"]{0,200})"\. Treat/.exec(text)?.[1] ?? "";
   return { jpeg, hintLabel };
 }
 

@@ -137,6 +137,7 @@ export function createSyncSession(deps: SyncSessionDeps): SyncSession {
     const groups = changes.take();
     if (!groups.length) return;
     const docs = await store.readForSend(groups.flat());
+    if (ended) return;
     outbox.send(groups.map((ids) => docs.filter((doc) => ids.includes(doc.id))));
   }
 
@@ -151,9 +152,11 @@ export function createSyncSession(deps: SyncSessionDeps): SyncSession {
     if (collecting) return log.warn("A second manifest was ignored.");
     collecting = true;
     const mine = await store.manifest();
+    if (ended) return;
     send({ type: "sync.manifest", docs: manifestToWire(mine) });
     const plan = diffManifests(mine, manifestFromWire(message.docs));
     const docs = await store.readForSend(plan.send);
+    if (ended) return;
     const count = outbox.send(docs.map((doc) => [doc]));
     send({ type: "sync.done", count });
     sentDone = true;

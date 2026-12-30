@@ -72,6 +72,7 @@ export function secretVariable(name: string): string {
 
 /** For a host that cannot encrypt: keys come from the environment and are never stored. */
 export class EnvironmentSecretStore implements SecretStore {
+  readonly readOnly = true;
   readonly #env: Readonly<Record<string, string | undefined>>;
 
   constructor(env: Readonly<Record<string, string | undefined>>) {

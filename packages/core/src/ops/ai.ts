@@ -121,7 +121,10 @@ const setKey = defineOp({
     // A key belongs to the server it was typed for. The old key goes first, then the address, then the new key,
     // so a failure part way leaves no key rather than one paired with the wrong server.
     const moved = url !== (await ctx.settings.get<string>(AI_SETTINGS.localBaseUrl));
-    if (moved && (await ctx.secrets.has(provider))) await ctx.secrets.delete(provider);
+    // A key from the environment is the user's to change, so there is nothing to remove.
+    if (moved && !ctx.secrets.readOnly && (await ctx.secrets.has(provider))) {
+      await ctx.secrets.delete(provider);
+    }
     await ctx.settings.set(AI_SETTINGS.localBaseUrl, url);
     if (key) await ctx.secrets.set(provider, key);
     return { ok: true };

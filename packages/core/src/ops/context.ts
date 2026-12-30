@@ -108,6 +108,8 @@ export interface SettingsStore {
 
 /** Write-only to operations: there is deliberately no way to read a secret back. */
 export interface SecretStore {
+  /** True when keys come from the environment and cannot be changed here. */
+  readonly readOnly?: boolean;
   set(name: string, value: string): Promise<void>;
   has(name: string): Promise<boolean>;
   delete(name: string): Promise<void>;
