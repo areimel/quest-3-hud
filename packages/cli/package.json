@@ -1,0 +1,21 @@
+{
+  "name": "@quest3hud/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "hud: the command line and MCP server for the Quest 3 HUD companion",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@quest3hud/core": "workspace:*",
+    "@quest3hud/schema": "workspace:*",
+    "commander": "^15.1.0",
+    "zod": "^4.6.7"
+  }
+}

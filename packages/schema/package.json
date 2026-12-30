@@ -1,0 +1,17 @@
+{
+  "name": "@quest3hud/schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Data shapes, limits and the headset link protocol shared by every Quest 3 HUD app",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

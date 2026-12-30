@@ -1,0 +1,27 @@
+{
+  "name": "quest3-hud",
+  "private": true,
+  "description": "Quest 3 HUD monorepo: the VR app (apps/vr, Unity), the PC companion (apps/desktop) and shared packages",
+  "license": "MIT",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "dev": "pnpm --filter quest3-hud-companion dev",
+    "build": "pnpm --filter quest3-hud-companion build",
+    "dist": "pnpm --filter quest3-hud-companion dist"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.2",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
