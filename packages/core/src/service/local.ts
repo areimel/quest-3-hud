@@ -17,12 +17,23 @@ export interface LocalSources {
   close(): Promise<void>;
 }
 
-export function createLocalClient(sources: LocalSources): ServiceClient & { dispose(): void } {
+export interface LocalClient extends ServiceClient {
+  /**
+   * Refuses new operations, then waits for those running: up to `writeGraceMs` for ones that
+   * change something, up to `graceMs` for the rest, whose result nobody will see.
+   */
+  drain(graceMs: number, writeGraceMs: number): Promise<void>;
+  dispose(): void;
+}
+
+export function createLocalClient(sources: LocalSources): LocalClient {
   const { context, registry } = sources;
   const changes = createListeners<ChangeEvent>();
   const mutations = createListeners<string>();
   const link = createListeners<LinkStatus>();
-  const known = new Set(registry.describeOps().map((op) => op.name));
+  const mutatesByName = new Map(registry.describeOps().map((op) => [op.name, op.mutates]));
+  const running = new Set<{ op: string; mutates: boolean; done: Promise<unknown> }>();
+  let closing = false;
   const unsubscribe = [
     context.store.onChange(changes.send),
     sources.onLinkStatus?.(link.send),
@@ -39,8 +50,9 @@ export function createLocalClient(sources: LocalSources): ServiceClient & { disp
     ): Promise<ResultOf<N>> {
       const { onEvent, signal } = options;
       if (signal?.aborted) throw new OpError("unavailable", "Cancelled.");
+      if (closing) throw new OpError("unavailable", "The HUD service is closing.");
       // Only names from the registry are logged; inputs and outputs never are.
-      const op = known.has(name) ? name : "unknown";
+      const op = mutatesByName.has(name) ? name : "unknown";
       const started = Date.now();
       let settled = false;
       const run = registry
@@ -75,7 +87,11 @@ export function createLocalClient(sources: LocalSources): ServiceClient & { disp
         )
         .finally(() => {
           settled = true;
+          running.delete(entry);
         });
+      // The operation itself, not the `abortable` wrapper: it runs on after an abort.
+      const entry = { op, mutates: mutatesByName.get(name) ?? false, done: run };
+      running.add(entry);
       return signal ? abortable(run, signal) : run;
     },
 
@@ -86,6 +102,21 @@ export function createLocalClient(sources: LocalSources): ServiceClient & { disp
     onClose: () => () => {},
     close: sources.close,
 
+    async drain(graceMs, writeGraceMs) {
+      closing = true;
+      const all = [...running];
+      const writes = all.filter((entry) => entry.mutates);
+      const reads = all.filter((entry) => !entry.mutates);
+      await Promise.all([
+        settledWithin(writes, Math.max(graceMs, writeGraceMs)),
+        settledWithin(reads, graceMs),
+      ]);
+      if (running.size > 0) {
+        const ops = [...running].map((entry) => entry.op).join(",");
+        context.log.warn("Closing with operations still running", { op: ops });
+      }
+    },
+
     dispose() {
       for (const stop of unsubscribe) stop?.();
       changes.clear();
@@ -93,6 +124,16 @@ export function createLocalClient(sources: LocalSources): ServiceClient & { disp
       link.clear();
     },
   };
+}
+
+async function settledWithin(entries: { done: Promise<unknown> }[], ms: number): Promise<void> {
+  if (entries.length === 0) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    Promise.allSettled(entries.map((entry) => entry.done)),
+    new Promise((resolve) => (timer = setTimeout(resolve, ms))),
+  ]);
+  clearTimeout(timer);
 }
 
 /** Rejects as soon as the signal aborts; `work` is left to finish. */

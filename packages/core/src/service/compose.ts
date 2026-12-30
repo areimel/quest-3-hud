@@ -13,6 +13,7 @@ import { createAiControl } from "../ai/scan.ts";
 import { createLinkServer } from "../link/server.ts";
 import { withStoreLock } from "../ops/context.ts";
 import type { ChangeEvent, ChatControl, DocumentId, OpContext } from "../ops/context.ts";
+import { OpError } from "../ops/errors.ts";
 import { readPcSettings } from "../ops/settings.ts";
 import { openStore } from "../store/open.ts";
 import type { Store } from "../store/open.ts";
@@ -130,9 +131,15 @@ async function compose(
   };
   const assistant = createChatControl({ ...models, persistence: store.chat, registry });
   const replying = new Set<string>();
+  let quiescing = false;
+  const stopReplies = async () => {
+    for (const threadId of replying) await assistant.stop(threadId);
+  };
   const chat: ChatControl = {
     ...assistant,
     async send(ctx, threadId, text) {
+      // One that was on its way here when closing began would not be stopped.
+      if (quiescing) throw new OpError("unavailable", "The HUD service is closing.");
       const first = !replying.has(threadId);
       replying.add(threadId);
       try {
@@ -171,8 +178,12 @@ async function compose(
     canHandOver: options.cipher === null,
     onLinkStatus: (listener) => link.onStatus(listener),
     onMutation: chatMutated.add,
+    async quiesce() {
+      quiescing = true;
+      await stopReplies();
+    },
     async dispose() {
-      for (const threadId of replying) await assistant.stop(threadId);
+      await stopReplies();
       await link.stop();
       await Promise.race([inFlight.settled(), sleep(DRAIN_MS, undefined, { ref: false })]);
       // Changes already waiting for their turn.

@@ -10,12 +10,17 @@ import { DEFAULT_TITLE } from "../store/chat.ts";
 import type { ChatStore } from "../store/chat.ts";
 import { appRegistry, registryTools } from "./chatTools.ts";
 import type { Answer, ToolRegistry } from "./chatTools.ts";
-import { failureFields, providerError } from "./errors.ts";
+import { AiError, failureFields, providerError } from "./errors.ts";
 import { resolveModel } from "./models.ts";
 import type { ModelDeps } from "./models.ts";
 import { systemPrompt } from "./systemPrompt.ts";
 
 export const MAX_STEPS = 10;
+/**
+ * How long a provider may send nothing, before its first output and between outputs. Tools and
+ * confirmations do not count. Long enough for a local model to load.
+ */
+export const CHAT_IDLE_TIMEOUT_MS = 180_000;
 const HISTORY_MESSAGES = 40;
 const MAX_OUTPUT_TOKENS = 16_000;
 const TITLE_LENGTH = 60;
@@ -117,6 +122,7 @@ export function createChatControl(deps: ChatControlDeps): ChatControl {
         stopWhen: isStepCount(MAX_STEPS),
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         maxRetries: 1,
+        timeout: { firstChunkMs: CHAT_IDLE_TIMEOUT_MS, chunkMs: CHAT_IDLE_TIMEOUT_MS },
         abortSignal: run.abort.signal,
         // The default prints the error, which holds the whole request.
         onError: () => {},
@@ -128,6 +134,10 @@ export function createChatControl(deps: ChatControlDeps): ChatControl {
           steps += 1;
           lastReason = part.finishReason;
         } else if (part.type === "error") failure = part.error;
+        // Stopped by the person, or else by one of the timeouts above.
+        else if (part.type === "abort" && !run.abort.signal.aborted) {
+          failure = new AiError("timeout", "The AI provider did not answer in time.");
+        }
         else if (part.type === "tool-error") {
           // A call that never ran: an unknown tool or unreadable input.
           if (!calls.some((c) => c.toolCallId === part.toolCallId)) {
