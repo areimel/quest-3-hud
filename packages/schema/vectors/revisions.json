@@ -596,5 +596,374 @@
       "nowMs": 1798675200000,
       "expected": "keep"
     }
+  ],
+  "skew": [
+    {
+      "name": "nothing stored, exactly 10 minutes ahead",
+      "local": null,
+      "incoming": {
+        "rev": {
+          "t": 1798675800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "apply"
+    },
+    {
+      "name": "nothing stored, one millisecond more",
+      "local": null,
+      "incoming": {
+        "rev": {
+          "t": 1798675800001,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "invalid"
+    },
+    {
+      "name": "far ahead of an older local revision",
+      "local": {
+        "rev": {
+          "t": 1798675195000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "invalid"
+    },
+    {
+      "name": "far ahead of an untouched default",
+      "local": {
+        "rev": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "invalid"
+    },
+    {
+      "name": "next edit of a future revision both sides hold",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798678800001,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "apply"
+    },
+    {
+      "name": "next delete of a future revision both sides hold",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798678800001,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": true
+      },
+      "nowMs": 1798675200000,
+      "expected": "apply"
+    },
+    {
+      "name": "next edit of a future tombstone both sides hold",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798678800001,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "apply"
+    },
+    {
+      "name": "exactly 10 minutes ahead of a future local revision",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798679400000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "apply"
+    },
+    {
+      "name": "more than 10 minutes ahead of a future local revision",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798679400001,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "invalid"
+    },
+    {
+      "name": "the same future revision again",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "ignore"
+    },
+    {
+      "name": "an edit at the right time does not beat a future local revision",
+      "local": {
+        "rev": {
+          "t": 1798678800000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "nowMs": 1798675200000,
+      "expected": "ignore"
+    }
+  ],
+  "repair": [
+    {
+      "name": "the peer lacks it",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": null,
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    },
+    {
+      "name": "the peer has an older one",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": {
+        "t": 1798675195000,
+        "d": "hs_0011223344556677"
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    },
+    {
+      "name": "the peer has one a little ahead of link time",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": {
+        "t": 1798675200020,
+        "d": "hs_0011223344556677"
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675200021,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    },
+    {
+      "name": "the peer has the untouched default",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": {
+        "t": 0,
+        "d": "hs_0011223344556677"
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    },
+    {
+      "name": "the peer holds the same future revision",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": null
+    },
+    {
+      "name": "one edit after a future revision the peer holds",
+      "mine": {
+        "t": 1798678800001,
+        "d": "hs_0011223344556677"
+      },
+      "theirs": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200000,
+      "device": "hs_0011223344556677",
+      "expected": null
+    },
+    {
+      "name": "the peer holds a newer one",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": {
+        "t": 1798678800001,
+        "d": "hs_0011223344556677"
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": null
+    },
+    {
+      "name": "exactly 10 minutes ahead",
+      "mine": {
+        "t": 1798675800000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": null,
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": null
+    },
+    {
+      "name": "one millisecond more than 10 minutes ahead",
+      "mine": {
+        "t": 1798675800001,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": null,
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    },
+    {
+      "name": "made by a device that is no longer linked",
+      "mine": {
+        "t": 1798678800000,
+        "d": "pc_0123456789abcdef"
+      },
+      "theirs": null,
+      "nowMs": 1798675200000,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200000,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "an ordinary revision",
+      "mine": {
+        "t": 1798675195000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "theirs": null,
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": null
+    },
+    {
+      "name": "an untouched default",
+      "mine": {
+        "t": 0,
+        "d": "hs_0011223344556677"
+      },
+      "theirs": null,
+      "nowMs": 1798675200000,
+      "device": "hs_0011223344556677",
+      "expected": null
+    }
   ]
 }

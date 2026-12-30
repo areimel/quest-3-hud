@@ -1,6 +1,7 @@
 // What the sync engine needs from the document store: the manifest, the documents to send, and
 // applying received ones with their revisions as they came (protocol 6 and 7).
 import { parseDocument } from "@quest3hud/schema/documents/kinds";
+import type { Scan } from "@quest3hud/schema/documents/scan";
 import { compareApplyOrder, compareSendOrder, parseDocumentId } from "@quest3hud/schema/ids";
 import type { RejectCode } from "@quest3hud/schema/contract";
 import {
@@ -8,6 +9,7 @@ import {
   classifyIncoming,
   compareRevisions,
   nextRevision,
+  repairedRevision,
   tombstonesToDrop,
 } from "@quest3hud/schema/link/revisions";
 import type { Manifest, Revision } from "@quest3hud/schema/link/revisions";
@@ -36,14 +38,27 @@ export type ApplyResult = { id: string; rev: Revision } & (
 );
 
 export interface SyncMethods {
-  /** Every document and tombstone to tell the peer about; forgets old tombstones first. */
-  manifest(): Promise<Manifest>;
+  /**
+   * Every document and tombstone to tell the peer about; forgets old tombstones first. Given the
+   * peer's manifest, revisions the peer would refuse as too far ahead are first replaced (6.5).
+   */
+  manifest(peer?: Manifest): Promise<Manifest>;
   /** The documents to send for these ids, in sending order. Unknown ids are left out. */
   readForSend(ids: readonly string[]): Promise<WireDocument[]>;
   /** Applies a received message. One result per document, in applying order. */
   applyRemote(docs: readonly WireDocument[]): Promise<ApplyResult[]>;
   /** After the first complete sync (6.3): removes the PC's untouched note lists. */
   dropPlaceholderNoteLists(): Promise<DocumentId[]>;
+}
+
+/**
+ * A scan's picture never changes once known (5.7), so an edit that lacks it keeps the stored
+ * one. Without it the picture would never be asked for or served again.
+ */
+function keepPicture(incoming: string, stored: string): string {
+  const next = JSON.parse(incoming) as Partial<Scan>;
+  const { picture } = JSON.parse(stored) as Partial<Scan>;
+  return next.picture || !picture ? incoming : JSON.stringify({ ...next, picture });
 }
 
 const isPlaceholder = (entry: Entry): boolean =>
@@ -99,19 +114,26 @@ export function createSyncMethods(
       await writeEntry(orm, { id: key, rev: newer, body: local.body }, now);
       return { id, rev: newer, outcome: "kept" };
     }
+    if (body !== null && local?.body && parseDocumentId(id)?.kind === "scan") {
+      body = keepPicture(body, local.body);
+    }
     await writeEntry(orm, { id: key, rev: { t: rev.t, d: rev.d }, body }, now);
     return { id, rev, outcome: "applied" };
   }
 
   return {
-    manifest: () =>
+    manifest: (peer) =>
       database.transaction(async () => {
+        const now = options.now();
         const manifest: Manifest = {};
         for (const entry of await allEntries(orm)) {
           if (isPlaceholder(entry)) continue;
-          manifest[entry.id] = { revision: entry.rev, deleted: entry.body === null };
+          const theirs = peer && Object.hasOwn(peer, entry.id) ? peer[entry.id]?.revision : null;
+          const repaired = peer && repairedRevision(entry.rev, theirs, now, options.deviceId);
+          if (repaired) await writeEntry(orm, { ...entry, rev: repaired }, now);
+          manifest[entry.id] = { revision: repaired ?? entry.rev, deleted: entry.body === null };
         }
-        const expired = tombstonesToDrop(manifest, options.now());
+        const expired = tombstonesToDrop(manifest, now);
         await dropEntries(orm, expired);
         for (const id of expired) delete manifest[id];
         return manifest;
@@ -133,7 +155,7 @@ export function createSyncMethods(
       }),
 
     async applyRemote(docs) {
-      const results = await database.transaction(async () => {
+      const { results, deleted } = await database.transaction(async () => {
         const done: ApplyResult[] = [];
         for (const doc of [...docs].sort(compareApplyOrder)) {
           try {
@@ -143,16 +165,17 @@ export function createSyncMethods(
             done.push({ id: doc.id, rev: doc.rev, outcome: "rejected", ...failed });
           }
         }
-        return done;
+        // By what is stored now: a tombstone in the input may have been ignored as older.
+        const gone: DocumentId[] = [];
+        for (const { id, outcome } of done) {
+          if (outcome !== "applied") continue;
+          if ((await readEntry(orm, id))?.body === null) gone.push(id as DocumentId);
+        }
+        return { results: done, deleted: gone };
       });
       const idsOf = (outcome: ApplyResult["outcome"]) =>
         results.filter((r) => r.outcome === outcome).map((r) => r.id as DocumentId);
-      const applied = idsOf("applied");
-      const deleted = new Set(docs.filter((doc) => doc.deleted === true).map((doc) => doc.id));
-      await publish(
-        { ids: applied, origin: "remote" },
-        applied.filter((id) => deleted.has(id)),
-      );
+      await publish({ ids: idsOf("applied"), origin: "remote" }, deleted);
       await publish({ ids: idsOf("kept"), origin: "local" }, []);
       return results;
     },

@@ -149,10 +149,11 @@ export function createSyncSession(deps: SyncSessionDeps): SyncSession {
   async function answerManifest(message: SyncManifestMessage): Promise<void> {
     if (collecting) return log.warn("A second manifest was ignored.");
     collecting = true;
-    const mine = await store.manifest();
+    const theirs = manifestFromWire(message.docs);
+    const mine = await store.manifest(theirs);
     if (ended) return;
     send({ type: "sync.manifest", docs: manifestToWire(mine) });
-    const plan = diffManifests(mine, manifestFromWire(message.docs));
+    const plan = diffManifests(mine, theirs);
     const docs = await store.readForSend(plan.send);
     if (ended) return;
     const count = outbox.send(docs.map((doc) => [doc]));
@@ -191,6 +192,8 @@ export function createSyncSession(deps: SyncSessionDeps): SyncSession {
         message: "could not be saved",
       }));
     }
+    // What we had sent or had refused of these is outdated now.
+    for (const result of results) if (result.outcome === "applied") outbox.applied(result.id);
     const rejected = results.flatMap((result) =>
       result.outcome === "rejected"
         ? [{ id: result.id, rev: result.rev, code: result.code, message: result.message.slice(0, protocol.maxRejectMessageLength) }]

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import vectors from "../vectors/revisions.json";
 import {
   classifyIncoming, compareRevisions, diffManifests, firstLinkRevision, isTombstoneExpired,
-  manifestFromWire, manifestToWire, nextRevision, shouldApply, tombstonesToDrop,
+  manifestFromWire, manifestToWire, nextRevision, repairedRevision, shouldApply, tombstonesToDrop,
   untouchedRevision, type Manifest, type Revision, type StoredState, type WireManifestDocs,
 } from "../src/link/revisions.ts";
 
@@ -89,6 +89,28 @@ describe("revision vectors: tombstone expiry", () => {
     it(c.name, () => {
       const drop = tombstonesToDrop({ x: entry(c.t, HS, true) }, c.nowMs);
       expect(drop.length > 0 ? "drop" : "keep").toBe(c.expected);
+    });
+  }
+});
+
+describe("revision vectors: skew", () => {
+  for (const c of vectors.skew) {
+    it(c.name, () => {
+      expect(classifyIncoming(c.local, { id: "notes/bench", ...c.incoming }, c.nowMs)).toBe(c.expected);
+    });
+  }
+});
+
+describe("revision vectors: repair", () => {
+  for (const c of vectors.repair) {
+    it(c.name, () => {
+      const repaired = repairedRevision(c.mine, c.theirs, c.nowMs, c.device);
+      expect(repaired).toEqual(c.expected);
+      if (!repaired) return;
+      // The peer takes it, and does not repair its own copy in turn.
+      const theirs = c.theirs && { rev: c.theirs, deleted: false };
+      expect(classifyIncoming(theirs, { id: "notes/bench", rev: repaired, deleted: false }, c.nowMs)).toBe("apply");
+      if (c.theirs) expect(repairedRevision(c.theirs, c.mine, c.nowMs, HS)).toBeNull();
     });
   }
 });

@@ -124,6 +124,33 @@ describe("sync.docs entries", () => {
   });
 });
 
+describe("sync.docs as a whole", () => {
+  const entry = (id: string) => ({ id, rev: REV, deleted: true });
+  const many = (count: number) => ({
+    type: "sync.docs",
+    seq: 1,
+    docs: Array.from({ length: count }, (_, i) => entry(`notes/n${i}`)),
+  });
+
+  it("takes at most the contract's number of documents", () => {
+    expect(linkMessageSchema.safeParse(many(protocol.maxDocumentsPerMessage)).success).toBe(true);
+    expect(parseLinkMessage(JSON.stringify(many(protocol.maxDocumentsPerMessage + 1)))).toEqual({ ok: false, code: "bad-message" });
+  });
+
+  it.each([
+    ["the same id", "notes/bench", "notes/bench"],
+    ["ids that differ only in case", "notes/bench", "notes/Bench"],
+  ])("refuses %s twice", (_name, first, second) => {
+    const message = { type: "sync.docs", seq: 1, docs: [entry(first), entry(second)] };
+    expect(parseLinkMessage(JSON.stringify(message))).toEqual({ ok: false, code: "bad-message" });
+  });
+
+  it("takes one key under two kinds", () => {
+    const message = { type: "sync.docs", seq: 1, docs: [entry("notes/a"), entry("scan/a")] };
+    expect(linkMessageSchema.safeParse(message).success).toBe(true);
+  });
+});
+
 describe("size limit", () => {
   const limit = protocol.maxMessageBytes;
   const ping = JSON.stringify({ type: "ping", sentMs: 1 });

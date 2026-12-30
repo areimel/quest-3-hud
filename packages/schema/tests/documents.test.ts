@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanBody, defaultDocuments, documentKinds, parseDocument } from "../src/documents/kinds.ts";
 import type { DocumentKind } from "../src/contract.ts";
-import { defaultProfile } from "../src/documents/profile.ts";
+import { defaultProfile, freeGroupId } from "../src/documents/profile.ts";
+import type { Profile } from "../src/documents/profile.ts";
 import { documentKind } from "../src/ids.ts";
 
 const protocolText = readFileSync(new URL("../../../docs/companion/protocol.md", import.meta.url), "utf8");
@@ -35,6 +36,22 @@ describe("protocol examples", () => {
     expect(scan.ok && Object.keys(scan.body)).not.toContain("picture");
     const timer = parseDocument("timer", { ...example.timer, defaultModeKey: "desk" });
     expect(timer.ok && timer.body).toEqual(example.timer);
+  });
+});
+
+describe("where both languages agree (protocol 1, 5.3)", () => {
+  it("drops a null option value, which does not count against the limit", () => {
+    const [group] = example.profile.groups;
+    const options = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`k${i}`, "v"]));
+    const widgets = [{ widget: "timers", options: { ...options, gone: null } }];
+    const result = parseDocument("profile/desk", { ...example.profile, groups: [{ ...group, widgets }] });
+    expect(result.ok && (result.body as Profile).groups[0]?.widgets[0]?.options).toEqual(options);
+  });
+
+  it("keeps a new group id within the id length", () => {
+    const stem = `g-${"x".repeat(58)}`;
+    expect(freeGroupId("X".repeat(80), new Set())).toBe(stem);
+    expect(freeGroupId("X".repeat(80), new Set([stem]))).toBe(`${stem}-2`);
   });
 });
 

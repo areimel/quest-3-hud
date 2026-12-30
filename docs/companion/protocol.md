@@ -42,7 +42,7 @@ No other time is converted (`savedUtcMs` is display data). Before the first meas
 
 ## 2. Transport and HTTP
 
-The PC runs one HTTP/1.1 server, port **47800** by default (a PC setting), on all IPv4 interfaces. If the port is taken the PC reports an error; it must not move to another port by itself, because the headset remembers the port.
+The PC runs one HTTP/1.1 server, port **47800** by default (a PC setting), on all IPv4 interfaces. If the port is taken the PC reports an error; it must not move to another port by itself, because the headset remembers the port. It tries the same port again, waiting longer each time, for as long as the server should be running. When the user changes the port, the PC listens on the new one before it gives up the old one; if it cannot, nothing changes.
 
 | Route | Purpose | Authentication |
 | --- | --- | --- |
@@ -172,7 +172,7 @@ The PC checks in this order: device known; time within ±120 s of its clock; non
 
 | Request | Success | Other answers |
 | --- | --- | --- |
-| GET | 200, `Content-Type: image/jpeg`, `Content-Length` | 404 no such scan or picture |
+| GET | 200, `Content-Type: image/jpeg`, `Content-Length` | 404 no live scan document, or no picture |
 | PUT | 204, also when the PC already has this same picture | 404 no such scan document; 409 SHA-256 differs from `picture.sha256` in the document; 413; 415 not a JPEG |
 
 The headset checks a downloaded picture against `picture.sha256` and discards it if it differs.
@@ -193,6 +193,8 @@ Starting pairing on the PC creates one **offer**, replacing any earlier one:
 | Lifetime | 5 minutes |
 
 The secret and the code are independent. The first successful pairing by either way ends the offer, as do cancelling and expiry. Three wrong `auth` messages in mode `pair-code` lock the code for the rest of the offer; the QR way stays open. A connection that never sends `auth` does not count as an attempt. The PC computes the code's key (4.3) once, when the offer is made.
+
+A server that was started only for pairing stops when the offer is cancelled or expires unused, unless a headset is paired or the PC is set to start the server at launch.
 
 ### 3.2 QR payload
 
@@ -237,7 +239,7 @@ The PC saves the device record (`deviceId`, name, `deviceSecret`) **before** it 
 
 - **From the headset:** send `unpair` if connected; delete the pairing file; if the scan server is still the PC, clear the key and switch the server off. Keep all documents and revisions.
 - **From the PC:** send `unpair` if connected; delete the device record, which also ends its Bearer and signing keys. Keep all documents.
-- **On receiving `unpair`:** do the same without sending it back, then close with 4410. It counts only after the handshake.
+- **On receiving `unpair`:** do the same without sending it back, then close with 4410. It counts only after the handshake. An `unpair` that arrived before the peer closed the link still counts, even if it is handled after the close. It ends only the pairing whose link carried it, never a later one.
 - A headset forgotten while offline gets `unknown-device` at its next connect. It must **not** delete its pairing for that, because the message is not authenticated: it stops retrying and shows "The PC no longer knows this headset. Pair again."
 
 ## 4. Handshake
@@ -260,6 +262,7 @@ Each side first proves itself with the secret and never sends it. The headset pr
 - Both nonces are 32 fresh random bytes from a cryptographic generator, new for each connection.
 - Each side waits 10 s for the next message; the PC waits 30 s for `auth`, since the headset may be deriving a key from the code.
 - Before `welcome` a message may hold at most 4096 bytes, and any type other than the one expected ends the link with `bad-message`.
+- The PC may close the connection with 1009, without an `error` message, on a message of more than 8192 bytes before `welcome`.
 - The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof.
 - Proofs are compared in constant time (`CryptographicOperations.FixedTimeEquals`, `crypto.timingSafeEqual`).
 - The headset must check `pcId` in `challenge`: against the QR code in `pair-qr`, against the saved pairing in `resume`. On a mismatch, or a wrong proof in `welcome`, it closes the link, saves nothing and sends nothing more.
@@ -328,6 +331,8 @@ An `error` message is sent first when the socket still works, then the socket is
 
 Close codes without an `error` message: 1000 (normal), 4409 (replaced by a newer link; do not reconnect), 4410 (unpaired; do not reconnect).
 
+The PC limits what a link may have waiting. Above 4 MiB or 200 unhandled messages it stops reading until half is worked off. Above 16 MiB or 5000 it closes with `too-large`. A headset that has left more than 32 MiB unread is closed with 4500, also without an `error` message.
+
 ## 5. Documents
 
 ### 5.1 Ids
@@ -390,7 +395,7 @@ Text rules, from `Core/Text/LineText.cs`. The TypeScript port must match it.
 | `themeId` | 1 to 64 characters. An unknown theme is accepted and shows as the first theme |
 | `follow` | `mode` is a `FollowMode`; the numbers are within `limits.follow` |
 | `groups` | At most 32. `section` is a `SectionId` other than `Centre`. Order is the order on screen |
-| `groups[].id` | 1 to 64 characters, unique across `groups` and `unplaced`. New ids: `g-<section in lowercase>`, then `-2`, `-3` |
+| `groups[].id` | 1 to 64 characters, unique across `groups` and `unplaced`. New ids: `g-<section in lowercase>`, then `-2`, `-3`. A new id's `g-<section>` stem is cut to 60 characters, so that the number fits |
 | `groups[].widgets` | 1 to 8. `widget` is 1 to 32 characters; an unknown widget is kept and not shown |
 | `options` | Text to text, at most 16; key 1 to 32, value 0 to 80 characters. `{}` when empty |
 | `unplaced` | *Optional*, left out when empty. Same shape as `groups`, but `section` is any text up to 64 characters |
@@ -444,7 +449,7 @@ Two lists created apart under one name get one id and so are one document, and t
 
 **What the headset repairs on arrival:**
 
-- A name that another list has becomes `Name 2`, `Name 3`, with the name cut so that the whole fits 24 characters (`noteNameClash.cases`). The headset then gives the document a new revision and sends it back with the new name. **Only the headset does this.** The PC stores two lists of one name until the correction arrives.
+- A name that another list has becomes `Name 2`, `Name 3`, with the name cut so that the whole fits 24 characters (`noteNameClash.cases`). The headset then gives the document a new revision and sends it back with the new name. **Only the headset does this.** The PC stores two lists of one name until the correction arrives. Names are compared once all the note lists and note tombstones of the message are in place, so a name that one document of a message frees can be taken by another. Lists that did not arrive keep their names; of two arriving lists with one name, the first in apply order keeps it.
 - A blank name keeps the list's present name, or becomes `To-do` for a new list.
 - Blank lines are dropped.
 
@@ -525,6 +530,8 @@ Each field has the name and place it has in `AppState`. `brightness` is 0.3 to 1
 
 `imageFile` is local to the headset and never sent; the picture is addressed by the scan id. When the headset applies a document for a scan it has, it takes only the editable fields. For a scan it does not have (after a reinstall) it takes the whole document and downloads the picture. Only the headset creates scans.
 
+A headset still waiting to download a scan's picture sends the `picture` it was given. If it has a picture file it cannot read, it does not send the document on that link; a later change or the next manifest offers it again.
+
 **Cap.** The headset holds 200 scans. When a new one, or one from the PC, makes more, it removes the oldest by `savedUtcMs`. This is an ordinary delete with a tombstone, so **it also removes that scan and its picture from the PC**. That is accepted for the MVP. The PC never evicts.
 
 ### 5.8 Pictures
@@ -551,10 +558,12 @@ A revision is `{ "t": 1798675200000, "d": "hs_0011223344556677" }`: link time of
 Next(previous, now, device) = { t: previous == null ? now : max(now, previous.t + 1), d: device }
 ```
 
-`previous` is the stored revision of that id, including a tombstone's. `now` is link time.
+`previous` is the stored revision of that id, including a tombstone's. `now` is link time. The result never exceeds the largest valid time. An edit of a document whose stored revision lies in the future therefore gets `previous.t + 1`, which 6.5 lets through.
 
 - Make a new revision only when the synced body changed. A save that changes nothing, or only fields that are never synced, makes none.
 - **Automatic timer changes** (a countdown ending, a Pomodoro phase turning, a profile's default mode being applied) call `Next` with `now = 0`, giving `previous.t + 1`. A timer reset on the PC while the headset slept then still wins when the headset wakes and finishes the old countdown.
+- **A change found at startup** (content that differs from its stored hash) is stamped like an automatic change, `previous.t + 1`; with no stored revision, `t = 1`. It may be a received edit whose revision was not saved.
+- **When the headset's clock offset moves by more than 1 s** while the timer runs or has an alert due, the headset restamps `timer` with `previous.t + 1` and sends it, so that the PC has its times in the new link time.
 
 ### 6.3 Untouched content
 
@@ -570,6 +579,22 @@ Next(previous, now, device) = { t: previous == null ? now : max(now, previous.t 
 - **A refused delete.** A tombstone that wins but cannot be carried out (a shipped profile, the last profile, the last note list) is answered by keeping the local copy, giving it `Next(tombstone's revision, now, own id)` and sending it. No `sync.reject` is sent.
 - Kept for 90 days after `t`, at most 1000, oldest dropped first. A device that stays away longer may bring a deleted document back.
 
+### 6.5 Revisions in the future
+
+A clock that was wrong and then corrected leaves revisions ahead of link time. With `skew` = 10 minutes (`maxFutureSkewMs`) and `held` the receiver's stored revision of that id, a tombstone's included:
+
+```
+TooFarAhead(incoming, held, now) = incoming.t > max(now, held == null ? 0 : held.t) + skew
+Repaired(mine, theirs, now, device) = TooFarAhead(mine, theirs, now) ? Next(theirs, now, device) : none
+```
+
+- **Receiving.** An incoming revision that is `TooFarAhead` is invalid: answer `sync.reject` with `invalid` and do not store it. Otherwise one bad clock could make a document unbeatable. Once both sides hold a future revision, the next edit (`t + 1`) is accepted, so the document stays usable while real time catches up.
+- **Repairing.** On receiving the peer's manifest, and before working out what to send, a side runs `Repaired` on each of its entries, tombstones included, with `theirs` the peer's revision of that id (none if it is not listed). Where there is a result, it replaces the stored revision; the body or tombstone stays as it is. The entry is then newer than the peer's and is sent as usual (7.1). This must not be done before the peer's manifest is known.
+- A revision the peer holds too, or has gone past, is never lowered: the peer's copy would then be the one too far ahead. `Repaired` leaves both cases alone, and it can give a result on at most one of the two sides.
+- It does not matter which device made the revision. After one side is replaced or loses its revision file, the other may hold a future revision that came from a device no longer there to repair it.
+- `t = 0` (6.3) is never in the future. A real edit with a repaired revision beats it.
+- The repaired copy wins over the peer's, as its future revision would have. Which of the two was really edited last cannot be known.
+
 ## 7. Sync
 
 ### 7.1 Sequence
@@ -583,7 +608,7 @@ Next(previous, now, device) = { t: previous == null ? now : max(now, previous.t 
 6. both:    sync.docs for each change from then on
 ```
 
-A manifest lists every document and tombstone the side holds. On receiving it, a side sends each document that the peer lacks or holds with a lower revision. Nothing is requested: each side works out its own half. A side may send live changes at any time after its own manifest, also before `sync.done`; the revision rule makes the order harmless.
+A manifest lists every document and tombstone the side holds. On receiving it, a side first repairs revisions the peer would refuse (6.5), then sends each document that the peer lacks or holds with a lower revision. The PC repairs before it sends its own manifest, which then lists the repaired revisions; the headset's manifest has already gone out, which does no harm. Nothing is requested: each side works out its own half. A side may send live changes at any time after its own manifest, also before `sync.done`; the revision rule makes the order harmless.
 
 ### 7.2 Ping, pong and the clock
 
@@ -598,13 +623,14 @@ For each pong, with `t0 = sentMs` and `t1` the headset's clock on arrival: `rtt 
 - Changes that belong together (a rename and the profiles that name the list; a deleted active profile and `prefs`) go in one message.
 - The PC sends a change at once, but waits for 250 ms of quiet while a slider or text field is being used. The headset sends within about a second.
 - `seq` counts a side's `sync.docs` messages on this link, from 1.
+- A message never names one document twice; ids compare ignoring case (5.1). A receiver answers a `sync.docs` that does, or that has more than 50 documents, with `bad-message`.
 
 ### 7.4 Receiving
 
 For each document in the message, in the order `profile, notes, timer, weather, prefs, scan` and upserts before tombstones within a kind:
 
 1. Validate (5.2). If it fails, note it for `sync.reject` and go on with the others.
-2. Compare revisions. If the local one is equal or greater, ignore the document.
+2. Compare revisions. If the received one is too far ahead (6.5), note it for `sync.reject`. If the local one is equal or greater, ignore the document.
 3. Apply it and store its revision **exactly as received**. It is not a local edit: do not make a new revision and do not send it back.
 
 A bad document does not stop the rest of the message. The headset rebuilds its HUD once, after the whole message. Then answer `sync.reject` if anything was rejected, then always `sync.ack`.
@@ -615,15 +641,17 @@ A bad document does not stop the rest of the message. The headset rebuilds its H
 
 | `code` | Meaning |
 | --- | --- |
-| `invalid` | Missing field, wrong type, unknown enum value, or number out of range |
+| `invalid` | Missing field, wrong type, unknown enum value, number out of range, or a revision too far ahead (6.5) |
 | `limit` | Too long or too many |
 | `id-mismatch` | `body.id` differs from the document id |
-| `conflict` | A profile id that differs from a stored one only in case |
+| `conflict` | A profile id that differs from a stored one only in case. A tombstone counts as a stored one |
 | `unknown-kind` | An id this version does not know |
 | `too-large` | Body over 64 KiB |
 | `storage-failed` | Valid, but could not be saved |
 
-The sender keeps its own copy and revision, does not send that revision again on this link, and lets the user know (the PC shows it on the document; the headset logs the id and code). Neither side may answer a rejection with a rejection.
+The sender keeps its own copy and revision, does not send that revision again on this link (a revision that was too far ahead is repaired on the next one, 6.5), and lets the user know (the PC shows it on the document; the headset logs the id and code). Neither side may answer a rejection with a rejection.
+
+A side acts on a rejection only for the latest revision it sent of that document, in a message not yet acknowledged; others are ignored. It forgets a rejection when it applies a newer version from the peer.
 
 ### 7.6 Reconnecting
 
@@ -634,6 +662,8 @@ The headset connects when the app starts, resumes or regains the network. After 
 - A simple way to find edits: keep, beside each revision, a hash of the synced body in **local** time. After a save, build the body again and compare. This covers every existing place that changes state. Hashing the wire form of the timer would make a new edit whenever the clock offset moved.
 - After applying the active profile, `HudApp.Active` must be fetched from the store again, then `Rig.Apply` and `Rebuild`.
 - Update an existing `NoteList` or `ScanEntry` object in place: widgets and an open keyboard hold references to it.
+- Key the revision index ignoring case, and list each id in the spelling of the document stored last.
+- Save the revision index as soon as a delete is recorded and the content is saved.
 
 ## 8. Timer edits
 
@@ -775,7 +805,7 @@ Settled while the first implementations were written. Both languages follow them
 - **A picture request with a missing or malformed signing header is answered as `bad-signature`.** Remembered nonces are keyed by their decoded bytes.
 - **On resume** the stored device secret is the input key material. `deriveDeviceSecret` runs only when pairing.
 - **Tombstone cleanup** (the 90-day expiry and the 1000 cap) runs when a side builds its manifest.
-- **A revision more than 10 minutes ahead of link time is invalid.** The receiver answers `sync.reject` and does not store it; otherwise one bad clock or a hostile peer could make a document unbeatable. A side never creates a revision above the largest valid time.
+- **A revision more than 10 minutes ahead of both link time and the receiver's own revision is invalid**, and a side replaces such revisions of its own once it knows the peer's manifest (6.5). A paired peer could still move a revision forward in steps of 10 minutes; that is accepted, because later edits follow it. A side never creates a revision above the largest valid time.
 - **A document id that does not parse is invalid**, for tombstones as well as bodies, before anything else is checked.
 - **A body that cannot be read** (nested too deeply to walk, for example) is rejected as `invalid`, never thrown.
 - **The reject code for an id that does not parse is `unknown-kind`**, as in 7.5. "Invalid" above describes the outcome, not the code.
