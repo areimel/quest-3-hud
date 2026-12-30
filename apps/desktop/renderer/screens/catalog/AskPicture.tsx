@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMutation } from "../../data/ops";
 import { Working } from "./DescribeAgain";
-import { appendToNotes } from "./entryModel";
+import { appendToNotes, maxQuestionLength } from "./entryModel";
 
 export function AskPicture({ id, notes, onNotes }: { id: string; notes: string; onNotes(value: string): void }) {
   const [question, setQuestion] = useState("");
@@ -36,7 +36,7 @@ export function AskPicture({ id, notes, onNotes }: { id: string; notes: string; 
       <form onSubmit={submit} className="flex flex-col gap-1.5">
         <Label htmlFor="scan-question">Ask about this picture</Label>
         <div className="flex gap-2">
-          <Input id="scan-question" value={question} onChange={(e) => setQuestion(e.target.value)} />
+          <Input id="scan-question" maxLength={maxQuestionLength} value={question} onChange={(e) => setQuestion(e.target.value)} />
           <Button type="submit" variant="outline" disabled={!question.trim() || ask.pending}>Ask</Button>
         </div>
       </form>

@@ -1,8 +1,10 @@
 import { Pause, Play, RotateCcw } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TIMER_MODES, type TimerMode } from "@quest3hud/schema/contract";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMutation } from "../../data/ops";
 import type { useLiveTimer } from "./useLiveTimer";
 
@@ -14,6 +16,12 @@ export function TimerPanel({ live }: { live: ReturnType<typeof useLiveTimer> }) 
   const reset = useMutation("timer.reset");
   const acknowledge = useMutation("timer.acknowledge");
   const setMode = useMutation("timer.setMode");
+  // The mode stays after the dialog closes, so that its words hold while it animates out.
+  const [asking, setAsking] = useState<{ mode: TimerMode; open: boolean } | null>(null);
+  const switchTo = (mode: TimerMode) => {
+    if (controls.modeNeedsConfirm) setAsking({ mode, open: true });
+    else void setMode.run({ mode });
+  };
   const caption = view.detail ? `${view.caption} · ${view.detail}` : view.caption;
 
   return (
@@ -26,7 +34,7 @@ export function TimerPanel({ live }: { live: ReturnType<typeof useLiveTimer> }) 
           title="Switching stops and resets the timer."
           value={view.mode}
           disabled={setMode.pending}
-          onValueChange={(mode) => mode && void setMode.run({ mode: mode as TimerMode })}
+          onValueChange={(mode) => mode && switchTo(mode as TimerMode)}
         >
           {TIMER_MODES.map((mode) => <ToggleGroupItem key={mode} value={mode}>{mode}</ToggleGroupItem>)}
         </ToggleGroup>
@@ -77,6 +85,15 @@ export function TimerPanel({ live }: { live: ReturnType<typeof useLiveTimer> }) 
             <RotateCcw aria-hidden="true" /> Reset
           </Button>
         </div>
+        <ConfirmDialog
+          open={asking?.open ?? false}
+          title={`Switch to ${asking?.mode}?`}
+          description="This stops the timer and resets it to zero, here and in the headset."
+          confirmLabel="Switch and reset"
+          destructive
+          onConfirm={() => { if (asking) void setMode.run({ mode: asking.mode }); }}
+          onOpenChange={(open) => { if (!open) setAsking((old) => old && { ...old, open: false }); }}
+        />
       </CardContent>
     </Card>
   );

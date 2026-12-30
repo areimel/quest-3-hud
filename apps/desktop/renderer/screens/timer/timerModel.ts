@@ -4,6 +4,7 @@ import type { Timer } from "@quest3hud/schema/documents/timer";
 import { timerAlertText } from "@quest3hud/schema/timer/alertText";
 import { advance, elapsedMs } from "@quest3hud/schema/timer/engine";
 import { formatClock, formatLength, timerView } from "@quest3hud/schema/timer/view";
+import type { LinkStatus } from "../../data/linkModel";
 
 /** The view and alert words at `now`, as `timer.get` computes them. */
 export function liveTimer(timer: Timer, now: number) {
@@ -24,7 +25,20 @@ export function timerControls(timer: Timer, now: number) {
     pause: current.running,
     reset: view.canReset || current.alertPending,
     setPomodoro: !(current.mode === "Pomodoro" && (current.running || current.accumulatedMs > 0)),
+    /** Switching mode resets, which would lose a running or partly used timer. */
+    modeNeedsConfirm: current.running || current.accumulatedMs > 0,
   };
+}
+
+/** Whether a countdown set now runs: asked for, or it replaces a running one. */
+export const startsCountdown = (asked: boolean, running: boolean): boolean => asked || running;
+
+export function timerDescription(link: LinkStatus["state"]): string {
+  const shows = "The timer the headset shows.";
+  if (link === "connected") return `${shows} Changes here reach it live.`;
+  if (link === "offline") return `${shows} The headset gets your changes when it reconnects.`;
+  if (link === "unpaired") return `${shows} No headset is paired yet.`;
+  return shows;
 }
 
 /** Milliseconds until the reading next changes, so the display turns over with the timer's seconds. */

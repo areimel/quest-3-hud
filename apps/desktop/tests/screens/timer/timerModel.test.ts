@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultTimer } from "@quest3hud/schema/documents/timer";
-import { countdownPresets, lengthText, liveTimer, nextTickMs, refusalText, timerControls } from "../../../renderer/screens/timer/timerModel";
+import { countdownPresets, lengthText, liveTimer, nextTickMs, refusalText, startsCountdown, timerControls, timerDescription } from "../../../renderer/screens/timer/timerModel";
 
 const T = 1_800_000_000_000;
 const idle = defaultTimer();
@@ -54,4 +54,28 @@ describe("helpers", () => {
   it("drops the field name of a length refusal", () => {
     expect(refusalText("duration: Give a length")).toBe("Give a length");
   });
+});
+
+describe("setting a length", () => {
+  it("restarts a running countdown and leaves a stopped one stopped", () => {
+    expect(startsCountdown(false, true)).toBe(true);
+    expect(startsCountdown(false, false)).toBe(false);
+    expect(startsCountdown(true, false)).toBe(true);
+  });
+});
+
+describe("switching mode", () => {
+  it("asks only when there is something to lose", () => {
+    expect(timerControls(idle, T).modeNeedsConfirm).toBe(false);
+    expect(timerControls(running, T).modeNeedsConfirm).toBe(true);
+    expect(timerControls({ ...idle, accumulatedMs: 1 }, T).modeNeedsConfirm).toBe(true);
+    expect(timerControls(running, T + idle.durationMs).modeNeedsConfirm).toBe(true);
+  });
+});
+
+it("says whether changes reach the headset", () => {
+  expect(timerDescription("connected")).toContain("live");
+  expect(timerDescription("offline")).toContain("reconnects");
+  expect(timerDescription("unpaired")).toContain("No headset is paired");
+  expect(timerDescription("unknown")).not.toContain("live");
 });

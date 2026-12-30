@@ -1,14 +1,18 @@
 import { limits } from "@quest3hud/schema/contract";
 import { X } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useMutation } from "../../data/ops";
-import { planTags, suggestTags } from "./tagRules";
+import { commitsOnBlur, planTags, suggestTags } from "./tagRules";
 
 export function TagInput({ id, tags, inUse }: { id: string; tags: string[]; inUse: string[] }) {
-  const [text, setText] = useState("");
+  const [text, show] = useState("");
+  // Also held outside the render, for the commit made as the field goes away.
+  const typed = useRef("");
+  const setText = (value: string) => { typed.current = value; show(value); };
+  const suggested = useRef<HTMLDivElement>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const add = useMutation("catalog.addTag");
   const remove = useMutation("catalog.removeTag");
@@ -18,6 +22,16 @@ export function TagInput({ id, tags, inUse }: { id: string; tags: string[]; inUs
     setText(plan.rest);
     setRefusal(plan.refusal);
     for (const tag of plan.add) await add.run({ id, tag });
+  }
+
+  // Closing the sheet with Escape removes the field without a blur.
+  const leave = useRef(() => {});
+  leave.current = () => { if (typed.current.trim()) void commit(typed.current); };
+  useEffect(() => () => leave.current(), []);
+
+  function onBlur(e: FocusEvent<HTMLInputElement>) {
+    const toSuggestion = suggested.current?.contains(e.relatedTarget) ?? false;
+    if (commitsOnBlur({ toSuggestion, stillActive: document.activeElement === e.currentTarget })) leave.current();
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -64,10 +78,16 @@ export function TagInput({ id, tags, inUse }: { id: string; tags: string[]; inUs
           else setText(e.target.value);
         }}
         onKeyDown={onKeyDown}
+        onBlur={onBlur}
       />
       {refusal && <p role="alert" className="text-sm text-destructive">{refusal}</p>}
       {suggestions.length > 0 && tags.length < limits.scanMaxTags && (
-        <div className="flex flex-wrap items-center gap-1">
+        <div
+          ref={suggested}
+          // A pressed suggestion must not first commit what was typed to find it.
+          onMouseDown={(e) => e.preventDefault()}
+          className="flex flex-wrap items-center gap-1"
+        >
           <span className="text-xs text-muted-foreground">In use:</span>
           {suggestions.map((tag) => (
             <Badge key={tag} variant="outline" asChild>

@@ -48,3 +48,6 @@ export function appendToNotes(notes: string, addition: string): Appended | null 
   const fitted = truncate(extra, max - before.length - separator.length);
   return fitted ? { notes: before + separator + fitted, shortened: fitted !== extra } : null;
 }
+
+/** The most `ai.askScan` takes; a test holds this to the operation's schema, which exports no number. */
+export const maxQuestionLength = 1000;

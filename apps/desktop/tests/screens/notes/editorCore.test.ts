@@ -105,4 +105,39 @@ describe("changes made in the headset", () => {
     expect(texts()).toEqual(["a", "b"]);
     expect(editor.rows()[0]!.done).toBe(true);
   });
+  it("does not remove the ticked twin of a line the headset removed", async () => {
+    const { editor, store, texts, key } = setup(["Pack", "Pack"]);
+    store.lines = [line("Pack"), line("Pack", true)];
+    editor.incoming(store.lines);
+    store.lines = [line("Pack", true)];
+    editor.remove(key(0));
+    await editor.idle();
+    expect(store.calls).toEqual([]);
+    expect(store.lines).toEqual([line("Pack", true)]);
+    expect(texts()).toEqual(["Pack"]);
+    expect(editor.rows()[0]!.done).toBe(true);
+  });
+  it("shows the stored list again when an edit has no certain target", async () => {
+    const { editor, store, texts, key } = setup(["a", "a"]);
+    store.lines = [line("n"), line("m"), line("a"), line("a")];
+    editor.setText(key(0), "b");
+    await editor.idle();
+    expect(store.calls).toEqual([]);
+    expect(texts()).toEqual(["n", "m", "a", "a"]);
+  });
+  it("keeps an edit to a line the headset has ticked meanwhile", async () => {
+    const { editor, store, key } = setup(["a", "b"]);
+    store.lines = [line("a", true), line("b")];
+    editor.setText(key(0), "A");
+    await editor.idle();
+    expect(store.lines).toEqual([line("A", true), line("b")]);
+  });
+  it("sends changes to the same line one after another", async () => {
+    const { editor, store, key } = setup(["a"]);
+    editor.setDone(key(0), true);
+    editor.setText(key(0), "A");
+    editor.remove(key(0));
+    await editor.idle();
+    expect(store.calls).toEqual(["toggle 0", "set 0", "remove 0"]);
+  });
 });

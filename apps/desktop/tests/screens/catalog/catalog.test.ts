@@ -1,9 +1,10 @@
+import { getOp } from "@quest3hud/core/ops/registry";
 import { limits } from "@quest3hud/schema/contract";
 import { describe, expect, it } from "vitest";
-import { countText, facets, visibleScans, type ScanRow } from "../../../renderer/screens/catalog/catalogModel";
-import { appendToNotes, clampDetails, compareDescriptions, detailLines } from "../../../renderer/screens/catalog/entryModel";
+import { countText, emptyCatalogText, facets, searchState, visibleScans, type ScanRow } from "../../../renderer/screens/catalog/catalogModel";
+import { appendToNotes, clampDetails, compareDescriptions, detailLines, maxQuestionLength } from "../../../renderer/screens/catalog/entryModel";
 import { retryDelay } from "../../../renderer/screens/catalog/pictureRetry";
-import { planTags, suggestTags } from "../../../renderer/screens/catalog/tagRules";
+import { commitsOnBlur, planTags, suggestTags } from "../../../renderer/screens/catalog/tagRules";
 
 const row = (id: string, title: string, savedUtcMs: number, category = "", tags: string[] = []): ScanRow =>
   ({ id, title, savedUtcMs, category, tags, hasPicture: false });
@@ -77,4 +78,42 @@ describe("picture retry", () => {
     expect(delays).toEqual([...delays].sort((a, b) => a - b));
     expect(retryDelay(delays.length)).toBeNull();
   });
+});
+
+describe("search", () => {
+  const previous = new Set(["a"]);
+  const base = { typed: "saw", asked: "saw", ids: ["b"], error: null, previous };
+  it("restricts nothing when nothing is typed", () => {
+    expect(searchState({ ...base, typed: "" })).toEqual({ status: "current", matched: null });
+  });
+  it("takes the answer to the typed search", () => {
+    expect(searchState(base)).toEqual({ status: "current", matched: new Set(["b"]) });
+  });
+  it("is pending, with the previous rows, until that answer is in", () => {
+    expect(searchState({ ...base, asked: "sa" })).toEqual({ status: "pending", matched: previous });
+    expect(searchState({ ...base, ids: undefined })).toEqual({ status: "pending", matched: previous });
+  });
+  it("matches no row after a failure, even with an older answer", () => {
+    expect(searchState({ ...base, error: "Gone" })).toEqual({ status: "failed", matched: new Set(), message: "Gone" });
+  });
+});
+
+describe("copy by headset state", () => {
+  it("asks to pair only when no headset is paired", () => {
+    expect(emptyCatalogText("unpaired")).toContain("Pair the headset");
+    for (const state of ["unknown", "offline", "connected"] as const) expect(emptyCatalogText(state)).not.toContain("Pair");
+    expect(emptyCatalogText("offline")).toContain("reconnects");
+  });
+});
+
+it("limits a question as the operation does", () => {
+  const question = getOp("ai.askScan")!.input.shape.question;
+  expect(question.safeParse("a".repeat(maxQuestionLength)).success).toBe(true);
+  expect(question.safeParse("a".repeat(maxQuestionLength + 1)).success).toBe(false);
+});
+
+it("commits a half-typed tag on leaving the field, but not for a suggestion or another window", () => {
+  expect(commitsOnBlur({ toSuggestion: false, stillActive: false })).toBe(true);
+  expect(commitsOnBlur({ toSuggestion: true, stillActive: false })).toBe(false);
+  expect(commitsOnBlur({ toSuggestion: false, stillActive: true })).toBe(false);
 });

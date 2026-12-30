@@ -6,9 +6,9 @@ import { Label } from "@/components/ui/label";
 import { limits } from "@quest3hud/schema/contract";
 import { useDraft } from "../../data/useDraft";
 import { useMutation } from "../../data/ops";
-import { countdownPresets, lengthText, refusalText } from "./timerModel";
+import { countdownPresets, lengthText, refusalText, startsCountdown } from "./timerModel";
 
-export function CountdownCard({ label, durationMs }: { label: string; durationMs: number }) {
+export function CountdownCard({ label, durationMs, running }: { label: string; durationMs: number; running: boolean }) {
   const set = useMutation("timer.setCountdown", { silent: true });
   const rename = useMutation("timer.setLabel");
   const name = useDraft(label, (next) => rename.run({ label: next }));
@@ -19,7 +19,7 @@ export function CountdownCard({ label, durationMs }: { label: string; durationMs
 
   async function apply(duration: number | string, start: boolean) {
     setEdited(false);
-    if (await set.run({ duration, start })) setTyped(null);
+    if (await set.run({ duration, start: startsCountdown(start, running) })) setTyped(null);
   }
 
   return (

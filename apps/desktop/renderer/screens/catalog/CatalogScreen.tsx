@@ -1,13 +1,14 @@
 import { ScanSearch, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useMutation, useOp } from "../../data/ops";
+import { useLinkStatus } from "../../hooks/useLinkStatus";
 import type { ScreenProps } from "../types";
-import { countText, facets, visibleScans, type SortOrder } from "./catalogModel";
+import { countText, emptyCatalogText, facets, searchState, visibleScans, type SortOrder } from "./catalogModel";
 import { DeleteScans } from "./DeleteScans";
 import { ExportScans } from "./ExportScans";
 import { ScanCard } from "./ScanCard";
@@ -37,12 +38,21 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
   const all = useOp("catalog.list");
   const needle = useSettled(search.trim(), 150);
   // The service searches the text the rows do not carry (summary, details, notes).
-  const found = useOp("catalog.list", needle ? { search: needle } : null, { keepPrevious: true });
+  const found = useOp("catalog.list", needle ? { search: needle } : null);
+  const link = useLinkStatus().state;
   const rows = all.data?.scans ?? [];
 
   const { tags, categories } = useMemo(() => facets(rows), [all.data]);
-  const matched = useMemo(() => (needle && found.data ? new Set(found.data.scans.map((s) => s.id)) : null), [needle, found.data]);
-  const shown = useMemo(() => visibleScans(rows, { matched, tag, category, sort }), [all.data, matched, tag, category, sort]);
+  /** The rows of the last answered search, shown dimmed while the next one is on its way. */
+  const previous = useRef<ReadonlySet<string> | null>(null);
+  const typed = search.trim();
+  const query = useMemo(
+    () => searchState({ typed, asked: needle, ids: found.data?.scans.map((s) => s.id), error: found.error?.message ?? null, previous: previous.current }),
+    [typed, needle, found.data, found.error],
+  );
+  if (query.status === "current") previous.current = query.matched;
+  const current = query.status === "current";
+  const shown = useMemo(() => visibleScans(rows, { matched: query.matched, tag, category, sort }), [all.data, query, tag, category, sort]);
   useMissingPictures(rows.filter((r) => !r.hasPicture).map((r) => r.id).join(), all.refresh);
 
   const selecting = selection !== null;
@@ -51,14 +61,16 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
 
   const pick = useCallback((id: string) => {
     if (!selecting) return navigate("catalog", id);
+    if (!current) return;
     setSelection((old) => {
       const next = new Set(old);
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  }, [selecting, navigate]);
+  }, [selecting, current, navigate]);
 
   async function deleteChosen() {
+    if (!current) return;
     for (const id of chosen) await remove.run({ id });
     setSelection(null);
   }
@@ -67,10 +79,10 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
 
   const actions = rows.length > 0 && (selecting ? (
     <>
-      <Button variant="outline" onClick={() => setSelection(new Set(shown.map((s) => s.id)))}>Select all shown</Button>
-      <ExportScans ids={chosen} label={`Export ${chosen.length}`} />
+      <Button variant="outline" disabled={!current} onClick={() => setSelection(new Set(shown.map((s) => s.id)))}>Select all shown</Button>
+      <ExportScans ids={current ? chosen : []} label={`Export ${chosen.length}`} />
       <DeleteScans what={chosen.length === 1 ? "1 scan" : `${chosen.length} scans`} onConfirm={deleteChosen}>
-        <Button variant="destructive" disabled={chosen.length === 0 || remove.pending}>
+        <Button variant="destructive" disabled={!current || chosen.length === 0 || remove.pending}>
           <Trash2 aria-hidden="true" /> Delete {chosen.length}
         </Button>
       </DeleteScans>
@@ -93,8 +105,10 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
         <div className={GRID}>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-52" />)}</div>
       )}
       {all.data && rows.length === 0 && (
-        <EmptyState icon={ScanSearch} message="Nothing scanned yet. Pair the headset, then use Scan mode: what you save appears here.">
-          <Button variant="outline" onClick={() => navigate("headset")}>Go to Headset</Button>
+        <EmptyState icon={ScanSearch} message={emptyCatalogText(link)}>
+          {(link === "unpaired" || link === "offline") && (
+            <Button variant="outline" onClick={() => navigate("headset")}>Go to Headset</Button>
+          )}
         </EmptyState>
       )}
       {rows.length > 0 && (
@@ -104,15 +118,18 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
             tag={tag} tags={tags} onTag={setTag}
             category={category} categories={categories} onCategory={setCategory}
             sort={sort} onSort={setSort}
-            count={countText(shown.length, rows.length)}
+            count={current ? countText(shown.length, rows.length) : query.status === "pending" ? "Searching…" : "Search failed"}
           />
-          {found.error && <p role="alert" className="text-destructive">{found.error.message}</p>}
-          {shown.length === 0 ? (
-            <EmptyState icon={ScanSearch} message="No scans match.">
-              <Button variant="outline" onClick={clearFilters}>Clear search and filters</Button>
-            </EmptyState>
+          {query.status === "failed" ? (
+            <LoadFailed message={query.message} retry={found.refresh} />
+          ) : shown.length === 0 ? (
+            current && (
+              <EmptyState icon={ScanSearch} message="No scans match.">
+                <Button variant="outline" onClick={clearFilters}>Clear search and filters</Button>
+              </EmptyState>
+            )
           ) : (
-            <ul className={GRID}>
+            <ul aria-busy={!current} className={`${GRID} ${current ? "" : "opacity-50"}`}>
               {shown.map((scan) => (
                 <ScanCard key={scan.id} scan={scan} selecting={selecting} selected={selection?.has(scan.id) ?? false} onPick={pick} />
               ))}

@@ -12,7 +12,7 @@ export type NewKey = () => string;
 
 export const toRow = (line: NoteLine, key: string): Row => ({ ...line, key, saved: true });
 
-const alike = (a: NoteLine, b: NoteLine): boolean => a.text === b.text && a.isCheckbox === b.isCheckbox;
+export const alike = (a: NoteLine, b: NoteLine): boolean => a.text === b.text && a.isCheckbox === b.isCheckbox;
 
 /** Where the row's line is (or would be) in the stored list: the number of stored rows before it. */
 export function storedIndex(rows: readonly Row[], key: string): number {
@@ -24,13 +24,17 @@ export function storedIndex(rows: readonly Row[], key: string): number {
   return count;
 }
 
-/** The position of `expected` in a freshly read list, nearest to `hint`; -1 if it is gone. */
-export function findLine(lines: readonly NoteLine[], expected: NoteLine, hint: number): number {
-  let best = -1;
-  lines.forEach((line, index) => {
-    if (alike(line, expected) && (best < 0 || Math.abs(index - hint) < Math.abs(best - hint))) best = index;
-  });
-  return best;
+/**
+ * The position of `expected` in a freshly read list: at `hint` if that line still matches, else the
+ * only line that does. -1 if it is gone or there is no telling which it is, so that a change is
+ * never applied to a guess. A line that was `unique` by its text may have been ticked elsewhere.
+ */
+export function findLine(lines: readonly NoteLine[], expected: NoteLine, hint: number, unique = false): number {
+  const where = (test: (line: NoteLine) => boolean): number[] => lines.flatMap((line, i) => (test(line) ? [i] : []));
+  const exact = where((line) => alike(line, expected) && line.done === expected.done);
+  if (exact.includes(hint)) return hint;
+  const found = exact.length > 0 || !unique ? exact : where((line) => alike(line, expected));
+  return found.length === 1 ? found[0]! : -1;
 }
 
 /** The longest run of lines both sides have in the same order, as old index by new index. */

@@ -1,4 +1,5 @@
-// What the grid shows: facets, filtering, sorting and the few readouts of a scan. Pure.
+// What the grid shows: search, facets, filtering, sorting and the few readouts of a scan. Pure.
+import type { LinkStatus } from "../../data/linkModel";
 
 export interface ScanRow {
   id: string;
@@ -17,6 +18,38 @@ export interface Filters {
   tag: string | null;
   category: string | null;
   sort: SortOrder;
+}
+
+export type SearchState =
+  /** `matched` answers what is typed; null when nothing is. */
+  | { status: "current"; matched: ReadonlySet<string> | null }
+  /** The answer is not in: `matched` is still that of the previous rows. */
+  | { status: "pending"; matched: ReadonlySet<string> | null }
+  | { status: "failed"; matched: ReadonlySet<string>; message: string };
+
+export interface SearchInput {
+  /** The text in the box, and the one the service was asked about. */
+  typed: string;
+  asked: string;
+  /** The answer to `asked`; undefined until it is in. */
+  ids: readonly string[] | undefined;
+  error: string | null;
+  /** `matched` of the last current state. */
+  previous: ReadonlySet<string> | null;
+}
+
+export function searchState({ typed, asked, ids, error, previous }: SearchInput): SearchState {
+  if (!typed) return { status: "current", matched: null };
+  if (typed !== asked) return { status: "pending", matched: previous };
+  if (error !== null) return { status: "failed", matched: new Set(), message: error };
+  return ids ? { status: "current", matched: new Set(ids) } : { status: "pending", matched: previous };
+}
+
+export function emptyCatalogText(link: LinkStatus["state"]): string {
+  const empty = "Nothing scanned yet.";
+  if (link === "unpaired") return `${empty} Pair the headset, then use Scan mode: what you save appears here.`;
+  if (link === "offline") return `${empty} Use Scan mode in the headset: what you save appears here when it reconnects.`;
+  return `${empty} Use Scan mode in the headset: what you save appears here.`;
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
