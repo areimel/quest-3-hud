@@ -1,0 +1,295 @@
+{
+  "description": "Values shared by the headset (C#) and the PC (TypeScript). A Vitest test and a C# EditMode test each assert that their code matches this file. Existing values were copied from apps/vr/Assets/Hud; entries under 'addedByLink' are new with the link work. Prose is in docs/companion/protocol.md.",
+  "protocol": {
+    "version": 1,
+    "minVersion": 1,
+    "defaultPort": 47800,
+    "linkPath": "/link",
+    "picturePath": "/v1/scans/{id}/picture",
+    "pairUriScheme": "q3hud",
+    "pairUriMaxLength": 130,
+    "qrMinPrintedSizeCm": 12,
+    "deviceIdPattern": "^(hs|pc)_[0-9a-f]{16}$",
+    "documentIdPattern": "^(?:(?:profile|notes|scan)/[A-Za-z0-9_-]{1,64}|timer|weather|prefs)$",
+    "documentKinds": ["profile", "notes", "timer", "weather", "prefs", "scan"],
+    "nonceBytes": 32,
+    "pairingSecretBytes": 16,
+    "deviceSecretBytes": 32,
+    "codeSaltBytes": 16,
+    "httpNonceBytes": 16,
+    "codeLength": 8,
+    "codeAlphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+    "codePbkdf2Iterations": 100000,
+    "codeMaxAttempts": 3,
+    "offerLifetimeMs": 300000,
+    "maxMessageBytesBeforeAuth": 4096,
+    "maxMessageBytes": 1048576,
+    "maxDocumentBytes": 65536,
+    "batchTargetBytes": 262144,
+    "maxDocumentsPerMessage": 50,
+    "maxRejectMessageLength": 200,
+    "maxPictureBytes": 2097152,
+    "maxWantedPictures": 200,
+    "maxDescriberBodyBytes": 4194304,
+    "maxDescriberReplyBytes": 262144,
+    "describerDeadlineMs": 80000,
+    "handshakeStepTimeoutMs": 10000,
+    "authTimeoutMs": 30000,
+    "connectTimeoutMs": 3000,
+    "pingIntervalMs": 15000,
+    "deadAfterMs": 45000,
+    "ackTimeoutMs": 30000,
+    "clockSamplesOnConnect": 5,
+    "clockOffsetDeadbandMs": 100,
+    "httpMaxSkewMs": 120000,
+    "httpNonceMemoryMs": 300000,
+    "tombstoneLifetimeMs": 7776000000,
+    "maxTombstones": 1000,
+    "maxRevisionMs": 4102444800000,
+    "maxFutureSkewMs": 600000,
+    "reconnectDelaysMs": [1000, 2000, 5000, 10000, 30000],
+    "messageTypes": [
+      "hello", "challenge", "auth", "welcome", "ping", "pong", "sync.manifest", "sync.docs",
+      "sync.done", "sync.reject", "sync.ack", "pictures.want", "unpair", "error"
+    ],
+    "handshakeModes": ["pair-qr", "pair-code", "resume"],
+    "errorCodes": [
+      "bad-message", "version-unsupported", "pairing-closed", "code-locked", "bad-proof", "unknown-device",
+      "timeout", "too-large", "internal"
+    ],
+    "rejectCodes": ["invalid", "limit", "id-mismatch", "conflict", "unknown-kind", "too-large", "storage-failed"],
+    "closeCodes": {
+      "normal": 1000,
+      "badMessage": 4400,
+      "authFailed": 4401,
+      "versionUnsupported": 4406,
+      "timeout": 4408,
+      "replaced": 4409,
+      "unpaired": 4410,
+      "tooLarge": 4413,
+      "internal": 4500
+    }
+  },
+  "enums": {
+    "TimerMode": ["Countdown", "Stopwatch", "Pomodoro"],
+    "PomodoroPhase": ["Work", "Break"],
+    "TimerEventKind": ["None", "CountdownFinished", "PomodoroPhaseChanged"],
+    "TemperatureUnit": ["Celsius", "Fahrenheit"],
+    "FollowMode": ["Lazy", "Locked", "RoomPinned", "Sway"],
+    "SectionId": ["TopLeft", "TopCenter", "TopRight", "Left", "Right", "BottomLeft", "BottomCenter", "BottomRight", "Centre"],
+    "FlowAxis": ["Vertical", "Horizontal"],
+    "SectionAnchor": ["Left", "Right", "Top", "Bottom", "Centre"],
+    "DescribeStatus": ["None", "Pending", "Done", "Failed"]
+  },
+  "flagEnums": {
+    "SlotSize": { "None": 0, "Corner": 1, "Edge": 2, "Strip": 4, "Any": 7 }
+  },
+  "themes": {
+    "order": ["aegis", "neon-fault", "phosphor"],
+    "names": { "aegis": "Aegis", "neon-fault": "Neon Fault", "phosphor": "Phosphor" },
+    "default": "aegis"
+  },
+  "shippedProfiles": {
+    "order": ["workbench", "desk", "roam"],
+    "default": "workbench"
+  },
+  "visorModes": {
+    "order": ["standard", "scan"],
+    "default": "standard"
+  },
+  "widgets": [
+    {
+      "id": "clock", "name": "Clock", "forms": ["Corner", "Strip"],
+      "minSizes": { "Corner": { "width": 150, "height": 115 }, "Strip": { "width": 225, "height": 62 } },
+      "options": {}
+    },
+    {
+      "id": "timers", "name": "Timers", "forms": ["Corner", "Edge", "Strip"],
+      "minSizes": {
+        "Corner": { "width": 230, "height": 136 },
+        "Edge": { "width": 220, "height": 235 },
+        "Strip": { "width": 320, "height": 76 }
+      },
+      "options": {
+        "mode": {
+          "type": "enum", "values": ["Countdown", "Stopwatch", "Pomodoro"], "default": "", "synced": true,
+          "meaning": "Timer mode applied once when the profile becomes active and the timer is untouched. Absent or empty means no preference."
+        }
+      }
+    },
+    {
+      "id": "battery", "name": "Battery", "forms": ["Corner", "Strip"],
+      "minSizes": { "Corner": { "width": 135, "height": 90 }, "Strip": { "width": 285, "height": 62 } },
+      "options": {}
+    },
+    {
+      "id": "notes", "name": "Notes", "forms": ["Corner", "Edge"],
+      "minSizes": { "Corner": { "width": 210, "height": 138 }, "Edge": { "width": 210, "height": 138 } },
+      "options": {
+        "list": {
+          "type": "noteListName", "default": "To-do", "synced": true,
+          "meaning": "Name of the list shown. Resolved by name, then by id, both ignoring case. If neither matches, the headset shows its first list and creates nothing."
+        },
+        "page": {
+          "type": "integerString", "default": "0", "synced": false,
+          "meaning": "Page being read on the headset. Left out of the synced body; each side keeps its own."
+        }
+      }
+    },
+    {
+      "id": "weather", "name": "Weather", "forms": ["Corner", "Strip"],
+      "minSizes": { "Corner": { "width": 220, "height": 116 }, "Strip": { "width": 310, "height": 96 } },
+      "options": {}
+    },
+    {
+      "id": "heading", "name": "Heading", "forms": ["Strip"],
+      "minSizes": { "Strip": { "width": 290, "height": 92 } },
+      "options": {}
+    }
+  ],
+  "widgetFit": {
+    "edgeFallsBackTo": "Corner",
+    "rule": "The form used in a section is the section's own form if the widget has it; else Corner if the section is an Edge and the widget has Corner; else none, and the widget cannot go there."
+  },
+  "layout": {
+    "unitsPerDegree": 17.4533,
+    "centreLinePitchDegrees": -10,
+    "unitsPerMetre": 1000,
+    "flowGap": 6,
+    "flowTolerance": 0.01,
+    "upwardSections": ["BottomLeft", "BottomCenter", "BottomRight"],
+    "comfort": { "maxYawDegrees": 30, "minPitchDegrees": -32, "maxPitchDegrees": 12, "maxScaleSearchSteps": 20 },
+    "rectRule": "x = yaw * unitsPerDegree; y = (pitch - centreLinePitchDegrees) * unitsPerDegree; width and height = degrees * unitsPerDegree. x and y are the centre, y up.",
+    "sections": [
+      { "id": "TopLeft", "form": "Corner", "yaw": -17.5, "pitch": 3, "width": 14, "height": 13, "flow": "Vertical", "anchor": "Left", "overlayOnly": false },
+      { "id": "TopCenter", "form": "Strip", "yaw": 0, "pitch": 6.5, "width": 20, "height": 6, "flow": "Horizontal", "anchor": "Top", "overlayOnly": false },
+      { "id": "TopRight", "form": "Corner", "yaw": 17.5, "pitch": 3, "width": 14, "height": 13, "flow": "Vertical", "anchor": "Right", "overlayOnly": false },
+      { "id": "Left", "form": "Edge", "yaw": -19.5, "pitch": -13, "width": 13, "height": 15, "flow": "Vertical", "anchor": "Left", "overlayOnly": false },
+      { "id": "Right", "form": "Edge", "yaw": 19.5, "pitch": -13, "width": 13, "height": 15, "flow": "Vertical", "anchor": "Right", "overlayOnly": false },
+      { "id": "BottomLeft", "form": "Corner", "yaw": -17.5, "pitch": -25, "width": 14, "height": 8, "flow": "Vertical", "anchor": "Left", "overlayOnly": false },
+      { "id": "BottomCenter", "form": "Strip", "yaw": 0, "pitch": -26.5, "width": 20, "height": 6, "flow": "Horizontal", "anchor": "Bottom", "overlayOnly": false },
+      { "id": "BottomRight", "form": "Corner", "yaw": 17.5, "pitch": -25, "width": 14, "height": 8, "flow": "Vertical", "anchor": "Right", "overlayOnly": false },
+      { "id": "Centre", "form": "Strip", "yaw": 0, "pitch": -9, "width": 20, "height": 10, "flow": "Horizontal", "anchor": "Centre", "overlayOnly": true }
+    ],
+    "editorReasons": {
+      "NoRoom": "No room in that section.",
+      "CannotGoThere": "That widget cannot go there.",
+      "KeptClear": "The centre is kept clear.",
+      "NoSuchGroup": "That group is no longer there.",
+      "NoSuchWidget": "That widget is no longer there.",
+      "AlreadyThere": "It is already there.",
+      "CannotMoveFurther": "It cannot move further that way."
+    }
+  },
+  "limits": {
+    "profile": { "version": 2, "idPattern": "^[A-Za-z0-9_-]{1,64}$", "idMaxLength": 64, "idStemMaxLength": 32, "nameTypedMaxLength": 24 },
+    "notes": { "maxLinesPerList": 30, "maxLineLength": 80, "maxNameLength": 24, "fallbackListName": "To-do" },
+    "scanDescription": { "maxNameLength": 60, "maxCategoryLength": 40, "maxSummaryLength": 400, "maxDetails": 6, "maxDetailLength": 160 },
+    "scanCatalog": { "version": 1, "maxEntries": 200 },
+    "timer": { "minLengthMs": 1000, "presetsMs": [60000, 300000, 600000, 1500000], "urgentMs": 10000, "overdueAfterMs": 5000 },
+    "follow": {
+      "deadZoneDegrees": { "min": 0, "max": 60, "default": 30 },
+      "pitchDeadZoneDegrees": { "min": 0, "max": 45, "default": 15 },
+      "easeSeconds": { "min": 0.05, "max": 3, "default": 0.4 },
+      "distance": { "min": 0.6, "max": 2.5, "default": 1 },
+      "scale": { "min": 0.6, "max": 1.6, "default": 1 },
+      "swayStrength": { "min": 0, "max": 1.5, "default": 1 }
+    },
+    "prefs": {
+      "brightness": { "min": 0.3, "max": 1, "default": 1 },
+      "curveRadius": { "min": 0.6, "max": 1, "default": 0.8 }
+    }
+  },
+  "addedByLink": {
+    "scanNotesMaxLength": 400,
+    "scanMaxTags": 8,
+    "scanTagMaxLength": 24,
+    "scanLabelMaxLength": 80,
+    "scanDistanceMaxMetres": 1000,
+    "timerLabelMaxLength": 40,
+    "timerMaxLengthMs": 86400000,
+    "placeNameMaxLength": 120,
+    "deviceNameMaxLength": 40,
+    "maxPcAddresses": 4,
+    "maxPcAddressesInQr": 2,
+    "profileNameWireMaxLength": 64,
+    "profileMaxGroups": 32,
+    "groupMaxWidgets": 8,
+    "placementMaxOptions": 16,
+    "optionKeyMaxLength": 32,
+    "optionValueMaxLength": 80,
+    "groupIdMaxLength": 64,
+    "sectionNameMaxLength": 64,
+    "widgetIdMaxLength": 32
+  },
+  "noteListIds": {
+    "maxSlugLength": 32,
+    "fallback": "list",
+    "rule": [
+      "Lowercase the name (invariant).",
+      "Replace each run of characters outside [a-z0-9] with one '-'.",
+      "Trim leading and trailing '-'.",
+      "If empty, use 'list'.",
+      "Cut to 32 characters, then trim a trailing '-'.",
+      "While a live list already has that id, append '-2', then '-3' and so on to the cut slug.",
+      "An existing unique id never changes, also when the list is renamed."
+    ],
+    "cases": [
+      { "name": "Bench", "taken": [], "id": "bench" },
+      { "name": "To-do", "taken": [], "id": "to-do" },
+      { "name": "  \u00c9t\u00e9 2026! ", "taken": [], "id": "t-2026" },
+      { "name": "To do", "taken": ["to-do"], "id": "to-do-2" },
+      { "name": "to.DO", "taken": ["to-do", "to-do-2"], "id": "to-do-3" },
+      { "name": "A  --  B", "taken": [], "id": "a-b" },
+      { "name": "\u8cb7\u3044\u7269", "taken": [], "id": "list" },
+      { "name": "\u8cb7\u3044\u7269", "taken": ["list"], "id": "list-2" },
+      { "name": "", "taken": [], "id": "list" },
+      { "name": "abcdefghijklmnopqrstuvwxyz01234-tail", "taken": [], "id": "abcdefghijklmnopqrstuvwxyz01234" },
+      { "name": "abcdefghijklmnopqrstuvwxyz0123456789", "taken": ["abcdefghijklmnopqrstuvwxyz012345"], "id": "abcdefghijklmnopqrstuvwxyz012345-2" }
+    ]
+  },
+  "noteNameClash": {
+    "rule": "The headset renames an arriving list whose name another list (another id) has, ignoring case: 'Name 2', then 'Name 3' and so on, cutting the name so that the whole fits 24 characters. It then re-sends the list with a new revision. The PC does not rename arriving lists.",
+    "cases": [
+      { "name": "Shop", "taken": [], "result": "Shop" },
+      { "name": "Shop", "taken": ["shop"], "result": "Shop 2" },
+      { "name": "Shop", "taken": ["Shop", "SHOP 2"], "result": "Shop 3" },
+      { "name": "ABCDEFGHIJKLMNOPQRSTUVWX", "taken": ["ABCDEFGHIJKLMNOPQRSTUVWX"], "result": "ABCDEFGHIJKLMNOPQRSTUV 2" }
+    ]
+  },
+  "tagCases": [
+    { "in": [" Tool ", "tool", "", "  "], "out": ["tool"] },
+    { "in": ["Solder Station", "BENCH"], "out": ["solder station", "bench"] },
+    { "in": ["abcdefghijklmnopqrstuvwxyz"], "out": ["abcdefghijklmnopqrstuvwx"] },
+    { "in": ["a", "b", "c", "d", "e", "f", "g", "h", "i"], "out": ["a", "b", "c", "d", "e", "f", "g", "h"] }
+  ],
+  "defaults": {
+    "prefs": {
+      "activeProfileId": "workbench", "use24Hour": true, "brightness": 1, "effectsEnabled": true,
+      "soundEnabled": true, "brightRoom": false, "visor": { "curveRadius": 0.8 }
+    },
+    "weather": { "placeName": "", "latitude": 0, "longitude": 0, "hasLocation": false, "unit": "Celsius" },
+    "timer": {
+      "mode": "Countdown", "running": false, "durationMs": 300000, "anchorUtcMs": 0, "accumulatedMs": 0, "label": "",
+      "phase": "Work", "workMs": 1500000, "breakMs": 300000, "completedPomodoros": 0, "alertPending": false, "alertDueUtcMs": 0
+    },
+    "notes": [
+      {
+        "id": "bench", "name": "Bench",
+        "lines": [
+          { "text": "Iron: 350 C for leaded solder", "isCheckbox": false, "done": false },
+          { "text": "Check polarity before power", "isCheckbox": true, "done": false },
+          { "text": "Unplug iron when done", "isCheckbox": true, "done": false }
+        ]
+      },
+      {
+        "id": "to-do", "name": "To-do",
+        "lines": [
+          { "text": "Reply to messages", "isCheckbox": true, "done": false },
+          { "text": "Drink some water", "isCheckbox": true, "done": false },
+          { "text": "Top task first", "isCheckbox": false, "done": false }
+        ]
+      }
+    ]
+  }
+}

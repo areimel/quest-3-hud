@@ -1,0 +1,122 @@
+/* The one palette. Hues come from the headset's "Aegis" theme (primary #8FD6D0, accent #C4F1EC, live #F2B65A,
+   alert #FF6A4D, text #E6F4F1, halo #0E1A1E). No other file holds a raw colour (tests/theme.test.ts keeps
+   --background equal to WINDOW_BG in shared/settings.ts, which main paints before the page does). */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --background: #EDF3F2;
+  --foreground: #0E1A1E;
+  --card: #FBFDFD;
+  --card-foreground: #0E1A1E;
+  --popover: #FBFDFD;
+  --popover-foreground: #0E1A1E;
+  --primary: #146862;
+  --primary-foreground: #F2FBFA;
+  --secondary: #DDEAE8;
+  --secondary-foreground: #0E1A1E;
+  --muted: #E2ECEB;
+  --muted-foreground: #47606A;
+  --accent: #D3EBE8;
+  --accent-foreground: #0B3B38;
+  --destructive: #B8331B;
+  --live: #8A5A0C;
+  --signal: #146862;
+  --border: #C6D7D6;
+  --input: #B3C9C8;
+  --ring: #1C8078;
+  --radius: 0.25rem;
+  --sidebar: #E4EEED;
+  --sidebar-foreground: #1C333A;
+  --sidebar-primary: #146862;
+  --sidebar-primary-foreground: #F2FBFA;
+  --sidebar-accent: #D0E7E4;
+  --sidebar-accent-foreground: #0B3B38;
+  --sidebar-border: #C6D7D6;
+  --sidebar-ring: #1C8078;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0A1417;
+  --foreground: #E6F4F1;
+  --card: #0F1D21;
+  --card-foreground: #E6F4F1;
+  --popover: #12242A;
+  --popover-foreground: #E6F4F1;
+  --primary: #8FD6D0;
+  --primary-foreground: #0E1A1E;
+  --secondary: #17292F;
+  --secondary-foreground: #E6F4F1;
+  --muted: #142429;
+  --muted-foreground: #8EAAAF;
+  --accent: #173238;
+  --accent-foreground: #C4F1EC;
+  --destructive: #FF6A4D;
+  --live: #F2B65A;
+  --signal: #C4F1EC;
+  --border: #1F363C;
+  --input: #2A474E;
+  --ring: #8FD6D0;
+  --sidebar: #0E1A1E;
+  --sidebar-foreground: #BFD6D8;
+  --sidebar-primary: #8FD6D0;
+  --sidebar-primary-foreground: #0E1A1E;
+  --sidebar-accent: #172E34;
+  --sidebar-accent-foreground: #C4F1EC;
+  --sidebar-border: #1C3137;
+  --sidebar-ring: #8FD6D0;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-live: var(--live);
+  --color-signal: var(--signal);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 6px);
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "Saira Variable", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground font-sans text-sm antialiased overflow-hidden select-none; }
+  h1, h2, h3 { @apply font-display; }
+  input, textarea, [contenteditable="true"] { @apply select-text; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

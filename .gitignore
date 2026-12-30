@@ -1,13 +1,13 @@
-# Unity
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Mm]emoryCaptures/
-/[Rr]ecordings/
+# Unity (apps/vr)
+/apps/vr/[Ll]ibrary/
+/apps/vr/[Tt]emp/
+/apps/vr/[Oo]bj/
+/apps/vr/[Bb]uild/
+/apps/vr/[Bb]uilds/
+/apps/vr/[Ll]ogs/
+/apps/vr/[Uu]ser[Ss]ettings/
+/apps/vr/[Mm]emoryCaptures/
+/apps/vr/[Rr]ecordings/
 *.pidb.meta
 *.pdb.meta
 *.mdb.meta
@@ -41,6 +41,7 @@ crashlytics-build.properties
 # Secrets and local config
 .env
 .env.*
+!.env.example
 *.keystore
 *.jks
 
@@ -51,3 +52,12 @@ test-results/
 
 # Unity CLI scratch
 .utmp/
+
+# Node workspace (apps/desktop, packages/*)
+node_modules/
+dist/
+dist-electron/
+dist-renderer/
+release/
+playwright-report/
+*.tsbuildinfo

@@ -1,4 +1,0 @@
-<linker>
-  <!-- Hud.Core types are created by Newtonsoft JSON through reflection; keep them from being stripped. -->
-  <assembly fullname="Hud.Core" preserve="all"/>
-</linker>

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Ships as <install dir>/resources/cli/hud: the `hud` command, run by the app's own Electron as plain Node.
+here=$(dirname "$(readlink -f "$0")")
+ELECTRON_RUN_AS_NODE=1 exec "$here/../../quest3-hud-companion" "$here/hud.cjs" "$@"

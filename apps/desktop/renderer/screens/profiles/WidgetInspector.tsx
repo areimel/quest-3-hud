@@ -1,0 +1,66 @@
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useMutation } from "../../data/ops";
+import { useDraft } from "../../data/useDraft";
+import type { WidgetView } from "./groups";
+import { widgetDescription, widgetName } from "./names";
+import { optionControl, optionInput, optionLabel, type OptionInfo } from "./optionControl";
+import type { Selection, WidgetInfo } from "./types";
+
+interface Props {
+  profileId: string;
+  view: WidgetView;
+  widgets: readonly WidgetInfo[];
+  onSelect(selection: Selection): void;
+}
+
+export function WidgetInspector({ profileId, view, widgets, onSelect }: Props) {
+  const set = useMutation("profiles.setWidgetOption");
+  const { groupId, index } = view;
+  const info = widgets.find((w) => w.id === view.widget);
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h2 className="font-semibold">{widgetName(widgets, view.widget)}</h2>
+        <p className="text-xs text-muted-foreground">{widgetDescription(view.widget)}</p>
+      </div>
+      {info?.options.map((option) => (
+        <Option
+          key={`${profileId}:${groupId}:${index}:${option.key}`}
+          option={option}
+          stored={view.options[option.key]}
+          save={(value) => set.run({ profileId, groupId, index, key: option.key, value })}
+        />
+      ))}
+      <Button variant="outline" size="sm" onClick={() => onSelect({ kind: "group", groupId })}>Select its group</Button>
+    </div>
+  );
+}
+
+function Option({ option, stored, save }: { option: OptionInfo; stored: string | undefined; save(value: string): Promise<unknown> }) {
+  const control = optionControl(option, stored);
+  const id = `option-${option.key}`;
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{optionLabel(option.key)}</Label>
+      {control.kind === "select" ? (
+        <Select value={control.value} onValueChange={(choice) => save(optionInput(choice))}>
+          <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {control.choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      ) : (
+        <TextOption id={id} value={control.value} save={save} />
+      )}
+      <p className="text-xs text-muted-foreground">{option.meaning}</p>
+    </div>
+  );
+}
+
+function TextOption({ id, value, save }: { id: string; value: string; save(value: string): Promise<unknown> }) {
+  const draft = useDraft(value, save);
+  return <Input id={id} value={draft.value} onChange={(e) => draft.set(e.target.value)} {...draft.bind} />;
+}

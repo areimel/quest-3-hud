@@ -1,0 +1,12 @@
+<linker>
+  <!-- Hud.Core types are created by Newtonsoft JSON through reflection; keep them from being stripped. -->
+  <assembly fullname="Hud.Core" preserve="all"/>
+  <!-- Rfc2898DeriveBytes, which makes the key of a typed pairing code, may look its hash up by name. -->
+  <assembly fullname="mscorlib">
+    <type fullname="System.Security.Cryptography.HMACSHA256" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA256Managed" preserve="all"/>
+    <!-- SHA1.Create(), which both sockets use to check the WebSocket accept, looks its class up by name. -->
+    <type fullname="System.Security.Cryptography.SHA1CryptoServiceProvider" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA1Managed" preserve="all"/>
+  </assembly>
+</linker>

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the TypeScript sources in the workspace. The desktop app ships dist/hud.cjs instead.
+here=$(dirname "$(readlink -f "$0")")
+exec node --disable-warning=ExperimentalWarning \
+  --import "$here/../../../node_modules/tsx/dist/loader.mjs" "$here/../src/main.ts" "$@"
