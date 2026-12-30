@@ -176,7 +176,7 @@ export const layoutOps = defineOps(
       value: z
         .string()
         .describe(
-          "The new value; empty removes the option. An option marked multiple takes some of its values, comma-separated with no spaces",
+          "The new value; empty removes the option. An option marked multiple takes some of its values, comma-separated with no spaces, in the order to show them",
         ),
     }),
     edit: (profile, input, ctx) => setOption(ctx.store, profile, input),

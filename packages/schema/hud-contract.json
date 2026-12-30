@@ -163,7 +163,7 @@
           "values": ["cpu", "gpu", "ram", "temperature", "storage", "download", "upload"],
           "labels": { "cpu": "CPU", "gpu": "GPU", "ram": "RAM", "temperature": "Temp", "storage": "Storage", "download": "Down", "upload": "Up" },
           "default": "", "synced": true,
-          "meaning": "Comma-separated ids of the readings shown, in the order drawn. Absent or empty means all of them in the listed order. Readings that do not fit the section are left out from the end; unknown ids are ignored."
+          "meaning": "The readings shown. Where the section is too small for all of them, the last ones are left out."
         }
       }
     }
