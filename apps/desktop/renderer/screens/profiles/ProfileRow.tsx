@@ -21,7 +21,10 @@ interface Props {
 export function ProfileRow({ profile, selected, onSelect }: Props) {
   const { id: profileId, name, shipped, modified, active, widgetCount, themeId } = profile;
   const [renaming, setRenaming] = useState(false);
-  const [confirm, setConfirm] = useState<"delete" | "reset" | null>(null);
+  // What the dialog asks is kept apart from whether it is open, so its text stays while it closes.
+  const [asked, setAsked] = useState<"delete" | "reset">("delete");
+  const [confirming, setConfirming] = useState(false);
+  const ask = (what: "delete" | "reset") => { setAsked(what); setConfirming(true); };
   const activate = useMutation("profiles.activate");
   const rename = useMutation("profiles.rename");
   const duplicate = useMutation("profiles.duplicate");
@@ -64,21 +67,21 @@ export function ProfileRow({ profile, selected, onSelect }: Props) {
             Duplicate
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          {shipped && <DropdownMenuItem disabled={!modified} onSelect={() => setConfirm("reset")}>Reset to original</DropdownMenuItem>}
-          <DropdownMenuItem variant="destructive" disabled={shipped} onSelect={() => setConfirm("delete")} className="flex-col items-start gap-0">
+          {shipped && <DropdownMenuItem disabled={!modified} onSelect={() => ask("reset")}>Reset to original</DropdownMenuItem>}
+          <DropdownMenuItem variant="destructive" disabled={shipped} onSelect={() => ask("delete")} className="flex-col items-start gap-0">
             Delete
             {shipped && <span className="text-xs">Built in, so it cannot be deleted</span>}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmDialog
-        open={confirm !== null}
-        onOpenChange={(open) => !open && setConfirm(null)}
-        title={confirm === "reset" ? `Reset "${name}"?` : `Delete "${name}"?`}
-        description={confirm === "reset" ? "Your changes to this profile are discarded." : "It is removed from this PC and the headset."}
-        confirmLabel={confirm === "reset" ? "Reset" : "Delete"}
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={asked === "reset" ? `Reset "${name}"?` : `Delete "${name}"?`}
+        description={asked === "reset" ? "Your changes to this profile are discarded." : "It is removed from this PC and the headset."}
+        confirmLabel={asked === "reset" ? "Reset" : "Delete"}
         destructive
-        onConfirm={() => (confirm === "reset" ? reset.run({ profileId }) : remove.run({ profileId }))}
+        onConfirm={() => (asked === "reset" ? reset.run({ profileId }) : remove.run({ profileId }))}
       />
     </li>
   );

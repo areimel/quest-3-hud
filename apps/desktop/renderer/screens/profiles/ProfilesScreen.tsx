@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
@@ -10,7 +10,7 @@ import { Editor } from "./Editor";
 import { ProfileList } from "./ProfileList";
 import { useEditor } from "./useEditor";
 
-export default function ProfilesScreen({ itemId }: ScreenProps) {
+export default function ProfilesScreen({ itemId, navigate }: ScreenProps) {
   const list = useOp("profiles.list");
   const [picked, setPicked] = useState<string | null>(itemId);
   const profiles = list.data?.profiles ?? [];
@@ -18,6 +18,18 @@ export default function ProfilesScreen({ itemId }: ScreenProps) {
   const selectedId = profiles.find((p) => p.id === picked)?.id ?? activeId;
   const editor = useEditor(selectedId);
   const offline = useLinkStatus().state === "offline";
+  // The route follows the selection, so a repeated deep link to an earlier one is a change again.
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
+  const select = (profileId: string) => {
+    // A slow create or duplicate must not pull the user back from another screen.
+    if (!open.current) return;
+    setPicked(profileId);
+    navigate("profiles", profileId);
+  };
 
   useEffect(() => { if (itemId) setPicked(itemId); }, [itemId]);
   // Stays on the first profile shown, even if the headset switches to another.
@@ -37,7 +49,7 @@ export default function ProfilesScreen({ itemId }: ScreenProps) {
         <div className="@container">
           <div className="grid items-start gap-4 @5xl:grid-cols-[13rem_minmax(0,1fr)]">
             {list.data ? (
-              <ProfileList profiles={profiles} selectedId={selectedId} onSelect={setPicked} />
+              <ProfileList profiles={profiles} selectedId={selectedId} onSelect={select} />
             ) : (
               <Skeleton className="h-40" />
             )}

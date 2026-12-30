@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { invokeOp, useOp } from "../../data/ops";
 import { useLatest } from "../../hooks/useLatest";
+import { replyApplies } from "./editorModel";
 import type { Command, Layout, ProfileData } from "./types";
 
 export function useEditor(profileId: string | null) {
@@ -13,16 +14,17 @@ export function useEditor(profileId: string | null) {
   // The layout an edit returned, shown until the refetch brings newer data.
   const [applied, setApplied] = useState<{ base: ProfileData; layout: Layout } | null>(null);
 
-  const apply = useCallback(async (command: Command): Promise<boolean> => {
+  const apply = useCallback(async (command: Command): Promise<Layout | null> => {
     try {
       // The union pairs each name with its input; TypeScript cannot carry that through the call.
       const reply = await invokeOp(command.name as "profiles.removeGroup", command.input as { groupId: string });
-      if (latest.current) setApplied({ base: latest.current, layout: reply.layout });
-      return true;
+      const shown = latest.current;
+      if (shown && replyApplies(shown.profile.id, command)) setApplied({ base: shown, layout: reply.layout });
+      return reply.layout;
     } catch (error) {
       const { message } = error as Error;
       toast.error(message, { id: message });
-      return false;
+      return null;
     }
   }, [latest]);
 

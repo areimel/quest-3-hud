@@ -33,7 +33,7 @@ export function GroupInspector({ profile, group, groups, widgets, apply }: Props
       <div className="flex flex-col gap-1">
         <Label htmlFor="group-section">Section</Label>
         <Select value={group.section} onValueChange={(section) => apply({ name: "profiles.moveGroup", input: { ...at, section: section as SectionId } })}>
-          <SelectTrigger id="group-section" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectTrigger id="group-section" data-focus="group-section" className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             {PLACEABLE_SECTION_IDS.map((section) => {
               const reason = section === group.section ? null : groupRefusal(profile, section, group.id);
@@ -50,7 +50,7 @@ export function GroupInspector({ profile, group, groups, widgets, apply }: Props
         <div className="flex flex-col gap-1">
           <Label htmlFor="group-merge">Merge into</Label>
           <Select value="" onValueChange={(targetGroupId) => apply({ name: "profiles.mergeGroups", input: { profileId: profile.id, sourceGroupId: group.id, targetGroupId } })}>
-            <SelectTrigger id="group-merge" className="w-full"><SelectValue placeholder="Choose a group" /></SelectTrigger>
+            <SelectTrigger id="group-merge" data-focus="group-merge" className="w-full"><SelectValue placeholder="Choose a group" /></SelectTrigger>
             <SelectContent>
               {others.map((g) => <SelectItem key={g.id} value={g.id}>{groupName(widgets, g)}</SelectItem>)}
             </SelectContent>
@@ -58,8 +58,8 @@ export function GroupInspector({ profile, group, groups, widgets, apply }: Props
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={place <= 0} onClick={() => reorder(-1)}>Move earlier</Button>
-        <Button variant="outline" size="sm" disabled={place >= peers.length - 1} onClick={() => reorder(1)}>Move later</Button>
+        <Button variant="outline" size="sm" data-focus="group:earlier" disabled={place <= 0} onClick={() => reorder(-1)}>Move earlier</Button>
+        <Button variant="outline" size="sm" data-focus="group:later" disabled={place >= peers.length - 1} onClick={() => reorder(1)}>Move later</Button>
         <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Remove group</Button>
       </div>
       <ConfirmDialog

@@ -8,6 +8,10 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  // The thumb is the element with role="slider", so it is what needs the name and the value text.
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
+  "aria-valuetext": valueText,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root>) {
   const _values = React.useMemo(
@@ -50,6 +54,9 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
+          aria-label={label}
+          aria-labelledby={labelledBy}
+          aria-valuetext={valueText}
           className="block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
         />
       ))}

@@ -49,3 +49,22 @@ export function selectedGroup(groups: readonly GroupView[], selection: Selection
   const id = selection?.kind === "group" ? selection.groupId : widget?.groupId;
   return groups.find((g) => g.id === id) ?? null;
 }
+
+export const widgetAt = (groups: readonly GroupView[], groupId: string, index: number): WidgetView | undefined =>
+  groups.find((g) => g.id === groupId)?.widgets[index];
+
+/**
+ * What tells a widget from its neighbours; the layout gives it no id, so it is the type and the
+ * options. `without` leaves out an option that is being edited.
+ */
+export const identityOf = (view: { widget: string; options: Record<string, string> }, without?: string): string =>
+  JSON.stringify([view.widget, Object.entries(view.options).filter(([key]) => key !== without).sort()]);
+
+/** False once a sync has put something else where `view` was. */
+export function stillThere(
+  groups: readonly GroupView[],
+  view: { groupId: string; index: number; widget: string; options: Record<string, string> },
+): boolean {
+  const found = widgetAt(groups, view.groupId, view.index);
+  return found !== undefined && identityOf(found) === identityOf(view);
+}

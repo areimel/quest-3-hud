@@ -19,7 +19,7 @@ export type Command = { [N in EditName]: { name: N; input: OpInput<N> } }[EditNa
 /** What is being dragged. */
 export type DragSource =
   | { kind: "palette"; widget: string }
-  | { kind: "widget"; widget: string; groupId: string; index: number; section: SectionId }
+  | { kind: "widget"; widget: string; options: Record<string, string>; groupId: string; index: number; section: SectionId }
   | { kind: "group"; groupId: string; section: SectionId };
 
 /** What it is dropped on. */

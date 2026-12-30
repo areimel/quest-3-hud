@@ -1,5 +1,5 @@
 // What a drop means: the operation to run, and whether the target must be asked first.
-import type { GroupView } from "./groups";
+import { stillThere, type GroupView } from "./groups";
 import type { Command, DragSource, DropTarget } from "./types";
 
 /** The subject of `profiles.checkFit` for a drag. */
@@ -9,6 +9,13 @@ export const fitSubject = (source: DragSource): { widget: string } | { groupId: 
 /** Moves inside a section take no new room, so they are never refused for it. */
 export const needsFit = (source: DragSource, target: DropTarget): boolean =>
   source.kind === "palette" || source.section !== target.section;
+
+/** False once a sync has changed what was picked up, so that the drop must not run. */
+export function stillHeld(source: DragSource, groups: readonly GroupView[]): boolean {
+  if (source.kind === "palette") return true;
+  if (source.kind === "widget") return stillThere(groups, source);
+  return groups.some((g) => g.id === source.groupId && g.section === source.section);
+}
 
 /** Null when the drop changes nothing. */
 export function dropCommand(
