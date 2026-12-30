@@ -1,6 +1,8 @@
 // Revisions, manifests and tombstones for the headset link (docs/companion/protocol.md, sections 6 and 7).
 // Pure functions only: no I/O and no Node-only imports, because the browser renderer imports this file.
 
+import { parseDocumentId } from "../ids.ts";
+
 /** Link time of an edit (integer Unix ms) and the device that made it. */
 export type Revision = { t: number; d: string };
 
@@ -26,6 +28,8 @@ export type IncomingDoc = { id: string; rev: Revision; deleted: boolean };
 export type Decision = "apply" | "ignore" | "invalid";
 
 export const MAX_REVISION_TIME = 4_102_444_800_000; // year 2100, section 6.1
+/** How far ahead of link time an incoming revision may be before it is refused. */
+export const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
 export const TOMBSTONE_TTL_MS = 90 * 86_400_000; // section 6.4
 export const TOMBSTONE_LIMIT = 1000;
 
@@ -51,7 +55,7 @@ export function compareRevisions(a: Revision, b: Revision): number {
 /** Revision for a new edit (6.2). `previous` is the stored revision, a tombstone's included. */
 export function nextRevision(now: number, device: string, previous?: Revision | null): Revision {
   const t = previous == null ? now : Math.max(now, previous.t + 1);
-  return { t, d: device };
+  return { t: Math.min(t, MAX_REVISION_TIME), d: device };
 }
 
 /** Content as the app first creates it: any real edit beats it (6.3). */
@@ -85,15 +89,22 @@ export function isDeletableId(id: string): boolean {
  * A local document that is absent takes the incoming one, tombstone or not.
  * Tombstones take part in the revision order like any other document; `deleted` never does.
  */
-export function classifyIncoming(local: StoredState | null | undefined, incoming: IncomingDoc): Decision {
+export function classifyIncoming(
+  local: StoredState | null | undefined,
+  incoming: IncomingDoc,
+  nowMs?: number,
+): Decision {
+  if (parseDocumentId(incoming.id) === null) return "invalid";
   if (incoming.deleted && !isDeletableId(incoming.id)) return "invalid";
   if (!isValidRevision(incoming.rev)) return "invalid";
+  // A revision far ahead of link time would win every later comparison and lock the document (section 11).
+  if (nowMs !== undefined && incoming.rev.t > nowMs + MAX_FUTURE_SKEW_MS) return "invalid";
   if (local == null) return "apply";
   return compareRevisions(incoming.rev, local.rev) > 0 ? "apply" : "ignore";
 }
 
-export function shouldApply(local: StoredState | null | undefined, incoming: IncomingDoc): boolean {
-  return classifyIncoming(local, incoming) === "apply";
+export function shouldApply(local: StoredState | null | undefined, incoming: IncomingDoc, nowMs?: number): boolean {
+  return classifyIncoming(local, incoming, nowMs) === "apply";
 }
 
 /** True when a tombstone with time `t` is older than 90 days at `nowMs` (kept at exactly 90 days). */

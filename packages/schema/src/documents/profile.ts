@@ -124,7 +124,8 @@ function cleanFollow(follow: FollowSettings): FollowSettings {
 }
 
 function cleanPlacement({ widget, options }: WidgetPlacement): WidgetPlacement {
-  const local = LOCAL_OPTIONS[widget] ?? [];
+  // An own-property check, so a widget named "constructor" does not reach Object.prototype.
+  const local = Object.hasOwn(LOCAL_OPTIONS, widget) ? (LOCAL_OPTIONS[widget] ?? []) : [];
   const kept = Object.entries(options)
     .filter(([key]) => key.length > 0 && key.length <= limits.optionKeyMaxLength && !local.includes(key))
     .slice(0, limits.placementMaxOptions)

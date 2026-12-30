@@ -775,3 +775,8 @@ Settled while the first implementations were written. Both languages follow them
 - **A picture request with a missing or malformed signing header is answered as `bad-signature`.** Remembered nonces are keyed by their decoded bytes.
 - **On resume** the stored device secret is the input key material. `deriveDeviceSecret` runs only when pairing.
 - **Tombstone cleanup** (the 90-day expiry and the 1000 cap) runs when a side builds its manifest.
+- **A revision more than 10 minutes ahead of link time is invalid.** The receiver answers `sync.reject` and does not store it; otherwise one bad clock or a hostile peer could make a document unbeatable. A side never creates a revision above the largest valid time.
+- **A document id that does not parse is invalid**, for tombstones as well as bodies, before anything else is checked.
+- **A body that cannot be read** (nested too deeply to walk, for example) is rejected as `invalid`, never thrown.
+- **The reject code for an id that does not parse is `unknown-kind`**, as in 7.5. "Invalid" above describes the outcome, not the code.
+- **Timer refusals** (already running, not running) are reported to the caller as refused edits; nothing is sent.

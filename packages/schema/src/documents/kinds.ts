@@ -86,13 +86,21 @@ function describeIssue(issue: z.core.$ZodIssue): { code: RejectCode; message: st
 export function parseDocument(id: string, body: unknown): ParsedDocument {
   const parsedId = parseDocumentId(id);
   if (!parsedId) return rejected("unknown-kind", "unknown document id");
-  const json: string | undefined = JSON.stringify(body);
+  // A body nested deeply enough to overflow the stack, or one with a cycle, is rejected and not thrown.
+  let json: string | undefined;
+  let withValues: unknown;
+  try {
+    json = JSON.stringify(body);
+    withValues = withoutNulls(body);
+  } catch {
+    return rejected("invalid", "body: unreadable");
+  }
   if (json === undefined) return rejected("invalid", "body: missing");
   if (new TextEncoder().encode(json).length > protocol.maxDocumentBytes) {
     return rejected("too-large", `body: more than ${protocol.maxDocumentBytes} bytes`);
   }
   const definition = documentKinds[parsedId.kind] as DocumentDefinition<DocumentBody>;
-  const result = definition.schema.safeParse(withoutNulls(body));
+  const result = definition.schema.safeParse(withValues);
   if (!result.success) {
     const issues = result.error.issues.map(describeIssue);
     const first = issues.find((issue) => issue.code === "invalid") ?? issues[0];
