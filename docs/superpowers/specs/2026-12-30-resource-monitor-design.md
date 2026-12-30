@@ -27,7 +27,7 @@ Alternatives not chosen: separate widgets per reading (crowds the Add list), a f
 ### 1. Feed (`Assets/Hud/Core/Monitor/`, plain C#, tested)
 The folder is not called `Resources`, because Unity treats that name specially.
 - `ResourceCatalog`: the single list of readings, with label, unit, limits and default order: `cpu, gpu, ram, temperature, storage, download, upload`.
-- `ResourceMonitor`: takes raw samples and works out network speed from byte counters, 60 s of history, and a level: `normal`, `high` or `unknown`. It handles counter resets, clock changes and sleep gaps.
+- `ResourceMonitor`: takes raw samples and works out network speed from byte counters, 60 s of history, and a level: `Normal`, `High` or `Unknown`. It handles counter resets, clock changes and sleep gaps.
 - `ResourceSnapshot`: versioned; `HudJson.Write` of it **is** the feed. Unknown values are left out of the JSON and drawn as `--`.
 - Starting limits (my call, to tune on the headset):
 
