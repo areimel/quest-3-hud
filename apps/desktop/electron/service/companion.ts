@@ -18,6 +18,8 @@ export const service = createService({
       createContext: createCompanionContext({ cipher: keyring(), hostName: hostname() }),
       registry: createRegistry(allOps),
       handleSignals: false,   // main.ts closes the service on a signal
+      // A `hud service` started from a terminal cannot read keys this app encrypts, so take over from it.
+      preferHost: keyring() !== null,
     });
     log.info("service", `Companion service ready as ${client.role}`);
     return client;
