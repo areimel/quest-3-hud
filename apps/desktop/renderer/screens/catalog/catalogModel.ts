@@ -46,6 +46,9 @@ export function facets(rows: readonly ScanRow[]): { tags: string[]; categories: 
 export const countText = (shown: number, total: number): string =>
   shown === total ? `${total} ${total === 1 ? "scan" : "scans"}` : `${shown} of ${total}`;
 
+export const exportedText = ({ scanCount, pictureCount }: { scanCount: number; pictureCount: number }): string =>
+  `Exported ${scanCount} ${scanCount === 1 ? "scan" : "scans"} and ${pictureCount} ${pictureCount === 1 ? "picture" : "pictures"}`;
+
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 export const savedDate = (utcMs: number): string => dateFormat.format(utcMs);

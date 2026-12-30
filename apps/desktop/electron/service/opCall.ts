@@ -7,6 +7,8 @@ import type { Service } from "./serviceCore";
 
 /** Serialised size. Well above the largest document, well below the socket's 4 MiB frame. */
 export const MAX_INPUT_BYTES = 1024 * 1024;
+/** Take a file path, so only main calls them, with a path from its own dialog (`catalog:export`). */
+const MAIN_ONLY: ReadonlySet<unknown> = new Set(["catalog.export"]);
 const CALL_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 /** The input as plain JSON, so nothing else crosses to the service. */
@@ -25,7 +27,7 @@ export async function runOpCall(
 ): Promise<OpReply> {
   try {
     if (typeof callId !== "string" || !CALL_ID.test(callId)) throw new OpError("invalid", "Bad call id.");
-    const known = typeof name === "string" && (await service.operations()).some((op) => op.name === name);
+    const known = typeof name === "string" && !MAIN_ONLY.has(name) && (await service.operations()).some((op) => op.name === name);
     if (!known) throw new OpError("not_found", "There is no such operation.");
     const plain = plainInput(input);
     const client = await service.client();

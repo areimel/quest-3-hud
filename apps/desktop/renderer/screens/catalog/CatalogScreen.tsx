@@ -8,6 +8,7 @@ import { useMutation, useOp } from "../../data/ops";
 import type { ScreenProps } from "../types";
 import { countText, facets, visibleScans, type SortOrder } from "./catalogModel";
 import { DeleteScans } from "./DeleteScans";
+import { ExportScans } from "./ExportScans";
 import { ScanCard } from "./ScanCard";
 import { ScanSheet } from "./ScanSheet";
 import { Toolbar } from "./Toolbar";
@@ -66,6 +67,7 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
   const actions = rows.length > 0 && (selecting ? (
     <>
       <Button variant="outline" onClick={() => setSelection(new Set(shown.map((s) => s.id)))}>Select all shown</Button>
+      <ExportScans ids={chosen} label={`Export ${chosen.length}`} />
       <DeleteScans what={chosen.length === 1 ? "1 scan" : `${chosen.length} scans`} onConfirm={deleteChosen}>
         <Button variant="destructive" disabled={chosen.length === 0 || remove.pending}>
           <Trash2 aria-hidden="true" /> Delete {chosen.length}
@@ -73,7 +75,12 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
       </DeleteScans>
       <Button variant="ghost" onClick={() => setSelection(null)}>Done</Button>
     </>
-  ) : <Button variant="outline" onClick={() => setSelection(new Set())}>Select</Button>);
+  ) : (
+    <>
+      <ExportScans ids={null} label="Export all" />
+      <Button variant="outline" onClick={() => setSelection(new Set())}>Select</Button>
+    </>
+  ));
 
   return (
     <Screen title="Catalog" description="Objects saved by Scan mode." actions={actions || undefined}>

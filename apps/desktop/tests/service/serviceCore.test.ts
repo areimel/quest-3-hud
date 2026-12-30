@@ -18,6 +18,7 @@ function fakeClient(role: "host" | "client" = "host") {
       { name: "notes.lists", surfaces: ["desktop"] },
       { name: "notes.refuse", surfaces: ["desktop"] },
       { name: "notes.hidden", surfaces: ["cli"] },
+      { name: "catalog.export", surfaces: ["desktop"] },
     ],
     onChange: () => () => {},
     onMutation: () => () => {},
@@ -89,6 +90,13 @@ describe("runOpCall", () => {
     expect(await run("notes.lists", {}, "bad id!")).toMatchObject({ ok: false, error: { code: "invalid" } });
     expect(invoke.mock.calls.every(([name]) => name === "link.status")).toBe(true);
     expect(await run("notes.refuse")).toEqual({ ok: false, error: { code: "refused", message: "Not allowed." } });
+  });
+
+  it("never lets the page name an export folder", async () => {
+    const { service, invoke } = ready();
+    expect(await runOpCall(service, ["catalog.export", { directory: "/tmp/x" }, "c1"], () => {}))
+      .toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(invoke.mock.calls.every(([name]) => name === "link.status")).toBe(true);
   });
 
   it("caps the input and takes plain data only", () => {

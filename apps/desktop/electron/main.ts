@@ -45,7 +45,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on("will-quit", (e) => {
     if (serviceClosed) return;
     e.preventDefault();
-    void closeService().then(() => app.quit());
+    // Not app.quit() again: the service can close before Electron has finished with this quit, and a quit asked for
+    // then is silently dropped, leaving the process running with no window. The windows are already gone here.
+    void closeService().then(() => app.exit(0));
   });
   // The app stays alive without a window on macOS only. With close-to-tray the window is hidden, not closed.
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
