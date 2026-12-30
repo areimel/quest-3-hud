@@ -6,7 +6,6 @@ export type ResolvedMode = "light" | "dark";
 export interface Settings {
   mode: ModeSetting;
   closeToTray: boolean;      // default false
-  notifications: boolean;    // default true
 }
 // file settings.json = { version, values }. Adding a key with a default needs no bump: an older file simply
 // lacks it and heals to the default. Bump only when a stored key changes meaning, with a migration here.
@@ -26,7 +25,7 @@ export function resolveMode(mode: ModeSetting, systemDark: boolean): ResolvedMod
 }
 
 export function defaultSettings(): Settings {
-  return { mode: brand.defaultMode, closeToTray: false, notifications: true };
+  return { mode: brand.defaultMode, closeToTray: false };
 }
 
 /** Keeps only the keys whose value is valid, so a patch and a stored file share one rule set. */
@@ -35,7 +34,6 @@ export function healSettingsPatch(raw: unknown): Partial<Settings> {
   if (!isObject(raw)) return out;
   if (MODES.includes(raw.mode as ModeSetting)) out.mode = raw.mode as ModeSetting;
   if (typeof raw.closeToTray === "boolean") out.closeToTray = raw.closeToTray;
-  if (typeof raw.notifications === "boolean") out.notifications = raw.notifications;
   return out;
 }
 

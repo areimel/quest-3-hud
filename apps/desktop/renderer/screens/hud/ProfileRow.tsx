@@ -1,6 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useOp } from "../../data/ops";
-import { SettingsRow } from "../settings/SettingsCard";
+import { SettingsRow } from "../../components/SettingsCard";
 
 export function ProfileRow({ choose }: { choose(profileId: string): void }) {
   const { data, error, refresh } = useOp("profiles.list");

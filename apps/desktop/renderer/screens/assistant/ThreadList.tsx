@@ -1,11 +1,9 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { LoadFailed } from "../../components/LoadFailed";
 import { useMutation, type OpQuery } from "../../data/ops";
 import { isRunning } from "./chatModel";
 import { forgetThread, stopReply, useTurns } from "./liveStore";
@@ -33,10 +31,7 @@ export function ThreadList({ threads, selected, onSelect }: Props) {
       <Button variant="outline" onClick={() => onSelect(null)}><Plus aria-hidden="true" />New chat</Button>
       {threads.loading && <><Skeleton className="h-8" /><Skeleton className="h-8" /></>}
       {threads.error && (
-        <div role="alert" className="flex flex-col items-start gap-1 text-xs text-destructive">
-          <p>{threads.error.message}</p>
-          <Button size="sm" variant="outline" onClick={threads.refresh}>Try again</Button>
-        </div>
+        <LoadFailed variant="inline" className="flex-col items-start gap-1 text-xs" message={threads.error.message} retry={threads.refresh} />
       )}
       {threads.data?.threads.length === 0 && <p className="px-2 text-xs text-muted-foreground">No chats yet.</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto">
@@ -55,18 +50,16 @@ export function ThreadList({ threads, selected, onSelect }: Props) {
           </li>
         ))}
       </ul>
-      <AlertDialog open={!!deleting} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this chat?</AlertDialogTitle>
-            <AlertDialogDescription>“{deleting?.title}” and its messages are deleted. Changes the assistant made to your HUD stay.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => { if (deleting) void confirmDelete(deleting.id); }}>Delete chat</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => { if (!open) setDeleting(null); }}
+        title="Delete this chat?"
+        description={<>“{deleting?.title}” and its messages are deleted. Changes the assistant made to your HUD stay.</>}
+        confirmLabel="Delete chat"
+        destructive
+        pending={remove.pending}
+        onConfirm={() => { if (deleting) void confirmDelete(deleting.id); }}
+      />
     </nav>
   );
 }

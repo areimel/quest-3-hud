@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useOp } from "../../data/ops";
 import type { ScreenProps } from "../types";
@@ -31,7 +32,7 @@ export default function AssistantScreen({ itemId, navigate }: ScreenProps) {
 
   function body() {
     if (providers.error && !providers.data) {
-      return <EmptyState icon={Bot} message={providers.error.message}><Button onClick={providers.refresh}>Try again</Button></EmptyState>;
+      return <LoadFailed icon={Bot} message={providers.error.message} retry={providers.refresh} />;
     }
     if (!readiness) return <Skeleton className="h-64" />;
     if (!readiness.ready) {

@@ -2,14 +2,13 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MODES, type ModeSetting } from "../../../shared/settings";
 import { useSetting } from "../../hooks/useSettings";
-import { SettingsCard, SettingsRow } from "./SettingsCard";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 
 const MODE_LABEL: Record<ModeSetting, string> = { system: "System", light: "Light", dark: "Dark" };
 
 export function AppearanceSection() {
   const [mode, setMode] = useSetting("mode");
   const [closeToTray, setCloseToTray] = useSetting("closeToTray");
-  const [notifications, setNotifications] = useSetting("notifications");
   return (
     <SettingsCard title="Appearance and behaviour">
       <SettingsRow label="Appearance" hint="System follows your desktop.">
@@ -20,9 +19,6 @@ export function AppearanceSection() {
       </SettingsRow>
       <SettingsRow id="close-to-tray" label="Close to tray" hint="Closing the window keeps the app running. Needs a visible tray icon.">
         <Switch id="close-to-tray" checked={closeToTray} onCheckedChange={setCloseToTray} />
-      </SettingsRow>
-      <SettingsRow id="notifications" label="Notifications" hint="Show a system notification when something finishes.">
-        <Switch id="notifications" checked={notifications} onCheckedChange={setNotifications} />
       </SettingsRow>
     </SettingsCard>
   );

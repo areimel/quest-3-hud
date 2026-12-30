@@ -6,10 +6,10 @@ import { EmptyState } from "../../components/EmptyState";
 import { Screen } from "../../components/Screen";
 import { useMutation, useOp } from "../../data/ops";
 import type { ScreenProps } from "../types";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LinesEditor } from "./LinesEditor";
 import { ListRow, type ListSummary } from "./ListRow";
-import { LoadFailed } from "./LoadFailed";
+import { LoadFailed } from "../../components/LoadFailed";
 import { NewListField } from "./NewListField";
 
 export default function NotesScreen({ itemId, navigate }: ScreenProps) {
@@ -84,13 +84,14 @@ export default function NotesScreen({ itemId, navigate }: ScreenProps) {
         open={deleting !== null}
         title={`Delete "${deleting?.name}"?`}
         description={`The list and its ${deleting?.lineCount} ${deleting?.lineCount === 1 ? "line" : "lines"} are deleted, here and in the headset.`}
-        action="Delete list"
+        confirmLabel="Delete list"
+        destructive
         onConfirm={() => {
           if (!deleting) return;
           if (deleting.id === created) setCreated(null);
           void remove.run({ listId: deleting.id });
         }}
-        onClose={() => setDeleting(null)}
+        onOpenChange={(open) => { if (!open) setDeleting(null); }}
       />
     </Screen>
   );

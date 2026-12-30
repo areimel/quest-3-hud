@@ -1,6 +1,6 @@
 import { Switch } from "@/components/ui/switch";
 import { useMutation, useOp } from "../../data/ops";
-import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 import { LoadState } from "./LoadState";
 import { PrefSlider } from "./PrefSlider";
 import { ProfileRow } from "./ProfileRow";

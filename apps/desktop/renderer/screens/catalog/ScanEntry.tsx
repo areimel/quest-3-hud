@@ -1,4 +1,5 @@
 import { limits } from "@quest3hud/schema/contract";
+import { scanTitle } from "@quest3hud/schema/documents/scan";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -29,7 +30,7 @@ export function ScanEntry({ scan, tagsInUse, onDeleted, onSettings }: Props) {
   const remove = useMutation("catalog.delete");
   // Held here so that "Add to notes" and typing share one copy of the notes.
   const notes = useDraft(scan.notes, (value) => update.run({ id: scan.id, notes: value }));
-  const title = scan.description.name || scan.label || "Unknown object";
+  const title = scanTitle(scan);
 
   const facts = [
     ["Detected as", scan.label || "Unknown"],

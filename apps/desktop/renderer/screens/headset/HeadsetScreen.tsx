@@ -2,6 +2,7 @@ import { CircleAlert, Glasses } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useOp } from "../../data/ops";
 import { ConnectionNote } from "./ConnectionNote";
@@ -27,9 +28,7 @@ export default function HeadsetScreen() {
           <Skeleton className="h-56" />
         </div>
       ) : (
-        <EmptyState icon={CircleAlert} message={error?.message ?? "The headset's status is not known."}>
-          <Button variant="outline" onClick={refresh}>Try again</Button>
-        </EmptyState>
+        <LoadFailed icon={CircleAlert} message={error?.message ?? "The headset's status is not known."} retry={refresh} />
       )}
     </Screen>
   );

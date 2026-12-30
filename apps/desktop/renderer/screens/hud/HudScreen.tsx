@@ -1,4 +1,4 @@
-import { SettingsCard } from "../settings/SettingsCard";
+import { SettingsCard } from "../../components/SettingsCard";
 import { Screen } from "../../components/Screen";
 import { PreferencesCard } from "./PreferencesCard";
 import { WeatherCard } from "./WeatherCard";

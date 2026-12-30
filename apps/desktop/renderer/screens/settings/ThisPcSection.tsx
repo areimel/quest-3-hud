@@ -1,11 +1,11 @@
 import { limits } from "@quest3hud/schema/contract";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { LoadFailed } from "../../components/LoadFailed";
 import { useMutation, useOp } from "../../data/ops";
 import { useDraft } from "../../data/useDraft";
-import { SettingsCard, SettingsRow } from "./SettingsCard";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 
 function NameField({ name, save }: { name: string; save(name: string): Promise<unknown> }) {
   const draft = useDraft(name, save);
@@ -21,10 +21,7 @@ export function ThisPcSection() {
   return (
     <SettingsCard title="This PC">
       {error && !data && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-destructive">
-          <p>{error.message}</p>
-          <Button size="sm" variant="outline" onClick={refresh}>Try again</Button>
-        </div>
+        <LoadFailed variant="inline" message={error.message} retry={refresh} />
       )}
       {!data && !error && <Skeleton className="h-20" />}
       {data && (

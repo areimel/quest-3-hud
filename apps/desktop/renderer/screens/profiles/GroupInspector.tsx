@@ -4,7 +4,7 @@ import { PLACEABLE_SECTION_IDS } from "@quest3hud/schema/documents/profile";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { groupRefusal } from "./fit";
 import type { GroupView } from "./groups";
 import { groupName, sectionName } from "./names";
@@ -67,7 +67,8 @@ export function GroupInspector({ profile, group, groups, widgets, apply }: Props
         onOpenChange={setConfirming}
         title="Remove this group?"
         description={`Removes ${groupName(widgets, group)} from "${profile.name}".`}
-        action="Remove"
+        confirmLabel="Remove"
+        destructive
         onConfirm={() => apply({ name: "profiles.removeGroup", input: at })}
       />
     </div>

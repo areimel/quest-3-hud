@@ -90,12 +90,14 @@ namespace Hud.Tests
                 ("batchTargetBytes", LinkProtocol.BatchTargetBytes),
                 ("maxDocumentsPerMessage", LinkProtocol.MaxDocumentsPerMessage),
                 ("maxPictureBytes", LinkProtocol.MaxPictureBytes),
+                ("maxWantedPictures", LinkProtocol.MaxWantedPictures),
                 ("handshakeStepTimeoutMs", LinkProtocol.StepTimeoutMs), ("connectTimeoutMs", LinkClient.OpenTimeoutMs),
                 ("pingIntervalMs", LinkProtocol.PingIntervalMs), ("deadAfterMs", LinkProtocol.SilenceTimeoutMs),
                 ("ackTimeoutMs", LinkProtocol.AckTimeoutMs), ("clockSamplesOnConnect", LinkClock.Samples),
                 ("clockOffsetDeadbandMs", LinkClock.ToleranceMs),
                 ("tombstoneLifetimeMs", SyncIndex.TombstoneLifetimeMs), ("maxTombstones", SyncIndex.MaxTombstones),
-                ("maxRevisionMs", Revision.MaxTime));
+                ("maxRevisionMs", Revision.MaxTime),
+                ("maxFutureSkewMs", Revision.MaxFutureSkewMs));
             Assert.AreEqual((string)protocol["linkPath"], LinkProtocol.LinkPath);
             Assert.AreEqual((string)protocol["codeAlphabet"], LinkProtocol.CodeAlphabet);
             CollectionAssert.AreEqual(protocol["reconnectDelaysMs"].Select(x => (int)x), LinkConnector.ReconnectDelaysMs);

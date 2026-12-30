@@ -1,10 +1,12 @@
 import { Copy } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import type { McpCommand } from "../../../shared/ipc/mcp";
 import { copyText } from "./copyText";
-import { SettingsCard } from "./SettingsCard";
+import { mcpConfig } from "./mcpConfig";
+import { SettingsCard } from "../../components/SettingsCard";
 
-const MCP_CONFIG = JSON.stringify({ mcpServers: { quest3hud: { command: "hud", args: ["mcp"] } } }, null, 2);
 const EXAMPLES = "hud notes lists\nhud profiles list --json";
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
@@ -24,13 +26,26 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** This installation's `hud mcp`, as an MCP client's config; nothing until main has answered. */
+function McpConfig() {
+  const [command, setCommand] = useState<McpCommand | null>();
+  useEffect(() => {
+    window.app.invoke("mcp:command").then(setCommand, (e: unknown) => console.warn("mcp:command failed:", e));
+  }, []);
+  if (command === undefined) return null;
+  if (command === null) {
+    return <p className="text-muted-foreground">The <code className="font-mono">hud</code> command comes with the .deb package.</p>;
+  }
+  return <CopyBlock label="MCP client configuration" text={mcpConfig(command)} />;
+}
+
 export function CliSection() {
   return (
     <SettingsCard title="Command line and agents">
       <p className="text-muted-foreground">
         Everything in this app is also available from the <code className="font-mono">hud</code> command and as MCP tools for AI agents.
       </p>
-      <CopyBlock label="MCP client configuration" text={MCP_CONFIG} />
+      <McpConfig />
       <CopyBlock label="Example commands" text={EXAMPLES} />
     </SettingsCard>
   );

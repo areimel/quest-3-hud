@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TEMPERATURE_UNITS, type TemperatureUnit } from "@quest3hud/schema/contract";
 import { useMutation, useOp } from "../../data/ops";
-import { SettingsCard, SettingsRow } from "../settings/SettingsCard";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 import { LoadState } from "./LoadState";
 import { PlaceSearch } from "./PlaceSearch";
 import { formatCoordinates } from "./searchModel";

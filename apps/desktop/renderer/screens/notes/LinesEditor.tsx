@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { limits } from "@quest3hud/schema/contract";
 import type { NoteList } from "@quest3hud/schema/documents/notes";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ticks } from "./counts";
 import { LineRow } from "./LineRow";
 import { useEditor } from "./useEditor";
@@ -67,9 +67,10 @@ export function LinesEditor({ list, start }: { list: NoteList; start: boolean })
         open={confirming}
         title="Clear ticked lines?"
         description={`Removes ${done} ticked ${done === 1 ? "line" : "lines"} from "${list.name}".`}
-        action="Clear ticked"
+        confirmLabel="Clear ticked"
+        destructive
         onConfirm={() => editor.clearDone()}
-        onClose={() => setConfirming(false)}
+        onOpenChange={setConfirming}
       />
     </section>
   );

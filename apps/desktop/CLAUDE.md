@@ -27,14 +27,14 @@ electron/     main.ts window.ts menu.ts menuTemplate.ts windowActions.ts preload
   service/    the companion service (@quest3hud/core): companion.ts (host or join), serviceCore.ts
               (state, reconnect), opCall.ts (checks on a page's call), cipher.ts (safeStorage)
   store/      the app's own settings and window state, export/import of the settings
-  features/   appProtocol + appServe + scanPicture (serve the page and pictures), deepLink, files (dialogs), tray, notifications, logger, links
+  features/   appProtocol + appServe + scanPicture (serve the page and pictures), deepLink, files (dialogs), tray, logger, links
 shared/       imported by both sides; never imports electron or React
   brand.ts    name, ids, scheme, env prefix, links: the one rebrand file
   ipc/        define.ts, one channel file per part, index.ts (IPC map and types), bridge.ts (window.app)
   commands.ts menuModel.ts settings.ts csp.ts scanPicture.ts isObject.ts
 renderer/     main.tsx, shell/ (AppShell, TitleBar, WindowControls, AppSidebar, CommandPalette, ErrorBoundary,
               useShell, shellModel), screens/<name>/ and screens/registry.ts, components/ (Screen, EmptyState,
-              StatusPill, VisorMark, QrCode, ui/ = shadcn), data/ (see "Data"), hooks/, lib/, styles/theme.css
+              LoadFailed, ConfirmDialog, SettingsCard, StatusPill, VisorMark, QrCode, ui/ = shadcn), data/ (see "Data"), hooks/, lib/, styles/theme.css
 tests/  e2e/  scripts/  build/ (icons)
 ```
 
@@ -49,9 +49,9 @@ tests/  e2e/  scripts/  build/ (icons)
 
 The sidebar, router, command palette, Go menu (Ctrl+1..9 by order) and deep links (`quest3hud://open/<id>[/<itemId>]`) read that list. A screen receives `ScreenProps` (`itemId`, `navigate(screen, itemId?)`). The first entry is the start screen; `placement: "footer"` puts it under the status pill.
 
-- **Toasts:** `import { toast } from "sonner"`. **Confirmations:** shadcn `AlertDialog`.
+- **Toasts:** `import { toast } from "sonner"`. **Confirmations:** `components/ConfirmDialog`. **A failed load:** `components/LoadFailed`.
 - **Headset status:** `useLinkStatus()` gives `unknown`, `unpaired`, `offline` or `connected` (with `deviceName`, `lastSyncMs`), live.
-- **App settings** (appearance, tray, notifications): `useSetting(key)`. A new key goes in `shared/settings.ts` (type, default, heal). They are this app's own; everything else is read and changed through "Data".
+- **App settings** (appearance, tray): `useSetting(key)`. A new key goes in `shared/settings.ts` (type, default, heal). They are this app's own; everything else is read and changed through "Data".
 
 ## Data
 

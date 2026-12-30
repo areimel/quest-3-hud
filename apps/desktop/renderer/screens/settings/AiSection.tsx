@@ -1,11 +1,11 @@
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadFailed } from "../../components/LoadFailed";
 import { useOp } from "../../data/ops";
 import { useService } from "../../data/useService";
 import { keyVariable } from "./aiModel";
 import { ModelRow } from "./ModelRow";
 import { ProviderCard } from "./ProviderCard";
-import { SettingsCard } from "./SettingsCard";
+import { SettingsCard } from "../../components/SettingsCard";
 
 /** Why keys cannot be typed here, and what to do instead. */
 function KeyNotice({ serviceRole, variables }: { serviceRole: "host" | "client" | null; variables: string }) {
@@ -35,10 +35,7 @@ export function AiSection() {
     <SettingsCard title="AI providers">
       <p className="text-muted-foreground">Used to describe scans and by the assistant. Pictures, messages and the HUD data they need are sent to the provider you choose.</p>
       {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-destructive">
-          <p>{error.message}</p>
-          <Button size="sm" variant="outline" onClick={refresh}>Try again</Button>
-        </div>
+        <LoadFailed variant="inline" message={error.message} retry={refresh} />
       )}
       {!data && !error && <Skeleton className="h-40" />}
       {data && (

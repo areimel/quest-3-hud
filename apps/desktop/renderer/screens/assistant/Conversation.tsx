@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
+import { LoadFailed } from "../../components/LoadFailed";
 import { useMutation, useOp } from "../../data/ops";
 import { isRunning, visibleMessages } from "./chatModel";
 import { Composer } from "./Composer";
@@ -60,10 +61,7 @@ export function Conversation({ threadId, provider, onCreated, onNew }: Props) {
   return (
     <section aria-label="Chat" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       {thread.error && !turn && (
-        <div role="alert" className="flex items-center gap-2 text-destructive">
-          <p>{thread.error.message}</p>
-          <Button size="sm" variant="outline" onClick={thread.refresh}>Try again</Button>
-        </div>
+        <LoadFailed variant="inline" message={thread.error.message} retry={thread.refresh} />
       )}
       {loading ? (
         <div className="flex flex-1 flex-col gap-3"><Skeleton className="ml-auto h-10 w-1/2" /><Skeleton className="h-24 w-3/4" /></div>

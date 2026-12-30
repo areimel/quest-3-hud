@@ -1,6 +1,6 @@
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadFailed } from "../../components/LoadFailed";
 import { useOp } from "../../data/ops";
 import type { ScreenProps } from "../types";
 import { ScanEntry } from "./ScanEntry";
@@ -40,10 +40,7 @@ function Body({ id, tagsInUse, navigate }: Props & { id: string }) {
       <SheetHeader><SheetTitle>Scan</SheetTitle></SheetHeader>
       <div className="flex flex-col items-start gap-3 px-4">
         {error ? (
-          <>
-            <p role="alert">{error.message}</p>
-            {!gone && <Button size="sm" variant="outline" onClick={refresh}>Retry</Button>}
-          </>
+          <LoadFailed variant="inline" className="flex-col items-start gap-3" message={error.message} retry={gone ? undefined : refresh} />
         ) : (
           <>
             <Skeleton className="aspect-4/3 w-full" />

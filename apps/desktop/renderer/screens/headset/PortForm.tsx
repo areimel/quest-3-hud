@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMutation } from "../../data/ops";
 import { parsePort } from "./headsetModel";
 
@@ -39,21 +39,15 @@ export function PortForm({ port, paired }: { port: number; paired: boolean }) {
           : paired ? "The headset remembers the port. After a change you must pair it again."
           : "The headset connects to this port."}
       </p>
-      <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Change the port to {next}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The headset will keep trying port {port} and will not connect until you pair it again.
-              Nothing is deleted on either side.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep port {port}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void apply()}>Change port</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={<>Change the port to {next}?</>}
+        description={<>The headset will keep trying port {port} and will not connect until you pair it again. Nothing is deleted on either side.</>}
+        cancelLabel={`Keep port ${port}`}
+        confirmLabel="Change port"
+        onConfirm={() => void apply()}
+      />
     </form>
   );
 }

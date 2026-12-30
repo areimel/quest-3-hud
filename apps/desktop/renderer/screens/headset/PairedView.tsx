@@ -1,7 +1,7 @@
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMutation } from "../../data/ops";
 import { relativeTime, type LinkInfo, type LinkView } from "./headsetModel";
 import { useNow } from "./useNow";
@@ -42,24 +42,15 @@ export function PairedView({ view, lastSyncMs, pairing }: Props) {
             </Button>
           )}
           <Button variant="outline" disabled={pairing.starting} onClick={() => void pairing.start()}>Pair again</Button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="destructive" className="ml-auto" disabled={forget.pending}>Forget headset</Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Forget {name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  The headset will need pairing again before it can sync. This PC keeps its copy of your
-                  profiles, notes and scans.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={() => void forget.run()}>Forget headset</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <ConfirmDialog
+            trigger={<Button variant="destructive" className="ml-auto" disabled={forget.pending}>Forget headset</Button>}
+            title={<>Forget {name}?</>}
+            description="The headset will need pairing again before it can sync. This PC keeps its copy of your profiles, notes and scans."
+            confirmLabel="Forget headset"
+            destructive
+            pending={forget.pending}
+            onConfirm={() => void forget.run()}
+          />
         </div>
       </CardContent>
     </Card>

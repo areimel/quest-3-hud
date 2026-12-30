@@ -1,8 +1,7 @@
 import { Timer as TimerIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Timer } from "@quest3hud/schema/documents/timer";
-import { EmptyState } from "../../components/EmptyState";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useOp } from "../../data/ops";
 import { CountdownCard } from "./CountdownCard";
@@ -20,9 +19,7 @@ export default function TimerScreen() {
         ) : loading ? (
           <Skeleton className="h-64 w-full" />
         ) : (
-          <EmptyState icon={TimerIcon} message={error?.message ?? "The timer could not be read."}>
-            <Button onClick={refresh}>Try again</Button>
-          </EmptyState>
+          <LoadFailed icon={TimerIcon} message={error?.message ?? "The timer could not be read."} retry={refresh} />
         )}
       </div>
     </Screen>

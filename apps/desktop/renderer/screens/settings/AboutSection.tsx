@@ -5,7 +5,7 @@ import type { AppInfo } from "../../../shared/ipc/app";
 import { Button } from "@/components/ui/button";
 import { fire } from "../../shell/ipcSafe";
 import { noticeTitles } from "./noticeTitles";
-import { SettingsCard, SettingsRow } from "./SettingsCard";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 
 const LINKS: { key: LinkKey; label: string }[] = [{ key: "source", label: "Source code" }, { key: "issues", label: "Report an issue" }];
 

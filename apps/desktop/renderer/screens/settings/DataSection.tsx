@@ -1,11 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { SettingsCard, SettingsRow } from "./SettingsCard";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 
 /** Export, import, show folder and reset of the app's own preferences. Each says what happened in a toast, with the same words as its button. */
 export function DataSection() {
@@ -45,19 +42,15 @@ export function DataSection() {
         <Button variant="outline" disabled={busy} onClick={showFolder}>Show folder</Button>
       </SettingsRow>
       <SettingsRow label="Reset" hint="Returns these preferences to their defaults.">
-        <AlertDialog>
-          <AlertDialogTrigger asChild><Button variant="destructive" disabled={busy}>Reset preferences</Button></AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reset app preferences?</AlertDialogTitle>
-              <AlertDialogDescription>This app's preferences go back to their defaults. Your HUD data is not touched.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={reset}>Reset preferences</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog
+          trigger={<Button variant="destructive" disabled={busy}>Reset preferences</Button>}
+          title="Reset app preferences?"
+          description="This app's preferences go back to their defaults. Your HUD data is not touched."
+          confirmLabel="Reset preferences"
+          destructive
+          pending={busy}
+          onConfirm={reset}
+        />
       </SettingsRow>
     </SettingsCard>
   );

@@ -1,13 +1,10 @@
 import { useState } from "react";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { OpInput } from "@quest3hud/core/ops/registry";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMutation } from "../../data/ops";
 import { keyVariable, localServerInput, missing, type Provider } from "./aiModel";
 
@@ -40,21 +37,15 @@ export function ProviderCard({ provider, canStoreKeys }: { provider: Provider; c
         <Badge variant={provider.hasKey ? "secondary" : "outline"}>{provider.hasKey ? "Key set" : provider.needsKey ? "No key" : "No key (optional)"}</Badge>
         <div className="ml-auto flex gap-2">
           {provider.hasKey && canStoreKeys && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild><Button type="button" size="sm" variant="ghost" disabled={remove.pending}>Remove key</Button></AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Remove the {provider.label} key?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    The saved key is deleted from this computer. A key set in the {keyVariable(provider.id)} environment variable stays in use.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction variant="destructive" onClick={() => { setResult(null); void remove.run({ provider: id }); }}>Remove key</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+              trigger={<Button type="button" size="sm" variant="ghost" disabled={remove.pending}>Remove key</Button>}
+              title={<>Remove the {provider.label} key?</>}
+              description={<>The saved key is deleted from this computer. A key set in the {keyVariable(provider.id)} environment variable stays in use.</>}
+              confirmLabel="Remove key"
+              destructive
+              pending={remove.pending}
+              onConfirm={() => { setResult(null); void remove.run({ provider: id }); }}
+            />
           )}
           <Button type="button" size="sm" variant="outline" disabled={!!why || test.pending} title={why ?? undefined}
             onClick={async () => { setResult(null); setResult((await test.run({ provider: id })) ?? null); }}>

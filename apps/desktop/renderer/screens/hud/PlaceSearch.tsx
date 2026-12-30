@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { limits } from "@quest3hud/schema/contract";
+import { LoadFailed } from "../../components/LoadFailed";
 import { useMutation, useOp } from "../../data/ops";
 import { SEARCH_DELAY_MS, emptySearch, formatCoordinates, searchReducer, searchStatus, waiting } from "./searchModel";
 
@@ -34,10 +35,7 @@ export function PlaceSearch() {
         {status === "pending" ? "Searching…" : status === "none" ? "No place found." : ""}
       </p>
       {status === "failed" && (
-        <div role="alert" className="flex items-center justify-between gap-3">
-          <p className="text-destructive">{found.error?.message}</p>
-          <Button variant="outline" size="sm" onClick={found.refresh}>Try again</Button>
-        </div>
+        <LoadFailed variant="inline" className="justify-between gap-3" message={found.error?.message ?? "The search did not work."} retry={found.refresh} />
       )}
       {status === "results" && (
         <ul className="flex flex-col gap-1" aria-label="Places found">

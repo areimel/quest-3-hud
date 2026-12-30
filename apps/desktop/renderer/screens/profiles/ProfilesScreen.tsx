@@ -1,8 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "../../components/EmptyState";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useOp } from "../../data/ops";
 import { useLinkStatus } from "../../hooks/useLinkStatus";
@@ -33,9 +32,7 @@ export default function ProfilesScreen({ itemId }: ScreenProps) {
       description={offline ? "Arrange widgets on the visor. The headset gets your changes when it reconnects." : "Arrange widgets on the visor."}
     >
       {failed ? (
-        <EmptyState icon={CircleAlert} message={error.message}>
-          <Button variant="outline" onClick={() => { list.refresh(); editor.refresh(); }}>Try again</Button>
-        </EmptyState>
+        <LoadFailed icon={CircleAlert} message={error.message} retry={() => { list.refresh(); editor.refresh(); }} />
       ) : (
         <div className="@container">
           <div className="grid items-start gap-4 @5xl:grid-cols-[13rem_minmax(0,1fr)]">

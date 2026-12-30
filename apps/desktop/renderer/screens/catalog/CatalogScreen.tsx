@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
+import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useMutation, useOp } from "../../data/ops";
 import type { ScreenProps } from "../types";
@@ -85,10 +86,8 @@ export default function CatalogScreen({ itemId, navigate }: ScreenProps) {
   return (
     <Screen title="Catalog" description="Objects saved by Scan mode." actions={actions || undefined}>
       {all.error && (
-        <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/50 px-3 py-2">
-          <p className="min-w-0 flex-1">{all.error.message}</p>
-          <Button size="sm" variant="outline" onClick={all.refresh}>Retry</Button>
-        </div>
+        <LoadFailed variant="inline" className="flex-nowrap justify-between gap-3 rounded-md border border-destructive/50 px-3 py-2"
+          message={all.error.message} retry={all.refresh} />
       )}
       {all.loading && (
         <div className={GRID}>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-52" />)}</div>

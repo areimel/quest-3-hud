@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useMutation } from "../../data/ops";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NameField } from "./NameField";
 import type { ProfileSummary } from "./types";
 
@@ -76,7 +76,8 @@ export function ProfileRow({ profile, selected, onSelect }: Props) {
         onOpenChange={(open) => !open && setConfirm(null)}
         title={confirm === "reset" ? `Reset "${name}"?` : `Delete "${name}"?`}
         description={confirm === "reset" ? "Your changes to this profile are discarded." : "It is removed from this PC and the headset."}
-        action={confirm === "reset" ? "Reset" : "Delete"}
+        confirmLabel={confirm === "reset" ? "Reset" : "Delete"}
+        destructive
         onConfirm={() => (confirm === "reset" ? reset.run({ profileId }) : remove.run({ profileId }))}
       />
     </li>

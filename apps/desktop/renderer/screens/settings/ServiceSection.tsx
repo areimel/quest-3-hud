@@ -1,6 +1,6 @@
 import { useOp } from "../../data/ops";
 import { useService } from "../../data/useService";
-import { SettingsCard, SettingsRow } from "./SettingsCard";
+import { SettingsCard, SettingsRow } from "../../components/SettingsCard";
 
 const Value = ({ children }: { children: string }) => <span className="font-mono text-xs break-all text-muted-foreground select-text">{children}</span>;
 

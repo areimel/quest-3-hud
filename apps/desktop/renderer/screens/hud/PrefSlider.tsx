@@ -1,5 +1,5 @@
 import { useDraft } from "../../data/useDraft";
-import { SettingsRow } from "../settings/SettingsCard";
+import { SettingsRow } from "../../components/SettingsCard";
 import type { SliderField } from "./prefsModel";
 
 interface Props {

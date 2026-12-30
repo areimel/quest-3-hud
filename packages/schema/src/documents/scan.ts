@@ -2,7 +2,7 @@
 // ScanEntry.CleanNotesAndTags. The headset's `imageFile` is never part of the body.
 import { z } from "zod";
 import { limits } from "../contract.ts";
-import { block, cleanTags, flat } from "../text.ts";
+import { block, cleanTags, flat, trim } from "../text.ts";
 import { clamp, cleanInteger, lineSchema, safeIdSchema } from "./shared.ts";
 
 const { maxNameLength, maxCategoryLength, maxSummaryLength, maxDetails, maxDetailLength } =
@@ -43,6 +43,15 @@ export const SCAN_EDITABLE_FIELDS = ["description", "notes", "tags"] as const;
 
 export function emptyScanDescription(): ScanDescription {
   return { name: "", category: "", summary: "", details: [] };
+}
+
+/** The title rule of the headset's catalog: the name, else the capitalised label. */
+export function scanTitle(scan: Pick<Scan, "label" | "description">): string {
+  const name = trim(scan.description.name);
+  if (name.length > 0) return name;
+  const label = trim(scan.label);
+  if (label.length > 0) return label.charAt(0).toUpperCase() + label.slice(1);
+  return "Unknown object";
 }
 
 export function cleanScanDescription(description: ScanDescription): ScanDescription {

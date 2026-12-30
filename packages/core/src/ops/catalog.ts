@@ -4,23 +4,14 @@ import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { limits } from "@quest3hud/schema/contract";
-import { cleanScan, scanSchema } from "@quest3hud/schema/documents/scan";
+import { cleanScan, scanSchema, scanTitle } from "@quest3hud/schema/documents/scan";
 import type { Scan } from "@quest3hud/schema/documents/scan";
 import { safeIdSchema } from "@quest3hud/schema/documents/shared";
-import { cleanTag, flat, lowerInvariant, trim } from "@quest3hud/schema/text";
+import { cleanTag, flat, lowerInvariant } from "@quest3hud/schema/text";
 import { confirmation } from "./confirmation.ts";
 import type { OpContext } from "./context.ts";
 import { OpError } from "./errors.ts";
 import { defineOp, defineOps } from "./types.ts";
-
-/** The title rule of the headset's catalog: the name, else the capitalised label. */
-export function scanTitle(scan: Pick<Scan, "label" | "description">): string {
-  const name = trim(scan.description.name);
-  if (name.length > 0) return name;
-  const label = trim(scan.label);
-  if (label.length > 0) return label.charAt(0).toUpperCase() + label.slice(1);
-  return "Unknown object";
-}
 
 const scanView = scanSchema.extend({
   hasPicture: z.boolean().describe("Whether this PC has the picture file."),
