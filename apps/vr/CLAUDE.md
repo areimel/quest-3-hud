@@ -27,7 +27,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `pair-mode.png` and `settings-pairing.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png` and `options-<section>-readings.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -37,11 +37,12 @@ Assets/Hud/
               tokens, profiles and group editing, AppState, JSON stores, widget logic,
               Visor/ (mode ids and rules), Scan/ (detections, target lock, scan timing, catalog,
               server request and reply), Layout/ToolPlane (camera image to tool layer),
-              Link/ (pairing payload and proof, messages, sockets, client, revisions and sync, QR decode)
+              Link/ (pairing payload and proof, messages, sockets, client, revisions and sync, QR decode),
+              Monitor/ (resource feed: catalog, samples, monitor, snapshot)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
               Ui/ (themed element factory), Visor/ (rails, materials, mesh subdivision, ray-caster),
-              Widgets/ (one file each), Services/,
+              Widgets/ (one file each), Services/, Monitor/ (resource sources, Skins/),
               Modes/ (IVisorMode, VisorModeRegistry, VisorModeHost),
               Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
               CatalogPanel, ScanSettingsPage, PairingSettingsPage,
@@ -59,6 +60,7 @@ Assets/Hud/
 - `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam.
 - `LinkService` (`HudApp.Link`) pairs with the PC companion and syncs content with it; the wire contract is `docs/companion/protocol.md`. It gets its files and socket from `LinkParts`, which tests fake.
 - `PairMode` reads the PC's QR code. It is not in `VisorModeRegistry`: `PairingSettingsPage` enters it, and it returns to the previous mode.
+- `ResourceService` (in `HudServices.CreateAll`) reads the headset once a second through an `IResourceSource` (`QuestResourceSource` on the headset, `SimulatedResourceSource` elsewhere) into `ResourceMonitor`, which keeps the resource feed: `Latest` (typed) and `Json`. The feed stays inside the app; `docs/resource-feed.md` describes it.
 - Saved scans and the server key live in the app's internal no-backup folder on the headset (`HudStorage`), never in `state.json`. The key is bound to the server it was typed for.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
 
@@ -67,7 +69,8 @@ Assets/Hud/
 - **Build the HUD from code.** The scene holds only the XR rig. Do not add HUD objects, prefabs or serialized references to scenes. Do not hand-edit `Hud.unity`; change `HudSceneBuilder` and run `tools/scene.sh`.
 - **One source of truth each.** Widgets exist in `WidgetRegistry`; services in `HudServices.CreateAll`; colours, fonts and timings come from `ThemeTokens`; elements are created through `Ui`; sections come from `SectionLayout` and the bend from `VisorSurface`. Never hard-code a colour, font, size or position in a widget.
 - **A new visor mode is one file** implementing `IVisorMode`, plus one line in `VisorModeRegistry`. It must leave nothing behind on `Exit` and draw nothing while suspended. A camera-based mode gets its feed from `CameraFeeds.Create`.
-- **A new widget is one file** deriving from `WidgetBase`, plus one registry line with its minimum size for each form it supports. **A new theme is one JSON file** (numeric file-name prefix sets its order). If a change needs more than that, fix the abstraction rather than working around it.
+- **A new widget is one file** deriving from `WidgetBase`, plus one registry line with its minimum size for each form it supports. Giving that line `options:` gives the widget an Options menu in edit mode. **A new theme is one JSON file** (numeric file-name prefix sets its order). If a change needs more than that, fix the abstraction rather than working around it.
+- **A new resource skin is one file** implementing `IResourceSkin`, plus one line in `ResourceSkins` and its name in the `skin` option of `hud-contract.json`. See `docs/resource-feed.md`.
 - **Widgets draw no cards or borders.** Do not call `Ui.Panel` (`WidgetHost` does). Align with `Ui.AnchorFor` / `Ui.AlignFor` and space with theme metrics. Opaque plates come only from `Ui.Dialog`.
 - **Put logic in `Hud.Core`** with tests; keep widgets thin. Widgets keep no state of their own beyond element references.
 - **Use wall-clock time** (`HudTime`) for anything time-based, so it survives pause and headset sleep.

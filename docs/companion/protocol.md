@@ -457,6 +457,8 @@ The PC applies the last two rules to its own input, so it never sends such a bod
 
 **The `list` option** of a notes widget is a list **name**. It is resolved by name, then by id, both ignoring case. If neither matches, the headset shows its first list and creates nothing. A side that renames a list must also change the `list` option in every profile that names it and send all of these documents in one message.
 
+**The `skin` and `show` options** of a `resources` widget. `skin` is one of the values listed in `hud-contract.json`. `show` is an `enumList`: ids of readings, also listed there, separated by commas with no spaces and no repeats. Empty or absent means all of them. On reading, unknown ids are ignored and a repeat is dropped; if no id is known, all readings are shown.
+
 **The last list** cannot be deleted; a tombstone for it is refused (6.4). **Order** of lists is not synced: the headset uses its own, the PC sorts by name ignoring case.
 
 ### 5.5 `timer`
