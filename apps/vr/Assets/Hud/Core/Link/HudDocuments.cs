@@ -43,6 +43,19 @@ namespace Hud.Core
             }
         }
 
+        /// <summary>
+        /// The picture metadata a scan goes out with: that of its file, else what the PC announced for a
+        /// download still to come. Without it the PC would drop its reference to the picture.
+        /// </summary>
+        /// <param name="lacking">By scan id; may be null.</param>
+        public static ScanPictureInfo PictureToSend(ScanEntry entry, Func<ScanEntry, ScanPictureInfo> fromFile,
+            IReadOnlyDictionary<string, ScanPictureInfo> lacking)
+        {
+            ScanPictureInfo info = string.IsNullOrEmpty(entry.ImageFile) ? null : fromFile(entry);
+            if (info == null && lacking != null) lacking.TryGetValue(entry.Id, out info);
+            return info;
+        }
+
         public static JObject Write(Profile profile)
         {
             // A new object all the way down: Normalise must not touch the profile in use.

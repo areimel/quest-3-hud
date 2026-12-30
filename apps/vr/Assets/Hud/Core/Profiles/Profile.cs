@@ -132,7 +132,8 @@ namespace Hud.Core
 
         static string FreeId(string section, HashSet<string> used)
         {
-            string stem = "g-" + (section ?? "").ToLowerInvariant();
+            // Room for the number within the contract's id length, as the PC leaves it.
+            string stem = LineText.Truncate("g-" + (section ?? "").ToLowerInvariant(), LinkLimits.MaxGroupIdLength - 4);
             string id = stem;
             for (int n = 2; used.Contains(id); n++) id = stem + "-" + n;
             return id;

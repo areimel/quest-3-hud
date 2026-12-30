@@ -21,7 +21,10 @@ namespace Hud.Core
         /// <summary>Also chooses another active profile if it was this one.</summary>
         bool DeleteProfile(string id);
 
-        /// <summary>The list as stored, which may have another name; null if it cannot be stored.</summary>
+        /// <summary>
+        /// The list as stored, null if it cannot be stored. Its name is as sent, so it may clash until the
+        /// caller has run <see cref="NotesBook.MakeNamesUnique"/>.
+        /// </summary>
         NoteList ApplyNotes(NoteList list);
         bool DeleteNotes(string id);
 

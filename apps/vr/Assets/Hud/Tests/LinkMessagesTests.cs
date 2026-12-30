@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 using Hud.Core;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -93,6 +97,85 @@ namespace Hud.Tests
         {
             LinkMessage message;
             Assert.AreEqual(LinkRead.UnknownType, LinkMessages.Read("{\"type\":\"sync.later\"}", out message));
+        }
+
+        /// <summary>How messages were written before: indented, parsed again, then written compact.</summary>
+        static string WrittenInThreePasses(LinkMessage message)
+        {
+            JObject json;
+            Assert.IsTrue(LinkMessages.TryParseObject(HudJson.Write<LinkMessage>(message), out json));
+            return json.ToString(Formatting.None);
+        }
+
+        /// <summary>Values whose text could differ between one pass and three.</summary>
+        static JObject AwkwardBody()
+        {
+            return new JObject
+            {
+                ["Mixed Case"] = "\"quoted\" \\ / \n \t \u0001 \u2028 <a&b> é € 😀",
+                ["date"] = DateLike,
+                ["when"] = new DateTime(2026, 12, 30, 10, 0, 0, DateTimeKind.Utc),
+                ["nothing"] = JValue.CreateNull(),
+                ["flags"] = new JArray(true, false),
+                ["empty"] = new JObject(),
+                ["whole"] = long.MaxValue,
+                ["floats"] = new JArray(0f, -0f, 1f, 0.1f, 0.87f, 1f / 3f, 1e-7f, 1e7f, 123456789f, 1e16f,
+                    float.MaxValue, float.Epsilon, float.NaN, float.PositiveInfinity),
+                ["doubles"] = new JArray(0.1, 2.0, 1e-7, 1e21)
+            };
+        }
+
+        static IEnumerable<LinkMessage> OneOfEachType()
+        {
+            var rev = new Revision(5, "pc_ffeeddccbbaa9988");
+            var manifest = new ManifestMessage();
+            manifest.Docs["scan/AbC"] = rev;
+            var docs = new DocsMessage { Seq = 3 };
+            docs.Docs.Add(new LinkDocument { Id = "notes/bench", Rev = rev, Body = AwkwardBody() });
+            docs.Docs.Add(new LinkDocument { Id = "scan/a1", Rev = rev, Deleted = true });
+            var reject = new RejectMessage { Seq = 4 };
+            reject.Docs.Add(new RejectedDocument { Id = "timer", Rev = rev, Code = RejectCodes.Invalid, Message = "no" });
+
+            return new LinkMessage[]
+            {
+                new HelloMessage { Mode = "session", DeviceId = "hs_0011223344556677", DeviceName = "Quest é" },
+                new ChallengeMessage { Protocol = 1, PcName = "PC" },
+                new ChallengeMessage { Protocol = 1, CodeSalt = "salt" },
+                new AuthMessage { Proof = "proof" },
+                new WelcomeMessage { Proof = "proof", Addresses = new List<string> { "192.168.1.2" }, Port = 8787 },
+                new PingMessage { SentMs = -9007199254740991L },
+                new PongMessage { SentMs = 9, PcMs = 9007199254740991L },
+                manifest,
+                docs,
+                new DoneMessage { Count = 2 },
+                reject,
+                new AckMessage { Seq = 4 },
+                new PicturesWantMessage { Ids = new List<string> { "a1" } },
+                new UnpairMessage(),
+                new ErrorMessage { Code = "internal", Message = "x" },
+                new ErrorMessage { Code = "busy", Message = "x", AttemptsLeft = 0, ProtocolMin = 1, ProtocolMax = 2 }
+            };
+        }
+
+        [Test]
+        public void EveryMessageIsWrittenAsBefore()
+        {
+            foreach (LinkMessage message in OneOfEachType())
+                Assert.AreEqual(WrittenInThreePasses(message), LinkMessages.Write(message), message.Type);
+        }
+
+        [Test]
+        public void ABodyIsMeasuredAsItIsWritten()
+        {
+            JObject body = AwkwardBody();
+            body["halves"] = "\uD800 \uDC00 \uD800";
+            var sent = new DocsMessage { Seq = 1 };
+            sent.Docs.Add(new LinkDocument { Id = "timer", Rev = new Revision(1, "pc_ffeeddccbbaa9988"), Body = body });
+
+            int withBody = Encoding.UTF8.GetByteCount(LinkMessages.Write(sent));
+            sent.Docs[0].Body = new JObject();
+            int withEmptyBody = Encoding.UTF8.GetByteCount(LinkMessages.Write(sent));
+            Assert.AreEqual(withBody - withEmptyBody + "{}".Length, LinkWire.BodyBytes(body));
         }
 
         [Test]

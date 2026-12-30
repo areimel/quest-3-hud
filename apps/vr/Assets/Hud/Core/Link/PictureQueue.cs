@@ -17,17 +17,25 @@ namespace Hud.Core
     /// <summary>
     /// Which scan pictures still have to travel, one at a time (protocol 5.8). Uploads are what the PC
     /// asked for on this link; it asks again on the next. Downloads are remembered until they succeed or
-    /// prove impossible, because a scan's document is not sent again just for its picture.
+    /// prove impossible, because a scan's document is not sent again just for its picture. A failed one is
+    /// tried again a few times, after a pause that grows while nothing gets through.
     /// </summary>
     public sealed class PictureQueue
     {
         /// <summary>So that one picture that keeps failing cannot go round and round.</summary>
         public const int MaxAttemptsPerLink = 3;
+        /// <summary>The pause after a first failure; it doubles with each further one.</summary>
+        public const long FirstRetryDelayMs = 5000;
+        public const long MaxRetryDelayMs = 60000;
 
         readonly Dictionary<string, int> failed = new Dictionary<string, int>(StringComparer.Ordinal);
+        readonly Dictionary<string, int> failedUploads = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly Dictionary<string, ScanPictureInfo> lacking;
-        readonly List<string> uploads = new List<string>();
+        readonly Queue<string> uploads = new Queue<string>();
+        readonly HashSet<string> pendingUploads = new HashSet<string>(StringComparer.Ordinal);
         readonly List<string> downloads = new List<string>();
+        long pausedFrom, pausedUntil;
+        int failuresInARow;
 
         /// <param name="lacking">As saved in an earlier run; null for none.</param>
         public PictureQueue(Dictionary<string, ScanPictureInfo> lacking = null)
@@ -40,6 +48,9 @@ namespace Hud.Core
 
         /// <summary>To save: what is not on the headset yet, by scan id.</summary>
         public Dictionary<string, ScanPictureInfo> Lacking { get { return lacking; } }
+
+        /// <summary>Says whether a scan is in the catalog; uploads of others are dropped. Null takes all.</summary>
+        public Predicate<string> IsKnown { get; set; }
 
         /// <summary><see cref="Lacking"/> differs from the file. Whoever saves it clears this.</summary>
         public bool Unsaved { get; set; }
@@ -54,15 +65,28 @@ namespace Hud.Core
         public void LinkDown()
         {
             uploads.Clear();
+            pendingUploads.Clear();
             downloads.Clear();
             failed.Clear();
+            failedUploads.Clear();
+            Resume();
         }
 
-        /// <summary>The PC wants these.</summary>
+        /// <summary>The PC wants these. No more than a full catalog waits at once.</summary>
         public void Upload(IEnumerable<string> ids)
         {
             foreach (string id in ids)
-                if (!uploads.Contains(id)) uploads.Add(id);
+            {
+                if (!ProfileStore.IsSafeId(id) || (IsKnown != null && !IsKnown(id))) continue;
+                int times;
+                if (failedUploads.TryGetValue(id, out times) && times >= MaxAttemptsPerLink) continue;
+                Enqueue(id);
+            }
+        }
+
+        void Enqueue(string id)
+        {
+            if (pendingUploads.Count < ScanCatalog.MaxEntries && pendingUploads.Add(id)) uploads.Enqueue(id);
         }
 
         public void Download(string id, ScanPictureInfo info)
@@ -77,12 +101,31 @@ namespace Hud.Core
         public bool TryNext(out string id, out bool upload)
         {
             upload = downloads.Count == 0;
-            List<string> from = upload ? uploads : downloads;
             id = null;
-            if (from.Count == 0) return false;
-            id = from[0];
-            from.RemoveAt(0);
-            return true;
+            if (!upload)
+            {
+                id = downloads[0];
+                downloads.RemoveAt(0);
+            }
+            else if (uploads.Count > 0)
+            {
+                id = uploads.Dequeue();
+                pendingUploads.Remove(id);
+            }
+            return id != null;
+        }
+
+        /// <summary>As above, but nothing while the pause after a failure lasts.</summary>
+        public bool TryNext(long nowMs, out string id, out bool upload)
+        {
+            // A clock that went back before the failure ends the pause rather than stretching it.
+            if (nowMs >= pausedFrom && nowMs < pausedUntil)
+            {
+                id = null;
+                upload = false;
+                return false;
+            }
+            return TryNext(out id, out upload);
         }
 
         public static PictureAnswer Judge(long status)
@@ -104,10 +147,55 @@ namespace Hud.Core
             if (times < MaxAttemptsPerLink && !downloads.Contains(id)) downloads.Add(id);
         }
 
+        /// <summary><see cref="Retry(string)"/>, and a pause before anything else is tried.</summary>
+        public void Retry(string id, long nowMs)
+        {
+            if (!lacking.ContainsKey(id)) return;
+            Pause(nowMs);
+            Retry(id);
+        }
+
+        /// <summary>
+        /// An upload did not get through: it goes to the back of the queue after a pause, a few times a
+        /// link.
+        /// </summary>
+        public void RetryUpload(string id, long nowMs)
+        {
+            Pause(nowMs);
+            int times;
+            failedUploads.TryGetValue(id, out times);
+            failedUploads[id] = ++times;
+            if (times < MaxAttemptsPerLink) Enqueue(id);
+        }
+
+        /// <summary>An upload arrived.</summary>
+        public void Sent(string id)
+        {
+            failedUploads.Remove(id);
+            Resume();
+        }
+
         /// <summary>It arrived, or fetching it again would not help.</summary>
         public void Forget(string id)
         {
             if (lacking.Remove(id)) Unsaved = true;
+            failed.Remove(id);
+            Resume();
+        }
+
+        void Pause(long nowMs)
+        {
+            long delay = FirstRetryDelayMs;
+            for (int i = 0; i < failuresInARow && delay < MaxRetryDelayMs; i++) delay *= 2;
+            failuresInARow++;
+            pausedFrom = nowMs;
+            pausedUntil = nowMs + Math.Min(delay, MaxRetryDelayMs);
+        }
+
+        void Resume()
+        {
+            failuresInARow = 0;
+            pausedFrom = pausedUntil = 0;
         }
 
         /// <summary>True only for exactly the bytes the scan's document promised.</summary>

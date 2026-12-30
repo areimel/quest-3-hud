@@ -28,6 +28,9 @@ namespace Hud.Core
             };
         }
 
+        /// <summary>True while a time of the timer means something: it is counting, or an alert has a due time.</summary>
+        public static bool HoldsTime(TimerState timer) { return timer.Running || timer.AlertDueUtcMs > 0; }
+
         /// <summary>How far the clock offset of two connections may move one finish time.</summary>
         public const long AlertJitterMs = 1000;
 

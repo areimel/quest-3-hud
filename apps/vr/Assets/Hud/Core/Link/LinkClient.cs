@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace Hud.Core
@@ -210,7 +211,8 @@ namespace Hud.Core
             LinkMessage message;
             LinkRead read = LinkMessages.Read(text, out message);
             if (read == LinkRead.UnknownType) return;
-            if (read == LinkRead.Bad || (message is DocsMessage docs && docs.Docs.Count > LinkProtocol.MaxDocumentsPerMessage))
+            if (read == LinkRead.Bad || (message is DocsMessage docs
+                && (docs.Docs.Count > LinkProtocol.MaxDocumentsPerMessage || RepeatsAnId(docs.Docs))))
                 Fail(LinkErrors.BadMessage);
             else if (message is PongMessage pong) HandlePong(pong, nowMs, utcMs);
             else if (message is ErrorMessage error)
@@ -220,6 +222,14 @@ namespace Hud.Core
                 tookDocuments = message is DocsMessage;
                 Received?.Invoke(message);
             }
+        }
+
+        static bool RepeatsAnId(List<LinkDocument> documents)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (LinkDocument document in documents)
+                if (!seen.Add(document.Id)) return true;
+            return false;
         }
 
         void HandlePong(PongMessage pong, long nowMs, long utcMs)

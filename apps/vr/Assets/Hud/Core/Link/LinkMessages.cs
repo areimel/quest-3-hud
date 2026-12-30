@@ -141,12 +141,7 @@ namespace Hud.Core
         const long MaxInteger = 9007199254740991L;    // 2^53 - 1
 
         /// <summary>Compact JSON with the property names and enum spelling of <see cref="HudJson"/>.</summary>
-        public static string Write(LinkMessage message)
-        {
-            JObject json;
-            TryParseObject(HudJson.Write<LinkMessage>(message), out json);
-            return json.ToString(Formatting.None);
-        }
+        public static string Write(LinkMessage message) { return LinkWire.Text(message); }
 
         /// <summary>
         /// Parses one JSON object, leaving text that looks like a date as text. Use it for anything read
@@ -348,7 +343,10 @@ namespace Hud.Core
         {
             var json = token as JObject;
             if (json == null) { ok = false; return null; }
-            return new Revision(Number(json, "t", 0, Revision.MaxTime, ref ok), Text(json, "d", ref ok));
+            string d = Text(json, "d", ref ok);
+            // As on the PC: a revision from no known kind of device makes the whole message bad.
+            if (!LinkProof.IsDeviceId(d, LinkProof.HeadsetPrefix) && !LinkProof.IsDeviceId(d, LinkProof.PcPrefix)) ok = false;
+            return new Revision(Number(json, "t", 0, Revision.MaxTime, ref ok), d);
         }
 
         static List<string> Texts(JObject json, string name, int max, ref bool ok)

@@ -51,6 +51,53 @@ namespace Hud.Tests
             Assert.Greater(Revision.Compare(back.Rev, arriving), 0);
         }
 
+        void HoldAlphaAndBeta()
+        {
+            content.State.Notes.Apply("alpha", "Alpha", null);
+            content.State.Notes.Apply("beta", "Beta", null);
+            GoLive();
+        }
+
+        string ListName(string id) { return content.State.Notes.Lists.Single(l => l.Id == id).Name; }
+
+        [Test]
+        public void ANameFreedByARenameInTheSameMessageCanBeTaken()
+        {
+            HoldAlphaAndBeta();
+            SayDocs(Doc("notes/alpha", LinkNow + 1, Notes("alpha", "Beta")),
+                Doc("notes/beta", LinkNow + 1, Notes("beta", "Gamma")));
+            Run(100);
+            Assert.AreEqual("Beta", ListName("alpha"));
+            Assert.AreEqual("Gamma", ListName("beta"));
+            Assert.IsEmpty(SentDocs());
+            Assert.IsEmpty(SentRejects());
+            Assert.AreEqual(Pc, edits.Index.Find("notes/alpha").Rev.D);
+        }
+
+        [Test]
+        public void ANameFreedByADeleteInTheSameMessageCanBeTaken()
+        {
+            HoldAlphaAndBeta();
+            SayDocs(Gone("notes/beta", LinkNow + 1), Doc("notes/alpha", LinkNow + 1, Notes("alpha", "Beta")));
+            Run(100);
+            Assert.AreEqual("Beta", ListName("alpha"));
+            Assert.IsFalse(content.State.Notes.Lists.Any(l => l.Id == "beta"));
+            Assert.IsTrue(edits.Index.Find("notes/beta").Deleted);
+            Assert.IsEmpty(SentDocs());
+        }
+
+        [Test]
+        public void TwoListsOfOneMessageThatClashAreRepaired()
+        {
+            HoldAlphaAndBeta();
+            SayDocs(Doc("notes/alpha", LinkNow + 1, Notes("alpha", "Same")),
+                Doc("notes/beta", LinkNow + 1, Notes("beta", "same")));
+            Run(100);
+            Assert.AreEqual("Same", ListName("alpha"));
+            Assert.AreEqual("same 2", ListName("beta"));
+            Assert.AreEqual("notes/beta", SentDocs().Single().Id);
+        }
+
         [Test]
         public void ABadDocumentIsRefusedAndTheRestApplied()
         {

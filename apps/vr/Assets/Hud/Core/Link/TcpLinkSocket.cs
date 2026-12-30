@@ -27,6 +27,8 @@ namespace Hud.Core
         // Pongs come from the read loop and everything else from the write loop.
         private readonly SemaphoreSlim writeLock = new SemaphoreSlim(1, 1);
         private readonly byte[] received = new byte[8192];
+        // Frame headers. Only the one receive loop reads them.
+        private readonly byte[] head = new byte[8];
         private int start;
         private int end;
         private TcpClient client;
@@ -115,7 +117,6 @@ namespace Hud.Core
 
         protected override async Task<Chunk> ReadAsync(byte[] buffer, CancellationToken token)
         {
-            var head = new byte[8];
             while (true)
             {
                 if (remaining > 0 || (inMessage && final))

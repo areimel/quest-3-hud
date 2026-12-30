@@ -40,6 +40,21 @@ namespace Hud.Core
         /// </summary>
         public NoteList Apply(string id, string name, IList<NoteLine> lines)
         {
+            var list = Put(id, name, lines);
+            if (list != null)
+            {
+                MakeNamesUnique(new List<NoteList> { list });
+            }
+
+            return list;
+        }
+
+        /// <summary>
+        /// <see cref="Apply"/> without the number: the name may clash until <see cref="MakeNamesUnique"/>
+        /// is called, once every list that arrived with it is in place.
+        /// </summary>
+        public NoteList Put(string id, string name, IList<NoteLine> lines)
+        {
             if (string.IsNullOrWhiteSpace(id))
             {
                 return null;
@@ -52,12 +67,6 @@ namespace Hud.Core
                 cleaned = list != null ? list.Name : FallbackListName;
             }
 
-            cleaned = LineText.Unique(cleaned, " ", MaxNameLength, candidate =>
-            {
-                var holder = Find(candidate);
-                return holder != null && holder != list;
-            });
-
             var kept = CleanLines(lines, list);
             if (list == null)
             {
@@ -68,6 +77,38 @@ namespace Hud.Core
             list.Name = cleaned;
             list.Lines = kept;
             return list;
+        }
+
+        /// <summary>
+        /// Gives a number to each arrived list whose name is taken. Lists that did not arrive keep their
+        /// names; among the arrived ones the earlier keeps a name two of them have.
+        /// </summary>
+        public void MakeNamesUnique(List<NoteList> arrived)
+        {
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var list in Lists)
+            {
+                if (list != null && !arrived.Contains(list))
+                {
+                    taken.Add(list.Name);
+                }
+            }
+
+            // Every free name is claimed first, so that no number can take one.
+            var clashing = new List<NoteList>();
+            foreach (var list in arrived)
+            {
+                if (!taken.Add(list.Name))
+                {
+                    clashing.Add(list);
+                }
+            }
+
+            foreach (var list in clashing)
+            {
+                list.Name = LineText.Unique(list.Name, " ", MaxNameLength, taken.Contains);
+                taken.Add(list.Name);
+            }
         }
 
         /// <summary>Like <see cref="RemoveList"/>, for a list the PC app has deleted.</summary>

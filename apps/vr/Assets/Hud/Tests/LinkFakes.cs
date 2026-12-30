@@ -174,7 +174,14 @@ namespace Hud.Tests
             }
         }
 
-        public ScanPictureInfo PictureOf(ScanEntry entry) { return null; }
+        /// <summary>What reading any picture file gives; null as when it cannot be read.</summary>
+        public ScanPictureInfo FilePicture;
+        public readonly Dictionary<string, ScanPictureInfo> Lacking = new Dictionary<string, ScanPictureInfo>();
+
+        public ScanPictureInfo PictureOf(ScanEntry entry)
+        {
+            return HudDocuments.PictureToSend(entry, _ => FilePicture, Lacking);
+        }
         public bool SaveProfile(Profile profile) { return !DiskFull && Profiles.Save(profile); }
         public bool ResetProfile(string id) { return Profiles.Reset(id); }
 
@@ -185,7 +192,7 @@ namespace Hud.Tests
             return true;
         }
 
-        public NoteList ApplyNotes(NoteList list) { return State.Notes.Apply(list.Id, list.Name, list.Lines); }
+        public NoteList ApplyNotes(NoteList list) { return State.Notes.Put(list.Id, list.Name, list.Lines); }
         public bool DeleteNotes(string id) { return State.Notes.RemoveById(id); }
         public void ApplyTimer(TimerState timer) { State.Timer = timer; }
         public void ApplyWeather(WeatherSettings weather) { State.Weather = weather; }

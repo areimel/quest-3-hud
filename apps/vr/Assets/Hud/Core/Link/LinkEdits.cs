@@ -20,6 +20,12 @@ namespace Hud.Core
     /// </summary>
     public sealed class LinkEdits
     {
+        /// <summary>
+        /// The link time given to a change found at startup, so that <see cref="Revision.Next"/> yields
+        /// the smallest revision that beats the one it was based on.
+        /// </summary>
+        const long AtStartup = 1;
+
         readonly ShippedProfiles shipped;
         readonly Func<HudContent> content;
         readonly HashSet<string> markedScans = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -29,7 +35,7 @@ namespace Hud.Core
         /// <param name="index">Normalised already. Used and changed from here on.</param>
         /// <param name="stateLost">The file with notes, timer and preferences was missing or unreadable.</param>
         public LinkEdits(SyncIndex index, StoredIndex stored, bool stateLost, ShippedProfiles shipped,
-            Func<HudContent> content, long utcNowMs)
+            Func<HudContent> content)
         {
             Index = index;
             this.shipped = shipped;
@@ -46,7 +52,9 @@ namespace Hud.Core
                 if (hash == null) continue;
                 if (stored == StoredIndex.Unreadable || (stateLost && IsInState(id)))
                     index.Accept(id, Revision.Untouched(index.DeviceId), false, hash);
-                else index.Observe(id, hash, LinkTime(utcNowMs), index.DeviceId);
+                // The index is saved after the content, so a mismatch may be the PC's edit that arrived
+                // just before the app was killed. Stamped as made now, it would beat a later one there.
+                else index.Observe(id, hash, AtStartup, index.DeviceId);
             }
             Finish(now);
         }
@@ -58,6 +66,9 @@ namespace Hud.Core
 
         /// <summary>The index differs from the file. Whoever saves it clears this.</summary>
         public bool Unsaved { get; set; }
+
+        /// <summary>A delete was recorded that the file may not hold yet. Whoever saves it clears this.</summary>
+        public bool TombstoneUnsaved { get; set; }
 
         /// <summary>Something was marked since the last <see cref="Take"/>.</summary>
         public bool Pending { get { return stateMarked || profilesMarked || markedScans.Count > 0; } }
@@ -127,7 +138,11 @@ namespace Hud.Core
             foreach (var pair in Index.Docs)
                 if (!pair.Value.Deleted && IsMarked(pair.Key) && !present.Contains(pair.Key)) gone.Add(pair.Key);
             foreach (string id in gone)
-                if (Index.ObserveDelete(id, linkNow, Index.DeviceId)) changed.Add(id);
+                if (Index.ObserveDelete(id, linkNow, Index.DeviceId))
+                {
+                    changed.Add(id);
+                    TombstoneUnsaved = true;
+                }
 
             if (stateMarked) TimerSeen();
             ClearMarks();

@@ -291,6 +291,21 @@ namespace Hud.Tests
             Assert.AreEqual(2, received.Count);
         }
 
+        [Test]
+        public void AMessageThatRepeatsAnIdEndsTheLink()
+        {
+            link.Start(Target(LinkModes.Resume, First));
+            Run(500);
+            FakeTransport used = pc.Link;
+            var docs = new DocsMessage { Seq = 1 };
+            foreach (string id in new[] { "notes/a", "notes/A" })
+                docs.Docs.Add(new LinkDocument { Id = id, Rev = new Revision(StartUtc, FakePc.Id), Deleted = true });
+            pc.Say(docs);
+            Run(50);
+            Assert.AreEqual(LinkClose.BadMessage, used.ClosedWith);
+            Assert.IsEmpty(received);
+        }
+
         [TestCase(LinkClose.Replaced)]
         [TestCase(LinkClose.Unpaired)]
         public void SomeCloseCodesEndTheRetries(int code)

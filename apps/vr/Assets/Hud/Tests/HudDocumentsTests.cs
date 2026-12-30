@@ -44,6 +44,18 @@ namespace Hud.Tests
   ""notes"": ""Left drawer.\nNeeds sharpening."", ""tags"": [""tool"", ""bench""],
   ""picture"": { ""sha256"": ""75dc4d75228f62d8d9f134cef2af43d444a0bbbc3a103709aa1c8476c8f19412"", ""bytes"": 48211 } }";
 
+        [Test]
+        public void ANullOptionCountsAsAbsent()
+        {
+            JObject body = Parse(ProfileExample);
+            var options = (JObject)body["groups"][0]["widgets"][0]["options"];
+            options["gone"] = JValue.CreateNull();
+            for (int i = 1; i < LinkLimits.MaxOptions; i++) options["k" + i] = "v";   // the most allowed
+            Profile read = Value(HudDocuments.ReadProfile("profile/desk", body, null, null));
+            Assert.IsFalse(read.Groups[0].Widgets[0].Options.ContainsKey("gone"));
+            Assert.AreEqual(LinkLimits.MaxOptions, read.Groups[0].Widgets[0].Options.Count);
+        }
+
         static JObject Parse(string json)
         {
             JObject body;

@@ -23,6 +23,7 @@ namespace Hud
         string root, deviceId;      // root is null without a link
         byte[] httpKey;
         int session;                // moves on with every link, so a late reply knows it is stale
+        long clock;                 // the PC's time at the last tick
 
         /// <param name="stored">Told the id of a scan whose picture has just been saved.</param>
         public LinkPictures(CatalogService catalog, PictureQueue queue, Action<string> stored)
@@ -30,6 +31,7 @@ namespace Hud
             this.catalog = catalog;
             this.queue = queue;
             this.stored = stored;
+            queue.IsKnown = id => catalog.Find(id) != null;
         }
 
         public void LinkUp(string address, int port, string asDevice, byte[] deviceSecret)
@@ -57,7 +59,8 @@ namespace Hud
         {
             string id;
             bool upload;
-            if (root == null || inFlight != null || !queue.TryNext(out id, out upload)) return;
+            clock = linkNow;
+            if (root == null || inFlight != null || !queue.TryNext(linkNow, out id, out upload)) return;
             if (upload) Upload(id, linkNow);
             else Download(id, linkNow);
         }
@@ -68,8 +71,9 @@ namespace Hud
             if (!ScanCatalogStore.IsPicture(jpeg)) return;      // no longer here: the PC asks again another time
             Send(UnityWebRequest.kHttpVerbPUT, id, jpeg, linkNow, (status, _) =>
             {
-                if (status != 204 && status != 200) Report(id, "was not accepted", status);
-            });
+                if (status == 204 || status == 200) queue.Sent(id);
+                else Report(id, "was not accepted", status);
+            }, () => queue.RetryUpload(id, clock));
         }
 
         void Download(string id, long linkNow)
@@ -88,14 +92,14 @@ namespace Hud
                         Report(id, "is not on the PC", status);
                         break;
                     case PictureAnswer.TryAgain:
-                        queue.Retry(id);
+                        queue.Retry(id, clock);
                         Report(id, "was not sent", status);
                         break;
                     default:
                         Take(id, jpeg, status);
                         break;
                 }
-            });
+            }, () => queue.Retry(id, clock));
         }
 
         void Take(string id, byte[] jpeg, long status)
@@ -113,7 +117,7 @@ namespace Hud
             }
             else
             {
-                queue.Retry(id);        // a full disk, for example
+                queue.Retry(id, clock); // a full disk, for example
                 Report(id, "could not be stored", status);
             }
         }
@@ -123,8 +127,11 @@ namespace Hud
             Debug.LogWarning("[HUD] Link: the picture of scan " + id + " " + what + " (" + status + ")");
         }
 
-        /// <summary><paramref name="done"/> gets the status and body; it is not called without an answer.</summary>
-        void Send(string method, string id, byte[] body, long linkNow, Action<long, byte[]> done)
+        /// <summary>
+        /// <paramref name="done"/> gets the status and body of an answer; <paramref name="failed"/> is called
+        /// instead when none came.
+        /// </summary>
+        void Send(string method, string id, byte[] body, long linkNow, Action<long, byte[]> done, Action failed)
         {
             string path = "/v1/scans/" + id + "/picture";
             var request = new UnityWebRequest(root + path, method);
@@ -162,14 +169,18 @@ namespace Hud
                     if (mine != session) return;        // the link it belonged to is gone
                     inFlight = null;
                     if (answered) done(status, received);
-                    else queue.LinkDown();              // no network, so the rest waits for the next link
+                    else
+                    {
+                        failed();                       // this one is tried again; the rest stay queued
+                        Report(id, "did not get through", status);
+                    }
                 };
             }
             catch (InvalidOperationException e)     // for example plain HTTP in a build that forbids it
             {
                 request.Dispose();
                 inFlight = null;
-                queue.LinkDown();
+                queue.LinkDown();       // every request would be refused the same way
                 Debug.LogWarning("[HUD] Link: picture request refused: " + e.GetType().Name);
             }
         }

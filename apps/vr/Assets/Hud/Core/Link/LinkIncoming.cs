@@ -30,6 +30,9 @@ namespace Hud.Core
         /// <summary>Scan documents whose change is not on disk yet; a delete has no scan.</summary>
         readonly List<KeyValuePair<LinkDocument, IncomingScan>> unsaved =
             new List<KeyValuePair<LinkDocument, IncomingScan>>();
+        /// <summary>Note lists in place whose names are not yet checked against each other.</summary>
+        readonly List<(LinkDocument Doc, NoteList Wanted, NoteList Stored)> arrivedLists =
+            new List<(LinkDocument Doc, NoteList Wanted, NoteList Stored)>();
 
         public LinkIncoming(LinkEdits edits, ILinkContent target, ShippedProfiles shipped)
         {
@@ -47,6 +50,7 @@ namespace Hud.Core
             result = new IncomingResult();
             linkNow = edits.LinkTime(utcNowMs);
             unsaved.Clear();
+            arrivedLists.Clear();
             bool saved;
             try
             {
@@ -56,6 +60,7 @@ namespace Hud.Core
                     else if (doc.Deleted) Delete(doc);
                     else Upsert(doc);
                 }
+                SettleNotes();
             }
             finally
             {
@@ -92,8 +97,8 @@ namespace Hud.Core
                     var notes = HudDocuments.ReadNotes(doc.Id, doc.Body);
                     if (!IsWanted(doc, notes)) break;
                     NoteList applied = target.ApplyNotes(notes.Value);
-                    if (applied != null && HudDocuments.WasRenamed(notes.Value, applied)) SendBack(doc);
-                    else Settle(doc, applied != null);
+                    if (applied != null) arrivedLists.Add((doc, notes.Value, applied));
+                    else Settle(doc, false);
                     break;
 
                 case DocumentIds.Timer:
@@ -124,6 +129,23 @@ namespace Hud.Core
                         unsaved.Add(new KeyValuePair<LinkDocument, IncomingScan>(doc, scan.Value));
                     else Settle(doc, false);
                     break;
+            }
+        }
+
+        /// <summary>
+        /// Names are checked once, against what the whole message leaves: one document may free the name
+        /// another takes, by a rename or a delete.
+        /// </summary>
+        void SettleNotes()
+        {
+            if (arrivedLists.Count == 0) return;
+            var stored = new List<NoteList>(arrivedLists.Count);
+            foreach (var list in arrivedLists) stored.Add(list.Stored);
+            target.Content.State.Notes.MakeNamesUnique(stored);
+            foreach (var list in arrivedLists)
+            {
+                if (HudDocuments.WasRenamed(list.Wanted, list.Stored)) SendBack(list.Doc);
+                else Settle(list.Doc, true);
             }
         }
 

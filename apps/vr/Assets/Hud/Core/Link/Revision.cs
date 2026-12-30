@@ -12,7 +12,9 @@ namespace Hud.Core
         /// <summary>A later time than this (year 2100) is invalid.</summary>
         public const long MaxTime = 4102444800000L;
 
-        /// <summary>How far ahead of link time an incoming revision may be (protocol section 11).</summary>
+        /// <summary>
+        /// How far ahead of link time, or of the revision already held, an incoming one may be (protocol 6.5).
+        /// </summary>
         public const long MaxFutureSkewMs = 10 * 60 * 1000;
 
         public long T { get; set; }
@@ -45,6 +47,27 @@ namespace Hud.Core
             // Compared before adding one, so that a huge stored time cannot overflow.
             long after = previous == null ? now : previous.T >= MaxTime ? MaxTime : Math.Max(now, previous.T + 1);
             return new Revision(Math.Min(after, MaxTime), device);
+        }
+
+        /// <summary>
+        /// True when a side holding <paramref name="held"/> (null for nothing) refuses
+        /// <paramref name="incoming"/>: it is more than 10 minutes ahead of both link time and the held one
+        /// (protocol 6.5). A held revision that is itself in the future therefore still accepts the next edit.
+        /// </summary>
+        public static bool IsTooFarAhead(Revision incoming, Revision held, long linkNow)
+        {
+            return incoming.T - MaxFutureSkewMs > Math.Max(linkNow, held == null ? 0 : held.T);
+        }
+
+        /// <summary>
+        /// The revision to store in place of <paramref name="mine"/> when the peer, which holds
+        /// <paramref name="theirs"/>, would refuse it (protocol 6.5); null when it can stay. Whoever made
+        /// <paramref name="mine"/>, the new one is this device's. Never lowers a revision that the peer
+        /// holds too or has gone past, and never applies on both sides at once.
+        /// </summary>
+        public static Revision Repaired(Revision mine, Revision theirs, long linkNow, string device)
+        {
+            return IsTooFarAhead(mine, theirs, linkNow) ? Next(theirs, linkNow, device) : null;
         }
 
         /// <summary>By time, then by device id code unit by code unit; null is older than anything.</summary>
