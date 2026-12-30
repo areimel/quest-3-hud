@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=cjs --target=node24 --outfile=dist/hud.cjs --external:node:sqlite --external:bufferutil --external:utf-8-validate --log-level=warning"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -18,5 +19,8 @@
     "@quest3hud/schema": "workspace:*",
     "commander": "^15.1.0",
     "zod": "^4.6.7"
+  },
+  "bin": {
+    "hud": "./bin/hud"
   }
 }
