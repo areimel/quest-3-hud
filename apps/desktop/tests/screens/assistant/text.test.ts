@@ -12,11 +12,11 @@ describe("countdown", () => {
 });
 
 describe("tool text", () => {
-  const lookups = { lists: [{ id: "l1", name: "To-do" }], profiles: [{ id: "p1", name: "Coding", active: true }], scans: [{ id: "s1", title: "Mug" }] };
+  const lookups = { lists: [{ id: "l1", name: "To-do" }], profiles: [{ id: "p1", name: "Coding" }], scans: [{ id: "s1", title: "Mug" }] };
   it("names the target from the input", () => {
     expect(targetText("notes.deleteList", { listId: "l1" }, lookups)).toBe("To-do");
     expect(targetText("notes.addLine", { listId: "to-do" }, lookups)).toBe("To-do");
-    expect(targetText("profiles.reset", {}, lookups)).toBe("Coding");
+    expect(targetText("profiles.get", { profileId: "p1" }, lookups)).toBe("Coding");
     expect(targetText("catalog.delete", { id: "s1" }, lookups)).toBe("Mug");
     expect(targetText("pair.forget", {}, lookups)).toBeNull();
   });

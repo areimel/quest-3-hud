@@ -1,3 +1,4 @@
+import { CHAT_MODEL_NAME_MAX_LENGTH } from "@quest3hud/schema/chat";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,12 +11,11 @@ import { defaultModel, missing, pickProvider, shownChoice, type Choice, type Pro
 const TITLES: Record<Task, string> = { vision: "Scan descriptions", chat: "Assistant" };
 
 /** The longest model id `ai.setModels` takes. */
-const MAX_MODEL = 200;
 
 function ModelField({ id, value, placeholder, save }: { id: string; value: string; placeholder: string; save(model: string): Promise<unknown> }) {
   const draft = useDraft(value, (model) => (model.trim() ? save(model.trim()) : false), { delayMs: 800 });
   return (
-    <Input id={id} className="font-mono" spellCheck={false} maxLength={MAX_MODEL} placeholder={placeholder || "Model id"}
+    <Input id={id} className="font-mono" spellCheck={false} maxLength={CHAT_MODEL_NAME_MAX_LENGTH} placeholder={placeholder || "Model id"}
       value={draft.value} onChange={(e) => draft.set(e.target.value)} {...draft.bind}
       onKeyDown={(e) => { if (e.key === "Enter") draft.flush(); }} />
   );

@@ -5,12 +5,14 @@ import type { Profile } from "@quest3hud/schema/documents/profile";
 import { shippedProfiles } from "@quest3hud/schema/shipped";
 import { equalsIgnoreCase } from "@quest3hud/schema/text";
 import { z } from "zod";
+import { confirmation } from "../confirmation.ts";
 import type { DocumentStore } from "../context.ts";
 import { OpError } from "../errors.ts";
 import { defineOp, defineOps } from "../types.ts";
 import { profileId, profileRef } from "./inputs.ts";
 import {
   activeChange,
+  describeProfile,
   findProfile,
   freeProfileId,
   profileChange,
@@ -19,6 +21,7 @@ import {
   saveProfile,
   typedName,
 } from "./library.ts";
+import type { Library } from "./library.ts";
 import {
   flagShape,
   isActive,
@@ -52,6 +55,22 @@ const setting = (range: { min: number; max: number }, what: string) =>
   z.number().min(range.min).max(range.max).optional().describe(`${what}, ${range.min} to ${range.max}`);
 
 const { follow } = limits;
+
+function deletableProfile(library: Library, idOrName: string) {
+  const entry = findProfile(library, idOrName);
+  if (entry.shipped) {
+    throw new OpError("refused", `"${entry.profile.name}" is built in, so it can be reset but not deleted.`);
+  }
+  return entry;
+}
+
+function shippedOriginal(profile: Profile): Profile {
+  const original = shippedProfiles().find((item) => equalsIgnoreCase(item.id, profile.id));
+  if (!original) {
+    throw new OpError("refused", `"${profile.name}" is not built in, so it cannot be reset.`);
+  }
+  return original;
+}
 
 export const manageOps = defineOps(
   defineOp({
@@ -139,13 +158,14 @@ export const manageOps = defineOps(
     output: reportSchema.extend({ deletedId: z.string() }),
     mutates: true,
     destructive: true,
+    async confirm(ctx, input) {
+      const { profile } = deletableProfile(await readLibrary(ctx.store), input.profileId);
+      return confirmation(describeProfile(profile), { profileId: profile.id }, profile);
+    },
     async run(ctx, input) {
       const library = await readLibrary(ctx.store);
-      const entry = findProfile(library, input.profileId);
-      const { id, name } = entry.profile;
-      if (entry.shipped) {
-        throw new OpError("refused", `"${name}" is built in, so it can be reset but not deleted.`);
-      }
+      const entry = deletableProfile(library, input.profileId);
+      const { id } = entry.profile;
       // The shipped profiles cannot go, so one always remains. One commit for both changes.
       const fallback = library.entries.find((other) => other !== entry)!;
       await ctx.store.commit([
@@ -166,14 +186,12 @@ export const manageOps = defineOps(
     output: reportSchema,
     mutates: true,
     destructive: true,
-    run: (ctx, input) =>
-      update(ctx.store, input.profileId, (profile) => {
-        const original = shippedProfiles().find((item) => equalsIgnoreCase(item.id, profile.id));
-        if (!original) {
-          throw new OpError("refused", `"${profile.name}" is not built in, so it cannot be reset.`);
-        }
-        return original;
-      }),
+    async confirm(ctx, input) {
+      const { profile } = findProfile(await readLibrary(ctx.store), input.profileId);
+      shippedOriginal(profile);
+      return confirmation(describeProfile(profile), { profileId: profile.id }, profile);
+    },
+    run: (ctx, input) => update(ctx.store, input.profileId, shippedOriginal),
   }),
 
   defineOp({

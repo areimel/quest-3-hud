@@ -1,12 +1,8 @@
 // One reply in progress: the events of `chat.send` folded into what the conversation shows.
-import type { OpEvent } from "@quest3hud/core/ops/context";
+import type { OpEvent, ToolStopReason } from "@quest3hud/core/ops/context";
+import { CHAT_CONFIRM_TIMEOUT_MS } from "@quest3hud/schema/chat";
 
-/** The service refuses an unanswered confirmation after this long (CONFIRM_TIMEOUT_MS in core/ai/chat.ts). */
-export const CONFIRM_TIMEOUT_MS = 120_000;
-/** A refusal this close to the deadline is the service's timeout, not someone's answer. */
-const DEADLINE_SLACK_MS = 1500;
-
-export type ToolState = "running" | "ok" | "failed" | "refused" | "timedOut" | "stopped";
+export type ToolState = "running" | "ok" | "failed" | ToolStopReason;
 
 export interface ToolPart {
   kind: "tool";
@@ -16,7 +12,8 @@ export interface ToolPart {
   state: ToolState;
   /** Why it failed, as the operation said it. */
   note?: string;
-  confirm?: { deadlineMs: number; answer?: boolean };
+  /** `target` is the service's own words for what would be destroyed. */
+  confirm?: { target: string; deadlineMs: number; answer?: boolean };
 }
 
 export type Part = { kind: "text"; text: string } | ToolPart;
@@ -59,15 +56,6 @@ function withTool(parts: Part[], toolCallId: string, start: { name: string; inpu
   return all.map((p) => (p.kind === "tool" && p.toolCallId === toolCallId ? change(p) : p));
 }
 
-function outcome(part: ToolPart, ok: boolean, stopping: boolean, nowMs: number): ToolState {
-  if (ok) return "ok";
-  if (part.confirm?.answer === false) return "refused";
-  if (part.confirm?.answer === true) return "failed";
-  if (stopping) return "stopped";
-  if (!part.confirm) return "failed";
-  return nowMs >= part.confirm.deadlineMs - DEADLINE_SLACK_MS ? "timedOut" : "refused";
-}
-
 function fold(turn: Turn, event: OpEvent, nowMs: number): Turn {
   switch (event.type) {
     case "chat.delta":
@@ -75,12 +63,12 @@ function fold(turn: Turn, event: OpEvent, nowMs: number): Turn {
     case "chat.toolCall":
       return { ...turn, parts: withTool(turn.parts, event.toolCallId, event, (p) => p) };
     case "chat.confirm":
-      return { ...turn, parts: withTool(turn.parts, event.toolCallId, event, (p) => ({ ...p, confirm: { deadlineMs: nowMs + CONFIRM_TIMEOUT_MS } })) };
+      return { ...turn, parts: withTool(turn.parts, event.toolCallId, event, (p) => ({ ...p, confirm: { target: event.target, deadlineMs: nowMs + CHAT_CONFIRM_TIMEOUT_MS } })) };
     case "chat.toolResult":
       return {
         ...turn,
         parts: withTool(turn.parts, event.toolCallId, null, (p) => {
-          const state = outcome(p, event.ok, turn.status === "stopping", nowMs);
+          const state: ToolState = event.ok ? "ok" : (event.reason ?? "failed");
           return { ...p, state, ...(state === "failed" && typeof event.result === "string" ? { note: event.result } : {}) };
         }),
       };
@@ -93,8 +81,11 @@ const closeTools = (parts: Part[]): Part[] =>
 
 const setAnswer = (turn: Turn, toolCallId: string, answer: boolean | undefined): Turn => ({
   ...turn,
-  parts: withTool(turn.parts, toolCallId, null, (p) =>
-    p.confirm ? { ...p, confirm: { deadlineMs: p.confirm.deadlineMs, ...(answer === undefined ? {} : { answer }) } } : p),
+  parts: withTool(turn.parts, toolCallId, null, (p) => {
+      if (!p.confirm) return p;
+      const { target, deadlineMs } = p.confirm;
+      return { ...p, confirm: { target, deadlineMs, ...(answer === undefined ? {} : { answer }) } };
+    }),
 });
 
 export function reduceTurn(turn: Turn, action: TurnAction): Turn {

@@ -21,7 +21,7 @@ export const actionText = (name: string, summary: string | undefined): string =>
 
 export const rowText = (name: string, summary: string | undefined): string => (summary ? trimStop(summary) : name);
 
-export interface Named { id: string; name: string; active?: boolean }
+export interface Named { id: string; name: string }
 
 export interface Lookups {
   lists?: readonly Named[] | undefined;
@@ -38,17 +38,13 @@ const field = (input: unknown, key: string): string | undefined => {
 const nameOf = (items: readonly Named[] | undefined, ref: string): string =>
   (items?.find((i) => i.id === ref) ?? items?.find((i) => i.name.toLowerCase() === ref.toLowerCase()))?.name ?? ref;
 
-/** The thing a call acts on, from its input; null when the input names nothing. */
+/** For a row nobody was asked about: the thing a call acts on, from its input, or null. */
 export function targetText(name: string, input: unknown, lookups: Lookups): string | null {
   const [group] = name.split(".");
   const list = field(input, "listId");
   if (list) return nameOf(lookups.lists, list);
-  if (group === "profiles") {
-    const ref = field(input, "profileId");
-    if (ref) return nameOf(lookups.profiles, ref);
-    // Left out, it means the active profile.
-    if (name === "profiles.reset" || name.startsWith("profiles.remove")) return lookups.profiles?.find((p) => p.active)?.name ?? "the active profile";
-  }
+  const profile = group === "profiles" ? field(input, "profileId") : undefined;
+  if (profile) return nameOf(lookups.profiles, profile);
   if (group === "catalog") {
     const id = field(input, "id");
     if (id) return lookups.scans?.find((s) => s.id === id)?.title ?? id;

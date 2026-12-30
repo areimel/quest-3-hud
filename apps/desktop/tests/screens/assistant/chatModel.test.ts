@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { OpEvent } from "@quest3hud/core/ops/context";
-import { CONFIRM_TIMEOUT_MS, newTurn, reduceTurn, visibleMessages, type ToolPart, type Turn, type TurnAction } from "../../../renderer/screens/assistant/chatModel";
+import type { OpEvent, ToolStopReason } from "@quest3hud/core/ops/context";
+import { CHAT_CONFIRM_TIMEOUT_MS } from "@quest3hud/schema/chat";
+import { newTurn, reduceTurn, visibleMessages, type ToolPart, type Turn, type TurnAction } from "../../../renderer/screens/assistant/chatModel";
 
 const threadId = "t1";
 const event = (e: OpEvent, nowMs = 0): TurnAction => ({ type: "event", event: e, nowMs });
 const delta = (text: string) => event({ type: "chat.delta", threadId, text });
 const call = event({ type: "chat.toolCall", threadId, toolCallId: "a", name: "notes.deleteList", input: { listId: "todo" } });
-const confirm = event({ type: "chat.confirm", threadId, toolCallId: "a", name: "notes.deleteList", input: { listId: "todo" } }, 1000);
-const result = (ok: boolean, nowMs = 2000, value: unknown = "No.") => event({ type: "chat.toolResult", threadId, toolCallId: "a", ok, result: value }, nowMs);
+const confirm = event({ type: "chat.confirm", threadId, toolCallId: "a", name: "notes.deleteList", input: { listId: "todo" }, target: "the list \"To-do\" (todo)", fingerprint: "f" }, 1000);
+const result = (ok: boolean, reason?: ToolStopReason) =>
+  event({ type: "chat.toolResult", threadId, toolCallId: "a", ok, result: "No.", ...(reason ? { reason } : {}) }, 2000);
+const asked = { target: "the list \"To-do\" (todo)", deadlineMs: 1000 + CHAT_CONFIRM_TIMEOUT_MS };
 const run = (...actions: TurnAction[]): Turn => actions.reduce(reduceTurn, newTurn("hi", 500));
 const tool = (turn: Turn) => turn.parts.find((p) => p.kind === "tool") as ToolPart;
 
@@ -19,18 +22,24 @@ describe("reduceTurn", () => {
   it("records why a call failed", () => {
     expect(tool(run(call, result(false)))).toMatchObject({ state: "failed", note: "No." });
   });
-  it("tells allowed, refused and timed-out confirmations apart", () => {
-    expect(tool(run(call, confirm)).confirm).toEqual({ deadlineMs: 1000 + CONFIRM_TIMEOUT_MS });
-    expect(tool(run(call, confirm, { type: "answer", toolCallId: "a", allow: true }, result(true))).state).toBe("ok");
-    expect(tool(run(call, confirm, { type: "answer", toolCallId: "a", allow: false }, result(false))).state).toBe("refused");
-    expect(tool(run(call, confirm, result(false, 1000 + CONFIRM_TIMEOUT_MS))).state).toBe("timedOut");
+  it("keeps the service's target and takes the outcome from its reason", () => {
+    expect(tool(run(call, confirm)).confirm).toEqual(asked);
+    const allow: TurnAction = { type: "answer", toolCallId: "a", allow: true };
+    expect(tool(run(call, confirm, allow, result(true))).state).toBe("ok");
+    expect(tool(run(call, confirm, allow, result(false))).state).toBe("failed");
+    for (const reason of ["refused", "timedOut", "changed", "stopped"] as const) {
+      const part = tool(run(call, confirm, allow, result(false, reason)));
+      expect(part.state).toBe(reason);
+      expect(part.note).toBeUndefined();
+      expect(part.confirm?.target).toBe(asked.target);
+    }
   });
   it("opens the question again when the answer was not taken", () => {
     const turn = run(call, confirm, { type: "answer", toolCallId: "a", allow: true }, { type: "answerFailed", toolCallId: "a" });
-    expect(tool(turn).confirm).toEqual({ deadlineMs: 1000 + CONFIRM_TIMEOUT_MS });
+    expect(tool(turn).confirm).toEqual(asked);
   });
   it("stops: waiting calls are stopped and the end is not an error", () => {
-    const turn = run(call, confirm, { type: "stop" }, result(false), { type: "error", message: "stopped" });
+    const turn = run(call, confirm, { type: "stop" }, result(false, "stopped"), { type: "error", message: "stopped" });
     expect(turn.status).toBe("stopped");
     expect(turn.error).toBeUndefined();
     expect(tool(turn).state).toBe("stopped");

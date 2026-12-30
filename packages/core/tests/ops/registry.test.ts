@@ -102,6 +102,20 @@ describe("createRegistry", () => {
     expect(() => createRegistry([setKey, setKey])).toThrow(/Duplicate/);
   });
 
+  it("refuses a destructive operation that cannot say what it destroys", () => {
+    const op = defineOp({
+      name: "things.remove",
+      summary: "Remove.",
+      input: z.object({}),
+      output: z.object({}),
+      mutates: true,
+      destructive: true,
+      run: () => ({}),
+    });
+    expect(() => createRegistry([op])).toThrow(/no confirm/);
+    expect(allOps.filter((each) => each.destructive && !each.confirm)).toEqual([]);
+  });
+
   it("demands a description on every input field, nested ones too", () => {
     const op = defineOp({
       name: "ai.setModels",

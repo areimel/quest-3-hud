@@ -1,6 +1,7 @@
 // Pairing offers and forgetting the headset (protocol 3). Outside the store lock (`slow`):
 // they change the link, not documents, and closing a link must not wait on the sync engine.
 import { z } from "zod";
+import { confirmation } from "./confirmation.ts";
 import type { OpContext } from "./context.ts";
 import { defineOp, defineOps } from "./types.ts";
 
@@ -72,6 +73,13 @@ export const pairOps = defineOps(
     mutates: true,
     destructive: true,
     slow: true,
+    async confirm(ctx, input) {
+      const { headset } = await ctx.link.pairingStatus();
+      const target = headset
+        ? `the headset "${headset.name}" (${headset.deviceId})`
+        : "no headset is paired";
+      return confirmation(target, input, headset?.deviceId ?? null);
+    },
     async run(ctx) {
       await ctx.link.forget();
       return status(ctx);

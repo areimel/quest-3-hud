@@ -1,21 +1,21 @@
 // The assistant: threads, streamed replies, confirmation of destructive tools and stopping.
+import { CHAT_CONFIRM_TIMEOUT_MS } from "@quest3hud/schema/chat";
 import { flat } from "@quest3hud/schema/text";
 import { isStepCount, streamText } from "ai";
 import type { LanguageModel, ModelMessage } from "ai";
 
-import type { ChatControl, ChatMessage, OpContext } from "../ops/context.ts";
+import type { ChatControl, ChatMessage, OpContext, ToolStopReason } from "../ops/context.ts";
 import { OpError } from "../ops/errors.ts";
 import { DEFAULT_TITLE } from "./chatPersistence.ts";
 import type { ChatPersistence } from "./chatPersistence.ts";
 import { appRegistry, registryTools } from "./chatTools.ts";
-import type { ToolRegistry } from "./chatTools.ts";
+import type { Answer, ToolRegistry } from "./chatTools.ts";
 import { failureFields, providerError } from "./errors.ts";
 import { resolveModel } from "./models.ts";
 import type { ModelDeps } from "./models.ts";
 import { systemPrompt } from "./systemPrompt.ts";
 
 export const MAX_STEPS = 10;
-export const CONFIRM_TIMEOUT_MS = 120_000;
 const HISTORY_MESSAGES = 40;
 const MAX_OUTPUT_TOKENS = 16_000;
 const TITLE_LENGTH = 60;
@@ -29,7 +29,7 @@ export interface ChatControlDeps extends ModelDeps {
 interface Run {
   abort: AbortController;
   /** Calls waiting for the person, by tool call id. */
-  waiting: Map<string, (allow: boolean) => void>;
+  waiting: Map<string, (answer: Answer) => void>;
   /** The thread was deleted, so nothing more is saved. */
   deleted: boolean;
 }
@@ -45,23 +45,23 @@ function history(messages: ChatMessage[]): ModelMessage[] {
 
 export function createChatControl(deps: ChatControlDeps): ChatControl {
   const { persistence, registry = appRegistry } = deps;
-  const confirmTimeoutMs = deps.confirmTimeoutMs ?? CONFIRM_TIMEOUT_MS;
+  const confirmTimeoutMs = deps.confirmTimeoutMs ?? CHAT_CONFIRM_TIMEOUT_MS;
   const running = new Map<string, Run>();
 
   function stop(run: Run): void {
     run.abort.abort();
-    for (const answer of [...run.waiting.values()]) answer(false);
+    for (const answer of [...run.waiting.values()]) answer("stopped");
   }
 
-  function ask(run: Run, toolCallId: string, emit: () => void): Promise<boolean> {
-    if (run.abort.signal.aborted) return Promise.resolve(false);
+  function ask(run: Run, toolCallId: string, emit: () => void): Promise<Answer> {
+    if (run.abort.signal.aborted) return Promise.resolve("stopped");
     return new Promise((resolve) => {
-      const answer = (allow: boolean) => {
+      const answer = (given: Answer) => {
         clearTimeout(timer);
         run.waiting.delete(toolCallId);
-        resolve(allow);
+        resolve(given);
       };
-      const timer = setTimeout(answer, confirmTimeoutMs, false);
+      const timer = setTimeout(answer, confirmTimeoutMs, "timedOut");
       // Registered before the event: a listener may answer while it is being emitted.
       run.waiting.set(toolCallId, answer);
       emit();
@@ -88,19 +88,20 @@ export function createChatControl(deps: ChatControlDeps): ChatControl {
       calls.push({ toolCallId, name });
       ctx.emit({ type: "chat.toolCall", threadId, toolCallId, name, input });
     };
-    const finished = (toolCallId: string, ok: boolean, result: unknown) => {
+    const finished = (toolCallId: string, ok: boolean, result: unknown, reason?: ToolStopReason) => {
       const call = calls.find((c) => c.toolCallId === toolCallId);
       if (call) call.ok = ok;
-      ctx.emit({ type: "chat.toolResult", threadId, toolCallId, ok, result });
+      const why = reason ? { reason } : {};
+      ctx.emit({ type: "chat.toolResult", threadId, toolCallId, ok, result, ...why });
     };
 
     const tools = registryTools(registry, ctx, {
       called,
       finished,
       stopped: () => run.abort.signal.aborted,
-      confirm: (toolCallId, name, input) =>
+      confirm: (toolCallId, name, input, { target, fingerprint }) =>
         ask(run, toolCallId, () =>
-          ctx.emit({ type: "chat.confirm", threadId, toolCallId, name, input }),
+          ctx.emit({ type: "chat.confirm", threadId, toolCallId, name, input, target, fingerprint }),
         ),
     });
 
@@ -198,7 +199,7 @@ export function createChatControl(deps: ChatControlDeps): ChatControl {
     async confirmTool(threadId, toolCallId, allow) {
       const answer = running.get(threadId)?.waiting.get(toolCallId);
       if (!answer) throw new OpError("not_found", "Nothing is waiting for that answer.");
-      answer(allow);
+      answer(allow ? "allowed" : "refused");
     },
 
     async stop(threadId) {

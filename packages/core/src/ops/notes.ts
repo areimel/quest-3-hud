@@ -4,6 +4,8 @@ import { noteListSchema } from "@quest3hud/schema/documents/notes";
 import type { NoteLine, NoteList } from "@quest3hud/schema/documents/notes";
 import { noteListId } from "@quest3hud/schema/text";
 import { z } from "zod";
+import { confirmation } from "./confirmation.ts";
+import type { DocumentStore } from "./context.ts";
 import { OpError } from "./errors.ts";
 import {
   cleanLineText,
@@ -45,6 +47,21 @@ function lineAt(list: NoteList, index: number): NoteLine {
 
 function requireCheckbox(line: NoteLine): void {
   if (!line.isCheckbox) throw new OpError("refused", "Only a tick-box line can be ticked.");
+}
+
+const listTitle = (list: NoteList): string => `the list "${list.name}" (${list.id})`;
+
+const isTicked = (line: NoteLine): boolean => line.isCheckbox && line.done;
+
+async function readList(store: DocumentStore, idOrName: string): Promise<NoteList> {
+  return resolveList(await readLists(store), idOrName);
+}
+
+async function deletableList(store: DocumentStore, idOrName: string): Promise<NoteList> {
+  const lists = await readLists(store);
+  const list = resolveList(lists, idOrName);
+  if (lists.length <= 1) throw new OpError("refused", "The last list cannot be deleted.");
+  return list;
 }
 
 const summarySchema = z.object({
@@ -132,10 +149,13 @@ export const notesOps = defineOps(
     output: noteListSchema,
     mutates: true,
     destructive: true,
+    async confirm(ctx, input) {
+      const list = await deletableList(ctx.store, input.listId);
+      const count = `${list.lines.length} ${list.lines.length === 1 ? "line" : "lines"}`;
+      return confirmation(`${listTitle(list)}, ${count}`, { listId: list.id }, list);
+    },
     async run(ctx, input) {
-      const lists = await readLists(ctx.store);
-      const list = resolveList(lists, input.listId);
-      if (lists.length <= 1) throw new OpError("refused", "The last list cannot be deleted.");
+      const list = await deletableList(ctx.store, input.listId);
       await ctx.store.commit([{ id: `notes/${list.id}`, deleted: true }]);
       return list;
     },
@@ -247,8 +267,17 @@ export const notesOps = defineOps(
     output: noteListSchema,
     mutates: true,
     destructive: true,
+    async confirm(ctx, input) {
+      const list = await readList(ctx.store, input.listId);
+      const line = lineAt(list, input.index);
+      return confirmation(
+        `line ${input.index + 1} of ${listTitle(list)}: "${line.text}"`,
+        { listId: list.id, index: input.index },
+        [list.id, list.name, input.index, line],
+      );
+    },
     async run(ctx, input) {
-      const list = resolveList(await readLists(ctx.store), input.listId);
+      const list = await readList(ctx.store, input.listId);
       lineAt(list, input.index);
       return saveList(ctx.store, { ...list, lines: list.lines.toSpliced(input.index, 1) });
     },
@@ -261,9 +290,21 @@ export const notesOps = defineOps(
     output: noteListSchema,
     mutates: true,
     destructive: true,
+    async confirm(ctx, input) {
+      const list = await readList(ctx.store, input.listId);
+      const ticked = list.lines.filter(isTicked);
+      const shown = ticked.slice(0, 3).map((line) => `"${line.text}"`).join(", ");
+      const more = ticked.length > 3 ? ` and ${ticked.length - 3} more` : "";
+      const count = `${ticked.length} ticked ${ticked.length === 1 ? "line" : "lines"}`;
+      return confirmation(
+        `${count} from ${listTitle(list)}${ticked.length ? `: ${shown}${more}` : ""}`,
+        { listId: list.id },
+        [list.id, list.name, list.lines.length, ticked],
+      );
+    },
     async run(ctx, input) {
-      const list = resolveList(await readLists(ctx.store), input.listId);
-      const lines = list.lines.filter((line) => !(line.isCheckbox && line.done));
+      const list = await readList(ctx.store, input.listId);
+      const lines = list.lines.filter((line) => !isTicked(line));
       return saveList(ctx.store, { ...list, lines });
     },
   }),

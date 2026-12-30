@@ -1,3 +1,5 @@
+import { defaultDocuments } from "@quest3hud/schema/documents/kinds";
+import type { NoteList } from "@quest3hud/schema/documents/notes";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +9,7 @@ import { createChatControl } from "../../src/ai/chat.ts";
 import type { ChatControlDeps } from "../../src/ai/chat.ts";
 import { createMemoryChatPersistence } from "../../src/ai/chatPersistence.ts";
 import type { ToolRegistry } from "../../src/ai/chatTools.ts";
-import type { OpEvent } from "../../src/ops/context.ts";
+import type { DocumentChange, OpEvent } from "../../src/ops/context.ts";
 import { createRegistry } from "../../src/ops/registry.ts";
 import { createTestContext } from "../../src/ops/testing.ts";
 import { defineOp } from "../../src/ops/types.ts";
@@ -68,6 +70,7 @@ const op = (name: `${string}.${string}`, destructive = false) =>
     output: z.object({ done: z.string() }),
     mutates: destructive,
     destructive,
+    confirm: (_, input) => ({ target: input.id, fingerprint: input.id, input }),
     run: (_, { id }) => {
       ran(name, id);
       return { done: id };
@@ -147,6 +150,54 @@ describe("chat", () => {
     expect(ran.mock.calls.length > 0).toBe(runs);
     expect(message.toolCalls?.[0]?.ok).toBe(runs);
     expect(JSON.stringify(model.doStreamCalls[1]?.prompt).includes("Refused")).toBe(!runs);
+  });
+
+  async function removeLine(change: boolean, deps: Partial<ChatControlDeps> = {}) {
+    const model = scripted(calls("notes_removeLine", { listId: "TO-DO", index: 0 }), says("Ok."));
+    const rig = await setup(model, { registry: undefined, ...deps });
+    const { chat, ctx, thread, events, event } = rig;
+    for (const { id, body } of defaultDocuments()) await ctx.store.commit([{ id, body } as DocumentChange]);
+    const lines = async () => (await ctx.store.get<NoteList>("notes/to-do"))!.body.lines;
+    const before = await lines();
+    const sending = chat.send(ctx, thread.id, "Remove the first line");
+    const asked = await event("chat.confirm");
+    if (change) {
+      const body = { id: "to-do", name: "To-do", lines: [{ text: "new", isCheckbox: false, done: false }, ...before] };
+      await ctx.store.commit([{ id: "notes/to-do", body }]);
+    }
+    return { ...rig, asked, before, lines, sending, model, result: () => events.find((e) => e.type === "chat.toolResult") };
+  }
+
+  it("says what will go, and removes it when nothing moved", async () => {
+    const { chat, thread, asked, before, lines, sending, result } = await removeLine(false);
+    expect(asked).toMatchObject({ target: `line 1 of the list "To-do" (to-do): "${before[0]!.text}"` });
+    await chat.confirmTool(thread.id, "call-1", true);
+    await sending;
+    expect(await lines()).toEqual(before.slice(1));
+    expect(result()).toMatchObject({ ok: true });
+    expect(result()).not.toHaveProperty("reason");
+  });
+
+  it("does nothing when the line moved while the person was deciding", async () => {
+    const { chat, thread, before, lines, sending, result, model } = await removeLine(true);
+    await chat.confirmTool(thread.id, "call-1", true);
+    await sending;
+    expect(await lines()).toHaveLength(before.length + 1);
+    const message = "That changed while you were deciding, so nothing was done.";
+    expect(result()).toMatchObject({ ok: false, reason: "changed", result: message });
+    expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain(message);
+  });
+
+  it.each([
+    ["refused", {}],
+    ["timedOut", { confirmTimeoutMs: 10 }],
+    ["stopped", {}],
+  ] as const)("says that a call was %s", async (reason, deps) => {
+    const { chat, thread, sending, result } = await removeLine(false, deps);
+    if (reason === "refused") await chat.confirmTool(thread.id, "call-1", false);
+    if (reason === "stopped") await chat.stop(thread.id);
+    await sending;
+    expect(result()).toMatchObject({ ok: false, reason });
   });
 
   it("refuses a destructive tool when nobody answers", async () => {

@@ -156,13 +156,33 @@ export interface ChatControl {
   delete(threadId: string): Promise<void>;
 }
 
+export type ToolStopReason = "refused" | "timedOut" | "changed" | "stopped";
+
 /** Progress of a streaming operation. The final result is the operation's output. */
 export type OpEvent =
   | { type: "chat.delta"; threadId: string; text: string }
   | { type: "chat.toolCall"; threadId: string; toolCallId: string; name: string; input: unknown }
   /** A destructive tool waits for `chat.confirmTool`. */
-  | { type: "chat.confirm"; threadId: string; toolCallId: string; name: string; input: unknown }
-  | { type: "chat.toolResult"; threadId: string; toolCallId: string; ok: boolean; result: unknown };
+  | {
+      type: "chat.confirm";
+      threadId: string;
+      toolCallId: string;
+      name: string;
+      input: unknown;
+      /** What would be destroyed, resolved by the service: show this, resolve nothing. */
+      target: string;
+      /** The state the answer is for. */
+      fingerprint: string;
+    }
+  | {
+      type: "chat.toolResult";
+      threadId: string;
+      toolCallId: string;
+      ok: boolean;
+      result: unknown;
+      /** Why a call did not run; absent when it ran, whether or not it worked. */
+      reason?: ToolStopReason;
+    };
 
 /** Messages and fields must never carry keys, secrets, codes, pictures or request bodies. */
 export interface Logger {
@@ -188,6 +208,11 @@ export interface OpContext {
   fetch: typeof fetch;
   /** A surface that does not stream passes a function that does nothing. */
   emit(event: OpEvent): void;
+  /**
+   * The fingerprint a person approved. The operation is then refused unless its `confirm` still
+   * gives it, checked under the same lock as the change.
+   */
+  approved?: string;
 }
 
 const queues = new WeakMap<DocumentStore, Promise<unknown>>();

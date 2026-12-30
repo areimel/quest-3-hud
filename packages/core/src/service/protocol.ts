@@ -3,7 +3,7 @@ import { z } from "zod";
 import { opErrorCodes } from "../ops/errors.ts";
 
 /** Change when a frame changes in a way the other side cannot read. */
-export const protocolVersion = 1;
+export const protocolVersion = 2;
 
 /** Scan pictures travel as file paths, so no real frame comes near this. */
 export const maxFrameBytes = 4 * 1024 * 1024;
@@ -23,11 +23,20 @@ export const clientFrame = z.discriminatedUnion("type", [
 const opEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.delta"), threadId: z.string(), text: z.string() }),
   z.object({
-    type: z.enum(["chat.toolCall", "chat.confirm"]),
+    type: z.literal("chat.toolCall"),
     threadId: z.string(),
     toolCallId: z.string(),
     name: z.string(),
     input: z.unknown().optional(),
+  }),
+  z.object({
+    type: z.literal("chat.confirm"),
+    threadId: z.string(),
+    toolCallId: z.string(),
+    name: z.string(),
+    input: z.unknown().optional(),
+    target: z.string(),
+    fingerprint: z.string(),
   }),
   z.object({
     type: z.literal("chat.toolResult"),
@@ -35,6 +44,7 @@ const opEvent = z.discriminatedUnion("type", [
     toolCallId: z.string(),
     ok: z.boolean(),
     result: z.unknown().optional(),
+    reason: z.enum(["refused", "timedOut", "changed", "stopped"]).optional(),
   }),
 ]);
 

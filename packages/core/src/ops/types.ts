@@ -1,5 +1,6 @@
 // The shape of an operation. Safe for the renderer: no Node imports here.
 import type { z } from "zod";
+import type { Confirmation } from "./confirmation.ts";
 import type { OpContext } from "./context.ts";
 
 export type Surface = "desktop" | "cli" | "mcp" | "chat";
@@ -29,6 +30,14 @@ export interface OpSpec<
   /** Sends `OpEvent`s through `ctx.emit` before resolving. Implies `slow`. */
   streams?: boolean;
   run(ctx: OpContext, input: z.output<I>): Promise<z.input<O>> | z.input<O>;
+  /**
+   * Required when `destructive`: describes what `run` would destroy for this input, resolved the
+   * way `run` resolves it, changing nothing. Must not take the store lock.
+   */
+  confirm?(
+    ctx: OpContext,
+    input: z.output<I>,
+  ): Promise<Confirmation<z.output<I>>> | Confirmation<z.output<I>>;
 }
 
 export type Op<

@@ -8,6 +8,7 @@ import { cleanScan, scanSchema } from "@quest3hud/schema/documents/scan";
 import type { Scan } from "@quest3hud/schema/documents/scan";
 import { safeIdSchema } from "@quest3hud/schema/documents/shared";
 import { cleanTag, flat, lowerInvariant, trim } from "@quest3hud/schema/text";
+import { confirmation } from "./confirmation.ts";
 import type { OpContext } from "./context.ts";
 import { OpError } from "./errors.ts";
 import { defineOp, defineOps } from "./types.ts";
@@ -230,6 +231,10 @@ const deleteScan = defineOp({
   output: z.object({ id: z.string().describe("The id of the deleted scan.") }),
   mutates: true,
   destructive: true,
+  async confirm(ctx, input) {
+    const scan = await loadScan(ctx, input.id);
+    return confirmation(`the scan "${scanTitle(scan)}" (${scan.id})`, input, scan);
+  },
   async run(ctx, input) {
     await loadScan(ctx, input.id);
     await ctx.store.commit([{ id: `scan/${input.id}` as const, deleted: true }]);

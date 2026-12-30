@@ -2,9 +2,11 @@
 import { jsonSchema, tool } from "ai";
 import type { ToolSet } from "ai";
 
-import type { OpContext } from "../ops/context.ts";
+import { StateChangedError } from "../ops/confirmation.ts";
+import type { Confirmation } from "../ops/confirmation.ts";
+import type { OpContext, ToolStopReason } from "../ops/context.ts";
 import { OpError } from "../ops/errors.ts";
-import { describeOps, invoke, opsFor } from "../ops/registry.ts";
+import { confirm, describeOps, invoke, opsFor } from "../ops/registry.ts";
 import type { InvokeResult } from "../ops/registry.ts";
 import type { Op, OpDescription, Surface } from "../ops/types.ts";
 
@@ -13,20 +15,35 @@ export interface ToolRegistry {
   opsFor(surface: Surface): Op[];
   describeOps(): OpDescription[];
   invoke(ctx: OpContext, name: string, input: unknown): Promise<InvokeResult>;
+  confirm(ctx: OpContext, name: string, input: unknown): Promise<Confirmation>;
 }
 
-export const appRegistry: ToolRegistry = { opsFor, describeOps, invoke };
+export const appRegistry: ToolRegistry = { opsFor, describeOps, invoke, confirm };
+
+export type Answer = "allowed" | "refused" | "timedOut" | "stopped";
 
 export interface ToolCallHooks {
-  /** Resolves true when the person allows a destructive call. */
-  confirm(toolCallId: string, name: string, input: unknown): Promise<boolean>;
+  /** Asks the person about a destructive call. */
+  confirm(toolCallId: string, name: string, input: unknown, asked: Confirmation): Promise<Answer>;
   stopped(): boolean;
   /** Notes a call and its outcome for the saved message and the events. */
   called(toolCallId: string, name: string, input: unknown): void;
-  finished(toolCallId: string, ok: boolean, result: unknown): void;
+  finished(toolCallId: string, ok: boolean, result: unknown, reason?: ToolStopReason): void;
 }
 
 type ToolOutcome = { ok: true; result: unknown } | { ok: false; error: string };
+type Ran = { outcome: ToolOutcome; reason?: ToolStopReason };
+
+const notRun: Record<Exclude<Answer, "allowed">, string> = {
+  refused: "Refused: the user did not allow this. Do not try it again.",
+  timedOut: "Refused: the user did not answer in time. Do not try it again.",
+  stopped: "Stopped by the user.",
+};
+
+const skipped = (reason: keyof typeof notRun): Ran => ({
+  outcome: { ok: false, error: notRun[reason] },
+  reason,
+});
 
 export function registryTools(
   registry: ToolRegistry,
@@ -35,17 +52,25 @@ export function registryTools(
 ): ToolSet {
   const offered = new Set(registry.opsFor("chat").map((op) => op.name));
 
-  async function run(op: OpDescription, toolCallId: string, input: unknown): Promise<ToolOutcome> {
-    if (op.destructive && !(await hooks.confirm(toolCallId, op.name, input))) {
-      return { ok: false, error: "Refused: the user did not allow this. Do not try it again." };
-    }
-    if (hooks.stopped()) return { ok: false, error: "Stopped by the user." };
+  async function run(op: OpDescription, toolCallId: string, input: unknown): Promise<Ran> {
     try {
-      return { ok: true, result: (await registry.invoke(ctx, op.name, input)).output };
+      let context = ctx;
+      let approvedInput = input;
+      if (op.destructive) {
+        const asked = await registry.confirm(ctx, op.name, input);
+        const answer = await hooks.confirm(toolCallId, op.name, input, asked);
+        if (answer !== "allowed") return skipped(answer);
+        context = { ...ctx, approved: asked.fingerprint };
+        approvedInput = asked.input;
+      }
+      if (hooks.stopped()) return skipped("stopped");
+      const { output } = await registry.invoke(context, op.name, approvedInput);
+      return { outcome: { ok: true, result: output } };
     } catch (error) {
-      // invoke throws only OpError, whose messages are written to be read.
+      // invoke and confirm throw only OpError, whose messages are written to be read.
       const message = error instanceof OpError ? error.message : "The operation failed.";
-      return { ok: false, error: message };
+      const outcome = { ok: false as const, error: message };
+      return error instanceof StateChangedError ? { outcome, reason: "changed" } : { outcome };
     }
   }
 
@@ -61,8 +86,9 @@ export function registryTools(
           inputSchema: jsonSchema<Record<string, unknown>>(op.inputSchema),
           async execute(input, { toolCallId }) {
             hooks.called(toolCallId, op.name, input);
-            const outcome = await run(op, toolCallId, input);
-            hooks.finished(toolCallId, outcome.ok, outcome.ok ? outcome.result : outcome.error);
+            const { outcome, reason } = await run(op, toolCallId, input);
+            const shown = outcome.ok ? outcome.result : outcome.error;
+            hooks.finished(toolCallId, outcome.ok, shown, reason);
             return outcome;
           },
         }),

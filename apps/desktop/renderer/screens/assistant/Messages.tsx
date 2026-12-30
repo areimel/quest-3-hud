@@ -39,8 +39,8 @@ function Live({ threadId, turn, names, onEdit }: { threadId: string; turn: Turn;
         <span className="sr-only">Assistant: </span>
         {turn.parts.map((part, i) => {
           if (part.kind === "text") return <SafeText key={i} text={part.text} />;
-          if (part.confirm && part.state === "running") return <ConfirmCard key={part.toolCallId} threadId={threadId} part={part} names={names} />;
-          return <ToolRow key={part.toolCallId} name={part.name} input={part.input} state={part.state} note={part.note} names={names} />;
+          if (part.confirm && part.state === "running") return <ConfirmCard key={part.toolCallId} threadId={threadId} part={part} summary={names.summaries.get(part.name)} />;
+          return <ToolRow key={part.toolCallId} name={part.name} input={part.input} confirmed={part.confirm?.target} state={part.state} note={part.note} names={names} />;
         })}
         {isRunning(turn) && <p className="text-xs text-muted-foreground" role="status">{turn.status === "stopping" ? "Stopping…" : "Writing…"}</p>}
         {turn.status === "stopped" && <p className="text-xs text-muted-foreground">Stopped.</p>}

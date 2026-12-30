@@ -4,12 +4,14 @@ import { scanDescriptionSchema } from "@quest3hud/schema/documents/scan";
 import type { Scan } from "@quest3hud/schema/documents/scan";
 import { scanDocId } from "@quest3hud/schema/ids";
 import { z } from "zod";
+import { CHAT_MODEL_NAME_MAX_LENGTH } from "@quest3hud/schema/chat";
 
 import { environmentKey } from "../ai/keys.ts";
 import { activeChoice, AI_SETTINGS } from "../ai/models.ts";
 import type { ModelChoice } from "../ai/models.ts";
 import { cleanBaseUrl, PROVIDER_IDS, providers } from "../ai/providers.ts";
 import type { ProviderDefinition, ProviderId } from "../ai/providers.ts";
+import { confirmation } from "./confirmation.ts";
 import { withStoreLock } from "./context.ts";
 import type { DocumentId, OpContext } from "./context.ts";
 import { OpError } from "./errors.ts";
@@ -18,7 +20,7 @@ import { defineOp, defineOps } from "./types.ts";
 const providerField = z.enum(PROVIDER_IDS).describe("Which AI provider");
 const choiceSchema = z.object({
   provider: providerField,
-  model: z.string().trim().min(1).max(200).describe("The provider's model id"),
+  model: z.string().trim().min(1).max(CHAT_MODEL_NAME_MAX_LENGTH).describe("The provider's model id"),
 });
 const scanIdField = safeIdSchema.describe("Id of a saved scan");
 const done = z.object({ ok: z.boolean() });
@@ -133,6 +135,14 @@ const removeKey = defineOp({
   output: done,
   mutates: true,
   destructive: true,
+  // A key cannot be read back, so one replaced by another is not noticed.
+  async confirm(ctx, input) {
+    const { label } = providers[input.provider];
+    return confirmation(`the stored API key for ${label}`, input, [
+      input.provider,
+      await ctx.secrets.has(input.provider),
+    ]);
+  },
   async run(ctx, { provider }) {
     await ctx.secrets.delete(provider);
     return { ok: true };

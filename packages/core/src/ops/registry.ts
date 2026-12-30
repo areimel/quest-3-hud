@@ -2,6 +2,8 @@ import { z } from "zod";
 import { aiOps } from "./ai.ts";
 import { catalogOps } from "./catalog.ts";
 import { chatOps } from "./chat.ts";
+import { StateChangedError } from "./confirmation.ts";
+import type { Confirmation } from "./confirmation.ts";
 import { withStoreLock } from "./context.ts";
 import type { OpContext } from "./context.ts";
 import { OpError } from "./errors.ts";
@@ -82,10 +84,29 @@ function problems(error: z.ZodError): string {
     .join("; ");
 }
 
-async function runChecked(ctx: OpContext, op: Op, rawInput: unknown): Promise<unknown> {
+function parseInput(op: Op, rawInput: unknown) {
   const input = op.input.safeParse(rawInput ?? {});
   if (!input.success) throw new OpError("invalid", problems(input.error));
-  const work = async () => op.run(ctx, input.data);
+  return input.data;
+}
+
+async function requireApproved(ctx: OpContext, op: Op, input: Record<string, unknown>) {
+  let current: Confirmation | undefined;
+  try {
+    current = await op.confirm?.(ctx, input);
+  } catch (error) {
+    // What was approved can no longer be found or acted on, which is a change too.
+    if (!(error instanceof OpError)) throw error;
+  }
+  if (current?.fingerprint !== ctx.approved) throw new StateChangedError();
+}
+
+async function runChecked(ctx: OpContext, op: Op, rawInput: unknown): Promise<unknown> {
+  const input = parseInput(op, rawInput);
+  const work = async () => {
+    if (ctx.approved !== undefined) await requireApproved(ctx, op, input);
+    return op.run(ctx, input);
+  };
   const result =
     op.mutates && !op.slow && !op.streams ? await withStoreLock(ctx.store, work) : await work();
   const output = op.output.safeParse(result);
@@ -99,6 +120,23 @@ async function runChecked(ctx: OpContext, op: Op, rawInput: unknown): Promise<un
   return output.data;
 }
 
+/** Runs one operation's code, letting only OpError out. */
+async function guarded<T>(ctx: OpContext, name: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof OpError) throw error;
+    // The message of an unknown error may quote a key or a body, so only the trace is logged.
+    const trace = error instanceof Error ? (error.stack ?? "") : "";
+    ctx.log.error("Operation failed", {
+      op: name,
+      error: error instanceof Error ? error.name : typeof error,
+      trace: trace.split("\n").filter((line) => /^\s+at /.test(line)).join("\n"),
+    });
+    throw new OpError("unavailable", `${name} failed unexpectedly. See the log.`);
+  }
+}
+
 export function createRegistry(
   ops: readonly Op[],
   exceptions: readonly SurfaceException[] = surfaceExceptions,
@@ -108,6 +146,7 @@ export function createRegistry(
     if (!/^[a-z]+\.[a-zA-Z]+$/.test(op.name)) throw new Error(`Bad operation name: ${op.name}`);
     if (byName.has(op.name)) throw new Error(`Duplicate operation name: ${op.name}`);
     if (op.destructive && !op.mutates) throw new Error(`${op.name} is destructive but not mutating`);
+    if (op.destructive && !op.confirm) throw new Error(`${op.name} is destructive but has no confirm`);
     const missing = undescribed(z.toJSONSchema(op.input, { io: "input" }) as JsonSchema);
     if (missing.length) {
       throw new Error(`${op.name}: input fields without .describe(): ${missing.join(", ")}`);
@@ -117,6 +156,12 @@ export function createRegistry(
 
   const getOp = (name: string): Op | undefined => byName.get(name);
 
+  function requireOp(name: string): Op {
+    const op = getOp(name);
+    if (!op) throw new OpError("not_found", `There is no operation called ${name}.`);
+    return op;
+  }
+
   return {
     ops,
     getOp,
@@ -125,21 +170,18 @@ export function createRegistry(
     describeOps: (): OpDescription[] => ops.map((op) => describe(op, exceptions)),
     /** Throws only OpError. */
     async invoke(ctx: OpContext, name: string, rawInput?: unknown): Promise<InvokeResult> {
-      const op = getOp(name);
-      if (!op) throw new OpError("not_found", `There is no operation called ${name}.`);
-      try {
-        return { output: await runChecked(ctx, op, rawInput), mutated: op.mutates };
-      } catch (error) {
-        if (error instanceof OpError) throw error;
-        // The message of an unknown error may quote a key or a body, so only the trace is logged.
-        const trace = error instanceof Error ? (error.stack ?? "") : "";
-        ctx.log.error("Operation failed", {
-          op: name,
-          error: error instanceof Error ? error.name : typeof error,
-          trace: trace.split("\n").filter((line) => /^\s+at /.test(line)).join("\n"),
-        });
-        throw new OpError("unavailable", `${name} failed unexpectedly. See the log.`);
-      }
+      const op = requireOp(name);
+      const output = await guarded(ctx, name, () => runChecked(ctx, op, rawInput));
+      return { output, mutated: op.mutates };
+    },
+    /** What a destructive operation would destroy; changes nothing. Throws only OpError. */
+    async confirm(ctx: OpContext, name: string, rawInput?: unknown): Promise<Confirmation> {
+      const op = requireOp(name);
+      return guarded(ctx, name, async () => {
+        const confirm = op.confirm;
+        if (!confirm) throw new OpError("invalid", `${name} has nothing to confirm.`);
+        return confirm(ctx, parseInput(op, rawInput));
+      });
     },
   };
 }
@@ -170,6 +212,7 @@ const registry = createRegistry(allOps);
 export const getOp = registry.getOp;
 export const opsFor = registry.opsFor;
 export const describeOps = registry.describeOps;
+export const confirm = registry.confirm;
 
 export function invoke<N extends string>(
   ctx: OpContext,

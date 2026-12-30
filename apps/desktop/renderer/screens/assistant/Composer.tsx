@@ -2,9 +2,7 @@ import { SendHorizontal, Square } from "lucide-react";
 import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-
-/** The longest message `chat.send` takes. */
-const MAX_MESSAGE = 20_000;
+import { CHAT_MESSAGE_MAX_LENGTH } from "@quest3hud/schema/chat";
 
 interface Props {
   value: string;
@@ -20,7 +18,7 @@ export function Composer({ value, onChange, onSend, onStop, running, disabled, r
   return (
     <form className="mx-auto flex w-full max-w-3xl items-end gap-2" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
       <Textarea ref={ref} aria-label="Message to the assistant" placeholder="Ask for a change to your HUD" rows={2}
-        className="max-h-40 min-h-16 resize-none" maxLength={MAX_MESSAGE} value={value} disabled={running || disabled}
+        className="max-h-40 min-h-16 resize-none" maxLength={CHAT_MESSAGE_MAX_LENGTH} value={value} disabled={running || disabled}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;

@@ -64,6 +64,10 @@ export function findProfile(library: Library, idOrName?: string): ProfileEntry {
   return byName[0];
 }
 
+/** How a confirmation names a profile. */
+export const describeProfile = (profile: Profile): string =>
+  `the profile "${profile.name}" (${profile.id})`;
+
 /** A typed profile name as it is stored; refuses a blank one. */
 export function typedName(name: string): string {
   const cleaned = flat(name, limits.profile.nameTypedMaxLength);

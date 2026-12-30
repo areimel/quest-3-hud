@@ -16,11 +16,12 @@ import {
 import type { EditResult } from "@quest3hud/schema/layout/editor";
 import { findWidget } from "@quest3hud/schema/layout/sections";
 import { z } from "zod";
+import { confirmation } from "../confirmation.ts";
 import type { OpContext } from "../context.ts";
 import { OpError } from "../errors.ts";
 import { defineOp, defineOps } from "../types.ts";
 import { delta, groupId, profileId, section, widgetIndex } from "./inputs.ts";
-import { findProfile, readLibrary, saveProfile } from "./library.ts";
+import { describeProfile, findProfile, readLibrary, saveProfile } from "./library.ts";
 import { setOption } from "./options.ts";
 import { report, reportSchema } from "./view.ts";
 
@@ -29,29 +30,60 @@ function accepted(result: EditResult): Profile {
   return result.profile;
 }
 
-/** An operation that loads a profile, applies one edit and stores the result. */
+/** What a removal takes: words for the person, and the content itself. */
+interface Loss {
+  what: string;
+  state: unknown;
+}
+
+/**
+ * An operation that loads a profile, applies one edit and stores the result. One that `destroys`
+ * something is destructive.
+ */
 function layoutOp<const N extends `profiles.${string}`, I extends z.ZodObject>(spec: {
   name: N;
   summary: string;
-  destructive?: boolean;
   input: I;
   edit(profile: Profile, input: z.output<I>, ctx: OpContext): EditResult | Promise<EditResult>;
+  destroys?(profile: Profile, input: z.output<I>): Loss;
 }) {
+  async function edited(ctx: OpContext, input: z.output<I>) {
+    const { profileId: wanted } = input as { profileId?: string };
+    const { profile } = findProfile(await readLibrary(ctx.store), wanted);
+    return { profile, next: accepted(await spec.edit(profile, input, ctx)) };
+  }
+  const { destroys } = spec;
   return defineOp({
     name: spec.name,
     summary: spec.summary,
     input: spec.input,
     output: reportSchema,
     mutates: true,
-    destructive: spec.destructive ?? false,
+    destructive: destroys !== undefined,
+    ...(destroys && {
+      async confirm(ctx: OpContext, input: z.output<I>) {
+        // The edit is tried first, so that one the editor would refuse is never asked about.
+        const { profile } = await edited(ctx, input);
+        const { what, state } = destroys(profile, input);
+        return confirmation(
+          `${what} of ${describeProfile(profile)}`,
+          { ...input, profileId: profile.id },
+          [profile.id, profile.name, state],
+        );
+      },
+    }),
     async run(ctx, input) {
-      const { profileId: wanted } = input as { profileId?: string };
-      const { profile } = findProfile(await readLibrary(ctx.store), wanted);
-      await saveProfile(ctx.store, profile, accepted(await spec.edit(profile, input, ctx)));
+      const { profile, next } = await edited(ctx, input);
+      await saveProfile(ctx.store, profile, next);
       return report(ctx.store, profile.id);
     },
   });
 }
+
+const widgetName = (id: string): string => findWidget(id)?.name ?? id;
+
+/** A group that the editor has just accepted. */
+const groupOf = (profile: Profile, id: string) => profile.groups.find((group) => group.id === id)!;
 
 /** The contract's spelling of a widget id; an unknown one is left for the editor to refuse. */
 const widgetId = (id: string): string => findWidget(id)?.id ?? id;
@@ -88,9 +120,16 @@ export const layoutOps = defineOps(
   layoutOp({
     name: "profiles.removeWidget",
     summary: "Remove one widget from a HUD profile.",
-    destructive: true,
     input: z.object({ profileId, groupId, index: widgetIndex }),
     edit: (profile, input) => removeWidget(profile, input),
+    destroys(profile, input) {
+      const group = groupOf(profile, input.groupId);
+      const placement = group.widgets[input.index]!;
+      return {
+        what: `the ${widgetName(placement.widget)} widget in ${group.section} (group ${group.id})`,
+        state: [group.id, group.section, input.index, placement],
+      };
+    },
   }),
 
   layoutOp({
@@ -168,9 +207,16 @@ export const layoutOps = defineOps(
   layoutOp({
     name: "profiles.removeGroup",
     summary: "Remove a group and all its widgets from a HUD profile.",
-    destructive: true,
     input: z.object({ profileId, groupId }),
     edit: (profile, input) => removeGroup(profile, input),
+    destroys(profile, input) {
+      const group = groupOf(profile, input.groupId);
+      const names = group.widgets.map((placement) => widgetName(placement.widget)).join(", ");
+      return {
+        what: `the group in ${group.section} with ${names} (group ${group.id})`,
+        state: group,
+      };
+    },
   }),
 
   defineOp({
