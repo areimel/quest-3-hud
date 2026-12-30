@@ -1,6 +1,7 @@
 // The one paired headset and its one live link: who is connected, what the sync engine reports,
 // and everything that changes either.
 import { CLOSE_CODES, limits } from "@quest3hud/schema/contract";
+import { constantTimeEqual } from "@quest3hud/schema/link/crypto";
 import { flat } from "@quest3hud/schema/text";
 import type { DocumentStore, LinkStatus, Logger, PairedHeadset } from "../ops/context.ts";
 import type { DeviceStore } from "../store/devices.ts";
@@ -20,11 +21,6 @@ export interface HubDeps<D extends DocumentStore, P extends ScanPictureFiles> {
   listener(): { port: number; problem: string | null };
 }
 
-export type ServerLinkStatus = LinkStatus & {
-  /** Why the headset cannot connect, as a sentence ready to show. */
-  problem?: string;
-};
-
 interface LiveLink {
   deviceId: string;
   connection: LinkConnection;
@@ -33,7 +29,7 @@ interface LiveLink {
 
 export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(deps: HubDeps<D, P>) {
   const { devices, log } = deps;
-  const listeners = new Set<(status: ServerLinkStatus) => void>();
+  const listeners = new Set<(status: LinkStatus) => void>();
   const changes = createQueue();
   const emissions = createQueue();
   let live: LiveLink | null = null;
@@ -45,7 +41,7 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
     return record ? { deviceId: record.deviceId, name: record.name } : null;
   };
 
-  async function status(): Promise<ServerLinkStatus> {
+  async function status(): Promise<LinkStatus> {
     const paired = await headset();
     const { port, problem } = deps.listener();
     return {
@@ -98,6 +94,16 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
     return changes(async () => {
       const { deviceId, mode } = peer;
       const name = flat(peer.deviceName, limits.deviceNameMaxLength) || "Headset";
+      // The proof was checked before this turn in the queue. If the headset was forgotten or paired
+      // again in between, the secret it proved is no longer the stored one, and it must not get in.
+      if (mode === "resume") {
+        const stored = await devices.revealDeviceSecret(deviceId);
+        if (!stored || !constantTimeEqual(stored, peer.deviceSecret)) {
+          connection.fail("unknown-device");
+          const refused: LinkPeerHandler = { receive: async () => {}, closed: () => {} };
+          return refused;
+        }
+      }
       if (live && live.deviceId !== deviceId) unpairLive();
       else drop(live, CLOSE_CODES.replaced);
 
@@ -157,13 +163,14 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
     disconnect: () => drop(live, CLOSE_CODES.normal),
     forget: () =>
       changes(async () => {
-        unpairLive();
+        // The record goes first, so nothing can resume while the live link is being told.
         await devices.remove();
+        unpairLive();
         lastSyncMs = null;
         rejected = [];
         changed();
       }),
-    onStatus(listener: (status: ServerLinkStatus) => void): () => void {
+    onStatus(listener: (status: LinkStatus) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },

@@ -29,6 +29,7 @@ export interface SurfaceException {
  */
 export const surfaceExceptions: readonly SurfaceException[] = [
   { surface: "chat", match: "pair.start", reason: "returns the pairing secret and code" },
+  { surface: "mcp", match: "pair.start", reason: "the pairing secret would pass through the calling model" },
   { surface: "chat", match: "ai.setKey", reason: "takes an API key" },
   { surface: "mcp", match: "ai.setKey", reason: "an API key would pass through the calling model" },
   { surface: "chat", match: "chat.*", reason: "would drive the assistant itself" },
