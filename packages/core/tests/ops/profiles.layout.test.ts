@@ -61,6 +61,16 @@ describe("adding and removing", () => {
     expect(ctx.changes).toHaveLength(1);
   });
 
+  it("takes a comma-separated list for a multiple option", async () => {
+    const { edit, body } = setup();
+    await edit("addWidget", { section: "Right", widget: "resources", options: { skin: "Dials", show: "cpu,ram" } });
+    const added = (await body()).groups.at(-1)!;
+    expect(added.widgets[0]!.options).toEqual({ skin: "Dials", show: "cpu,ram" });
+    await expect(
+      edit("setWidgetOption", { groupId: added.id, index: 0, key: "show", value: "cpu, ram" }),
+    ).rejects.toMatchObject({ code: "refused" });
+  });
+
   it("adds nothing when an option is refused", async () => {
     const { ctx, edit } = setup();
     const add = (options: Record<string, string>) =>

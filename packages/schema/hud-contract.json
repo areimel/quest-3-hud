@@ -145,6 +145,27 @@
       "id": "heading", "name": "Heading", "forms": ["Strip"],
       "minSizes": { "Strip": { "width": 290, "height": 92 } },
       "options": {}
+    },
+    {
+      "id": "resources", "name": "Resources", "forms": ["Corner", "Edge", "Strip"],
+      "minSizes": {
+        "Corner": { "width": 210, "height": 116 },
+        "Edge": { "width": 210, "height": 200 },
+        "Strip": { "width": 320, "height": 76 }
+      },
+      "options": {
+        "skin": {
+          "name": "Skin", "type": "enum", "values": ["Bars", "Dials", "Trace"], "default": "Bars", "synced": true,
+          "meaning": "How the readings are drawn: as bars, as dials or as traces of the last minute."
+        },
+        "show": {
+          "name": "Readings", "type": "enumList",
+          "values": ["cpu", "gpu", "ram", "temperature", "storage", "download", "upload"],
+          "labels": { "cpu": "CPU", "gpu": "GPU", "ram": "RAM", "temperature": "Temp", "storage": "Storage", "download": "Down", "upload": "Up" },
+          "default": "", "synced": true,
+          "meaning": "Comma-separated ids of the readings shown, in the order drawn. Absent or empty means all of them in the listed order. Readings that do not fit the section are left out from the end; unknown ids are ignored."
+        }
+      }
     }
   ],
   "widgetFit": {

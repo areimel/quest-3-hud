@@ -77,7 +77,11 @@ describe("reading", () => {
     const { op } = run();
     const { widgets } = await op("profiles.listWidgets");
     const notes = widgets.find((w: any) => w.id === "notes");
-    expect(notes.options).toEqual([expect.objectContaining({ key: "list", values: ["Bench", "To-do"] })]);
+    expect(notes.options).toEqual([expect.objectContaining({ key: "list", values: ["Bench", "To-do"], multiple: false })]);
+    expect(widgets.find((w: any) => w.id === "resources").options).toEqual([
+      expect.objectContaining({ key: "skin", name: "Skin", values: expect.arrayContaining(["Bars"]), multiple: false }),
+      expect.objectContaining({ key: "show", name: "Readings", multiple: true, labels: expect.objectContaining({ temperature: "Temp" }) }),
+    ]);
     expect(notes.sections).not.toContain("Centre");
     expect(widgets.find((w: any) => w.id === "heading").sections).toEqual(["TopCenter", "BottomCenter"]);
     const { themes } = await op("profiles.listThemes");
@@ -96,7 +100,7 @@ describe("whole profiles", () => {
     expect(created.profile).toMatchObject({ id: "desk-2", name: "Desk", themeId: "phosphor", widgetCount: 0 });
     const copy = await op("profiles.duplicate", { profileId: "workbench" });
     expect(copy.profile).toMatchObject({ id: "workbench-copy", name: "Workbench copy", shipped: false });
-    expect(copy.profile.widgetCount).toBe(4);
+    expect(copy.profile.widgetCount).toBe(5);
     const renamed = await op("profiles.rename", { profileId: "desk-2", name: "x".repeat(40) });
     expect(renamed.profile).toMatchObject({ id: "desk-2", name: "x".repeat(24) });
     await expect(op("profiles.create", { name: "  " })).rejects.toMatchObject({ code: "refused" });

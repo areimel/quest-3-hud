@@ -88,6 +88,33 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void Widgets_OptionsInTheHeadsetMenuMatchContract()
+        {
+            int compared = 0;
+            foreach (WidgetDefinition def in WidgetRegistry.All)
+            {
+                var options = (JObject)Contract()["widgets"].First(w => (string)w["id"] == def.Id)["options"];
+                // Notes and timers have options of their own, set in the widget and not in the menu.
+                if (def.Options.Count > 0)
+                    Assert.That(def.Options.Select(o => o.Key), Is.EqualTo(options.Properties().Select(p => p.Name)), def.Id);
+                foreach (WidgetOption option in def.Options)
+                {
+                    string name = def.Id + "." + option.Key;
+                    var expected = (JObject)options[option.Key];
+                    Assert.AreEqual((string)expected["name"], option.Name, name + " name");
+                    Assert.AreEqual((string)expected["type"], option.Multiple ? "enumList" : "enum", name);
+                    Assert.AreEqual((string)expected["default"], option.Default ?? "", name + " default");
+                    string[] values = Strings(expected["values"]);
+                    Assert.That(option.Values, Is.EqualTo(values), name + " values");
+                    if (expected["labels"] != null)
+                        Assert.That(option.Labels, Is.EqualTo(values.Select(v => (string)expected["labels"][v])), name + " labels");
+                    compared++;
+                }
+            }
+            Assert.Greater(compared, 0);
+        }
+
+        [Test]
         public void Layout_SectionsConstantsAndReasonsMatchContract()
         {
             JObject layout = (JObject)Contract()["layout"];

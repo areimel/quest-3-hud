@@ -45,6 +45,7 @@ export function VisorCanvas({ profile, layout, groups, widgets, drag, selection,
                   view={view}
                   box={toBox(view.rect!, bounds, scale)}
                   name={widgetName(widgets, view.widget)}
+                  optionInfo={widgets.find((w) => w.id === view.widget)?.options ?? []}
                   selected={selection?.kind === "widget" && selection.groupId === view.groupId && selection.index === view.index}
                   onSelect={() => onSelect({ kind: "widget", groupId: view.groupId, index: view.index, widget: view.widget })}
                   menu={<WidgetMenu profile={profile} view={view} groups={groups} widgets={widgets} apply={apply} />}

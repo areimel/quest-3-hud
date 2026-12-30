@@ -102,9 +102,11 @@ namespace Hud.PlayTests
         {
             var app = HudApp.Instance;
             Assert.IsNotNull(app);
-            // Shipped with notes on the left and nothing on the right.
+            // Shipped with notes on the left; the resources on the right make way for them here.
             app.SwitchProfile("workbench");
             Assert.IsTrue(app.ResetActiveProfile());
+            Assert.AreEqual(1, app.Active.Groups.RemoveAll(shipped => shipped.Section == "Right"));
+            app.Rebuild();
             yield return null;
 
             try
@@ -253,6 +255,8 @@ namespace Hud.PlayTests
             camera.backgroundColor = new Color(0.42f, 0.40f, 0.37f, 1f);
             camera.fieldOfView = fieldOfView;
             camera.nearClipPlane = 0.05f;
+            // Unity's simulated room may or may not have loaded by now; the pictures leave it out.
+            camera.cullingMask = ~LayerMask.GetMask("XR Simulation");
             // Look slightly down: the HUD's vertical range is +10 to -30 degrees.
             go.transform.SetPositionAndRotation(app.Rig.transform.position, app.Rig.transform.rotation * Quaternion.Euler(10f, 0f, 0f));
 

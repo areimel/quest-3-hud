@@ -52,7 +52,7 @@ Items marked *unverified* come from documentation or reports and are not yet tes
 - **Passthrough is video**, so dark backing behind text reads well. Passthrough costs about 17% GPU and 14% CPU headroom.
 - **Camera frames.** OpenXR: Meta 2.5 gives AR Foundation image capture (CPU and GPU) once "Camera Image Support" is enabled on the passthrough camera feature. It needs Horizon OS v74 or later and the `horizonos.permission.HEADSET_CAMERA` permission, asked at run time. Frames are 1280x960 by default, narrower than the view, 20 to 40 ms behind. Unity cannot read or restyle the passthrough layer itself. *Unverified* on a headset.
 - **On-device models.** Sentis runs on the main thread with no NPU on Quest, so inference is sliced over frames. Speed is *unverified*.
-- **Device data available:** time, headset battery, head pose. **Not available or not reliable:** true compass heading, GPS location, step data, other apps' notifications or media, calendar. Controller battery is unreliable.
+- **Device data available:** time, headset battery, head pose, and (*unverified* on a headset) CPU and GPU load, memory, storage, network byte totals and battery temperature. No per-chip temperature is available, only the battery's. **Not available or not reliable:** true compass heading, GPS location, step data, other apps' notifications or media, calendar. Controller battery is unreliable.
 - **Lifecycle.** The app keeps running under the system menu but loses input focus; it pauses when the headset sleeps. Timers must be computed from wall-clock time.
 - **Text input.** The system keyboard overlay (with dictation) is available to immersive apps.
 - **Network.** Normal internet permission covers internet and LAN. Cleartext HTTP needs an explicit manifest setting.
@@ -111,6 +111,7 @@ The first build was eight flat panels. The visor overhaul considered four ways t
 | Timers | yes | yes (tall gauge) | yes |
 | Notes | yes | yes | no |
 | Heading | no | no | yes |
+| Resources | yes | yes | yes |
 
 **Alerts** come in two kinds.
 - A **notice** is routine (for example the profile name after a switch). It shows briefly under the top strip.
@@ -144,6 +145,7 @@ Every widget shows a compact glanceable state: one large value with muted captio
 | **Notes / checklist** | One named list, as many lines as fit, with pages for the rest; long lines wrap onto two rows. Each line is a plain note or a tick-box item. | Tick/untick with the ray; add or edit a line with the system keyboard (saving it empty deletes it); clear done; turn pages | Named lists stored on the headset, shared by all profiles (see §6.5) |
 | **Weather** | Current temperature and condition; where there is room, today's high/low, wind and chance of rain. Shows the age of stale data. | Set location (name search) on the widget; units in settings | Open-Meteo (no API key); refreshed every 15 min |
 | **Heading strip** | Game-style compass bar with tick marks and cardinal letters, scrolling as the head turns. | "Set north" to the current facing direction | Head yaw relative to a wearer-set north (the headset has no reliable compass) |
+| **Resources** | Load (CPU, GPU), memory, storage, network speed and battery temperature, each as a figure and a gauge or trace; readings over their limit are marked by a mark as well as colour | Skin (Bars, Dials or Trace) and which readings show, in edit mode (Options) | Device readings, once a second (§4, `docs/resource-feed.md`) |
 
 **Timers run at app level, not inside the widget.** A running timer keeps going and still alerts when the wearer switches to a profile without a timers widget, and its state survives pause, sleep and app restart. In the MVP, a timer that ends while the headset is asleep or another app is in front alerts as soon as this app is visible again, marked as overdue. Sounding an alarm at the exact moment while the app is not running (Android alarm or notification) is a later item.
 
@@ -181,7 +183,7 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 
 | Profile (MVP) | Theme | Follow | Layout |
 |---|---|---|---|
-| **Workbench** | Aegis | Sway | Clock top-centre, battery top-right, notes left, timers bottom-centre |
+| **Workbench** | Aegis | Sway | Clock top-centre, battery top-right, notes left, resources right, timers bottom-centre |
 | **Desk** | Phosphor | Room-pinned | Clock top-centre, timers (Pomodoro) top-right, notes right, battery bottom-left |
 | **Roam** | Neon Fault | Sway | Clock and battery (one group) top-left, heading top-centre, weather top-right, checklist left |
 
@@ -199,7 +201,7 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 
 **Edit mode** works on groups. Widgets dim and each widget section gets corner brackets, its name and its controls.
 - **Add** puts a widget that fits into the section as a new group.
-- Selecting a group offers **Move**, **Earlier** / **Later** (order within the section), **Split** (the last widget becomes its own group) and **Remove**.
+- Selecting a group offers **Move**, **Earlier** / **Later** (order within the section), **Split** (the last widget becomes its own group) and **Remove**. A group whose widget has options (such as Resources) also offers **Options**, which lists those options in place of the group's actions.
 - After **Move**, each other section offers **Place here** or **Join** (merge into a group there), or says why not.
 
 **Settings** appear in the middle of the view during edit mode, on two pages:
@@ -290,6 +292,8 @@ If Phase 1 fails on Linux, work stops and the owner chooses between running Unit
 **Visor overhaul (2026-12-29).** The curved visor, sections, groups, sway, the etched-glass look and group editing are implemented and pass 378 logic tests and 6 scene tests. It has **not been tested on a headset**, and the APK has not been rebuilt since.
 
 **Scan mode (2026-12-29).** Visor modes, the Scan mode (YOLOX-Tiny through Sentis, camera frames through AR Foundation, depth distance), the optional server description, the catalog and the Scan settings page are implemented and pass 608 logic tests and 20 scene tests, including the real detector on a test photo. The camera, permissions, detector speed, bracket alignment, depth and the server round trip have **not been tested on a headset**.
+
+**Resource monitor (2026-12-30).** A Resources widget (skins Bars, Dials and Trace; readings chosen in edit mode) and the resource feed behind it, read once a second inside the headset app. It is implemented, but **not tested on a headset**. Open questions there: whether CPU and GPU report on a 0 to 100 scale, whether Horizon OS reports temperature, the speed readings, the cost at 72 Hz, and readability. Details in `docs/resource-feed.md`.
 
 ## 9. Verification
 
