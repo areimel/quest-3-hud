@@ -92,6 +92,7 @@ const setKey = defineOp({
       .trim()
       .regex(/^\S+$/, "The key must not be empty or contain spaces.")
       .max(1000)
+      .meta({ writeOnly: true })
       .optional()
       .describe("The API key; optional for a local server"),
     baseUrl: z

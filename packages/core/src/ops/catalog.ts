@@ -1,7 +1,7 @@
 // Saved scans and their pictures (protocol 5.7 and 5.8). Pictures stay on disk: operations
 // return a path, never bytes.
 import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { limits } from "@quest3hud/schema/contract";
 import { cleanScan, scanSchema } from "@quest3hud/schema/documents/scan";
@@ -254,7 +254,7 @@ const exportScans = defineOp({
   name: "catalog.export",
   summary: "Write scans as JSON, with their pictures, to a new folder.",
   input: z.object({
-    directory: z.string().describe("Folder to create, or an existing empty one."),
+    directory: z.string().describe("Absolute path of a folder to create, or of an existing empty one."),
     ids: z.array(idField).optional().describe("Scan ids to export; all scans when left out."),
   }),
   output: z.object({
@@ -271,6 +271,8 @@ const exportScans = defineOp({
     const scans = input.ids
       ? await Promise.all(input.ids.map((id) => loadScan(ctx, id)))
       : (await allScans(ctx)).sort(newestFirst);
+    // The host's working folder means nothing to the caller, so a relative path is never guessed at.
+    if (!isAbsolute(input.directory)) throw new OpError("invalid", "Give the folder as an absolute path.");
     const root = resolve(input.directory);
     await prepareFolder(root);
     const scansPath = join(root, "scans.json");

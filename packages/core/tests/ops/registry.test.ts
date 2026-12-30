@@ -139,15 +139,15 @@ describe("describeOps", () => {
 });
 
 describe("surface exceptions", () => {
-  it("keeps secrets and the chat operations away from the chat assistant only", () => {
+  it("keeps secrets and the chat operations away from the chat assistant, and keys away from MCP", () => {
     const names = (surface: "chat" | "cli") => registry.opsFor(surface).map((op) => op.name);
     expect(names("chat")).toEqual(["notes.addLine"]);
     expect(names("cli")).toEqual(["notes.addLine", "ai.setKey", "chat.broken"]);
-    expect(registry.describeOps()[1]?.surfaces).toEqual(["desktop", "cli", "mcp"]);
+    expect(registry.describeOps()[1]?.surfaces).toEqual(["desktop", "cli"]);
   });
 
   it("gives a reason for each", () => {
-    expect(surfaceExceptions.map((e) => e.match)).toEqual(["pair.start", "ai.setKey", "chat.*", "catalog.export"]);
+    expect(surfaceExceptions.map((e) => e.match)).toEqual(["pair.start", "ai.setKey", "ai.setKey", "chat.*", "catalog.export"]);
     expect(surfaceExceptions.every((e) => e.reason)).toBe(true);
   });
 });

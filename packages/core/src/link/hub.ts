@@ -1,0 +1,173 @@
+// The one paired headset and its one live link: who is connected, what the sync engine reports,
+// and everything that changes either.
+import { CLOSE_CODES, limits } from "@quest3hud/schema/contract";
+import { flat } from "@quest3hud/schema/text";
+import type { DocumentStore, LinkStatus, Logger, PairedHeadset } from "../ops/context.ts";
+import type { DeviceStore } from "../store/devices.ts";
+import type { LinkConnection, LinkPeerHandler } from "./connection.ts";
+import type { Peer } from "./handshake.ts";
+import { createQueue } from "./queue.ts";
+import type { LinkSessionDeps, LinkSyncSession, LinkSyncStatus, ScanPictureFiles } from "./seams.ts";
+
+export interface HubDeps<D extends DocumentStore, P extends ScanPictureFiles> {
+  devices: DeviceStore;
+  documents: D;
+  pictures: P;
+  now(): number;
+  log: Logger;
+  createSession(deps: LinkSessionDeps<D, P>): LinkSyncSession;
+  /** The port and any problem with it, for `status`. */
+  listener(): { port: number; problem: string | null };
+}
+
+export type ServerLinkStatus = LinkStatus & {
+  /** Why the headset cannot connect, as a sentence ready to show. */
+  problem?: string;
+};
+
+interface LiveLink {
+  deviceId: string;
+  connection: LinkConnection;
+  session: LinkSyncSession | null;
+}
+
+export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(deps: HubDeps<D, P>) {
+  const { devices, log } = deps;
+  const listeners = new Set<(status: ServerLinkStatus) => void>();
+  const changes = createQueue();
+  const emissions = createQueue();
+  let live: LiveLink | null = null;
+  let lastSyncMs: number | null = null;
+  let rejected: LinkStatus["rejected"] = [];
+
+  const headset = async (): Promise<PairedHeadset | null> => {
+    const record = await devices.get();
+    return record ? { deviceId: record.deviceId, name: record.name } : null;
+  };
+
+  async function status(): Promise<ServerLinkStatus> {
+    const paired = await headset();
+    const { port, problem } = deps.listener();
+    return {
+      connected: live !== null,
+      headset: paired,
+      port,
+      lastSyncMs,
+      rejected: [...rejected],
+      ...(problem ? { problem } : {}),
+    };
+  }
+
+  function changed(): void {
+    if (listeners.size === 0) return;
+    void emissions(async () => {
+      const now = await status();
+      for (const listener of listeners) listener(now);
+    }).catch(() => log.warn("The link status could not be reported"));
+  }
+
+  /** Ends a link's session and socket. Safe for a link that already ended. */
+  function drop(link: LiveLink | null, code: number): void {
+    if (!link) return;
+    if (live === link) live = null;
+    link.session?.dispose();
+    link.session = null;
+    link.connection.close(code);
+    changed();
+  }
+
+  function unpairLive(): void {
+    live?.connection.send({ type: "unpair" });
+    drop(live, CLOSE_CODES.unpaired);
+  }
+
+  // A session starts with nothing to report, so what the last link said stands until the new one
+  // has synced or has something of its own.
+  function onSyncStatus(link: LiveLink, report: LinkSyncStatus): void {
+    if (live !== link) return;
+    lastSyncMs = report.lastSyncMs ?? lastSyncMs;
+    if (report.phase === "live" || report.rejected.length) rejected = [...report.rejected];
+    changed();
+  }
+
+  async function activate(
+    peer: Peer,
+    connection: LinkConnection,
+    sendWelcome: () => void,
+  ): Promise<LinkPeerHandler> {
+    return changes(async () => {
+      const { deviceId, mode } = peer;
+      const name = flat(peer.deviceName, limits.deviceNameMaxLength) || "Headset";
+      if (live && live.deviceId !== deviceId) unpairLive();
+      else drop(live, CLOSE_CODES.replaced);
+
+      // Saved before `welcome` (3.4).
+      if (mode === "resume") {
+        await devices.seen(deviceId, name);
+      } else {
+        await devices.save({ deviceId, name, secret: peer.deviceSecret });
+        lastSyncMs = null;
+        rejected = [];
+      }
+
+      const link: LiveLink = { deviceId, connection, session: null };
+      live = link;
+      sendWelcome();
+      link.session = deps.createSession({
+        store: deps.documents,
+        pictures: deps.pictures,
+        now: deps.now,
+        send: (message) => {
+          if (live === link) connection.send(message);
+        },
+        close: (code, reason) => {
+          if (live === link) connection.close(code, reason);
+        },
+        log,
+        headsetId: deviceId,
+        onStatus: (report) => onSyncStatus(link, report),
+        // Forget on this side too (3.5).
+        onUnpair: () =>
+          changes(async () => {
+            if (live === link) await devices.remove();
+          }),
+      });
+      link.session.start();
+      log.info("The headset connected", { mode, deviceId });
+      changed();
+
+      return {
+        async receive(message) {
+          if (live === link) await link.session?.receive(message);
+        },
+        closed() {
+          if (live !== link) return;
+          log.info("The headset disconnected", { deviceId });
+          drop(link, CLOSE_CODES.normal);
+        },
+      };
+    });
+  }
+
+  return {
+    activate,
+    headset,
+    status,
+    changed,
+    disconnect: () => drop(live, CLOSE_CODES.normal),
+    forget: () =>
+      changes(async () => {
+        unpairLive();
+        await devices.remove();
+        lastSyncMs = null;
+        rejected = [];
+        changed();
+      }),
+    onStatus(listener: (status: ServerLinkStatus) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export type Hub = ReturnType<typeof createHub>;
