@@ -27,7 +27,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png` and `settings-scan.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `pair-mode.png` and `settings-pairing.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -36,14 +36,16 @@ Assets/Hud/
   Core/       Hud.Core: plain C#, no UnityEngine. Visor surface, sections, sway and follow maths, theme
               tokens, profiles and group editing, AppState, JSON stores, widget logic,
               Visor/ (mode ids and rules), Scan/ (detections, target lock, scan timing, catalog,
-              server request and reply), Layout/ToolPlane (camera image to tool layer)
+              server request and reply), Layout/ToolPlane (camera image to tool layer),
+              Link/ (pairing payload and proof, messages, sockets, client, revisions and sync, QR decode)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
               Ui/ (themed element factory), Visor/ (rails, materials, mesh subdivision, ray-caster),
               Widgets/ (one file each), Services/,
               Modes/ (IVisorMode, VisorModeRegistry, VisorModeHost),
               Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
-              CatalogPanel, ScanSettingsPage
+              CatalogPanel, ScanSettingsPage, PairingSettingsPage,
+              Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
   Editor/     HudSceneBuilder, BuildScript, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests
   Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector.onnx, labels.txt)
@@ -55,6 +57,8 @@ Assets/Hud/
 - Profiles hold arrangement only (theme, follow mode, groups, per-placement options). Notes, the timer, weather location and preferences are shared content in `AppState`. Both autosave to the headset's persistent data folder.
 - `HudApp.Modes` (`VisorModeHost`) holds the one active visor mode; left Y cycles them. Edit mode and emergency alerts suspend a mode. Modes draw on two flat head-locked canvases, `Rig.ToolLayer` (reticle and brackets, no ray) and `Rig.ToolPanel` (readout and catalog, takes the ray), never in `Rig.CentreZone`, which belongs to `AlertOverlay`.
 - `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam.
+- `LinkService` (`HudApp.Link`) pairs with the PC companion and syncs content with it; the wire contract is `docs/companion/protocol.md`. It gets its files and socket from `LinkParts`, which tests fake.
+- `PairMode` reads the PC's QR code. It is not in `VisorModeRegistry`: `PairingSettingsPage` enters it, and it returns to the previous mode.
 - Saved scans and the server key live in the app's internal no-backup folder on the headset (`HudStorage`), never in `state.json`. The key is bound to the server it was typed for.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
 
@@ -90,6 +94,10 @@ Assets/Hud/
 - Plain HTTP is accepted only for local IP addresses (`LocalNetwork.IsLocalHost`); names need https. Never log the server key, a picture or a request body.
 - Scene tests that enter Scan through the registry run the real detector on the CPU; tests of the mode itself pass fakes with `new ScanMode(_ => sources)`.
 - Codex one-shot reviews cannot read the repo from inside Claude Code's sandbox: pass the files on stdin.
+- `LinkSocket` has no send or idle timeouts of its own: `LinkClient` and `LinkSync` time every step. If `ClientWebSocket` fails on the device, `LinkTransports.Create(false)` is the plain TCP fallback.
+- A change applied from the PC must not create a new revision, or it echoes back.
+- `sync.json` is saved only after the content it describes is on disk; otherwise a crash lets old content overwrite the PC's.
+- Never log or show a pairing secret, code, key, proof, nonce, QR text, header or body.
 - One MonoBehaviour per file, named after its class; widgets and services are plain classes.
 - `Hud.Core` types are created by Newtonsoft JSON through reflection; `Assets/Hud/link.xml` keeps them from being stripped. Persisted types need public get/set properties and a parameterless constructor.
 - Shipped JSON lives in `Resources`, not `StreamingAssets`, because `StreamingAssets` cannot be read with `System.IO` on Android.

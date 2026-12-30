@@ -8,7 +8,7 @@ namespace Hud
 {
     /// <summary>
     /// The settings shown in the middle of the view during edit mode (PRD section 6.6): profile,
-    /// theme, follow behaviour, the visor's look, the shared preferences and the scan server, one
+    /// theme, follow behaviour, the visor's look, the shared preferences, the scan server and the PC, one
     /// <see cref="ISettingsPage"/> per page. Every change applies and saves at once.
     /// </summary>
     public sealed class SettingsPanel
@@ -37,7 +37,8 @@ namespace Hud
             {
                 new ProfileSettingsPage(app, Refresh),
                 new LookSettingsPage(app, Refresh),
-                new ScanSettingsPage(app, Refresh)
+                new ScanSettingsPage(app, Refresh),
+                new PairingSettingsPage(app, Refresh)
             };
         }
 
