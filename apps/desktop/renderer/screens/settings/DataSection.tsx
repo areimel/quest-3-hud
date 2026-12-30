@@ -7,7 +7,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SettingsCard, SettingsRow } from "./SettingsCard";
 
-/** Export, import, show folder and reset. Each says what happened in a toast, with the same words as its button. */
+/** Export, import, show folder and reset of the app's own preferences. Each says what happened in a toast, with the same words as its button. */
 export function DataSection() {
   const [busy, setBusy] = useState(false);
 
@@ -20,40 +20,41 @@ export function DataSection() {
   }
 
   const exportData = () => run(async () => {
-    if ((await window.app.invoke("data:export")).saved) toast.success("Data exported");
-  }, "Could not export your data. Check that the destination can be written to, then try again.");
+    if ((await window.app.invoke("data:export")).saved) toast.success("Preferences exported");
+  }, "Could not export the preferences. Check that the destination can be written to, then try again.");
 
   const importData = () => run(async () => {
-    if ((await window.app.invoke("data:import")).imported) toast.success("Data imported");
-  }, "Could not import that file. Choose a file made with Export data and try again.");
+    if ((await window.app.invoke("data:import")).imported) toast.success("Preferences imported");
+  }, "Could not import that file. Choose a file made with Export preferences and try again.");
 
-  const showFolder = () => run(() => window.app.invoke("data:show-folder"), "Could not open the data folder. Open it from your file manager instead.");
+  const showFolder = () => run(() => window.app.invoke("data:show-folder"), "Could not open the folder. Open it from your file manager instead.");
 
   const reset = () => run(async () => {
     await window.app.invoke("data:reset");
-    toast.success("Data reset");
-  }, "Could not reset your data. Close the app and try again.");
+    toast.success("Preferences reset");
+  }, "Could not reset the preferences. Close the app and try again.");
 
   return (
-    <SettingsCard title="Data">
-      <SettingsRow label="Backup" hint="Save your app data to one file, or load it from one.">
-        <Button variant="outline" disabled={busy} onClick={exportData}>Export data</Button>
-        <Button variant="outline" disabled={busy} onClick={importData}>Import data</Button>
+    <SettingsCard title="App preferences">
+      <p className="text-muted-foreground">This app's own preferences, such as appearance and the tray. HUD data is not included.</p>
+      <SettingsRow label="Backup" hint="Save these preferences to one file, or load them from one.">
+        <Button variant="outline" disabled={busy} onClick={exportData}>Export preferences</Button>
+        <Button variant="outline" disabled={busy} onClick={importData}>Import preferences</Button>
       </SettingsRow>
-      <SettingsRow label="Data folder" hint="Where this app keeps its files on this computer.">
-        <Button variant="outline" disabled={busy} onClick={showFolder}>Show data folder</Button>
+      <SettingsRow label="Preferences folder" hint="Where this app keeps its own files.">
+        <Button variant="outline" disabled={busy} onClick={showFolder}>Show folder</Button>
       </SettingsRow>
-      <SettingsRow label="Reset" hint="Deletes your data and settings.">
+      <SettingsRow label="Reset" hint="Returns these preferences to their defaults.">
         <AlertDialog>
-          <AlertDialogTrigger asChild><Button variant="destructive" disabled={busy}>Reset all data</Button></AlertDialogTrigger>
+          <AlertDialogTrigger asChild><Button variant="destructive" disabled={busy}>Reset preferences</Button></AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Reset all data?</AlertDialogTitle>
-              <AlertDialogDescription>This permanently deletes your app data and settings. Export first if you may want them back.</AlertDialogDescription>
+              <AlertDialogTitle>Reset app preferences?</AlertDialogTitle>
+              <AlertDialogDescription>This app's preferences go back to their defaults. Your HUD data is not touched.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={reset}>Reset all data</AlertDialogAction>
+              <AlertDialogAction variant="destructive" onClick={reset}>Reset preferences</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
