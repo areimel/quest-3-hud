@@ -25,6 +25,7 @@ namespace Hud
             services.Add(new WeatherService(app));
             services.Add(new DescriberService(app));
             services.Add(new CatalogService(app));
+            services.Add(new ResourceService());
             // Last, because it builds on the others, which app.Services cannot give it yet.
             services.Add(new LinkService(app, services, LinkParts.Create()));
             return services;
