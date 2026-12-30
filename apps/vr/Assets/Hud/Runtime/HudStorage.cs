@@ -22,11 +22,14 @@ namespace Hud
         static string LackingPicturesPath { get { return Path.Combine(PrivateDir, "sync-pictures.json"); } }
 
         static string privateDir;
+        /// <summary>The headset gave no internal folder, so <see cref="PrivateDir"/> can be read over USB.</summary>
+        static bool privateDirExposed = false;
 
         /// <summary>
         /// Where the key and the saved scans go. On the headset this is the app's internal no-backup
         /// folder: other apps and a USB file browser cannot read it, and cloud backup leaves it out,
-        /// unlike the persistent data folder. Elsewhere it is the persistent data folder.
+        /// unlike the persistent data folder. Elsewhere it is the persistent data folder. A headset that
+        /// gives no such folder also falls back to it, and then no secret is written (<see cref="MayKeep"/>).
         /// </summary>
         static string PrivateDir
         {
@@ -35,6 +38,7 @@ namespace Hud
                 if (privateDir != null) return privateDir;
                 privateDir = Application.persistentDataPath;
 #if UNITY_ANDROID && !UNITY_EDITOR
+                privateDirExposed = true;
                 try
                 {
                     using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
@@ -42,7 +46,11 @@ namespace Hud
                     using (var files = activity.Call<AndroidJavaObject>("getNoBackupFilesDir"))
                     {
                         string path = files.Call<string>("getAbsolutePath");
-                        if (!string.IsNullOrEmpty(path)) privateDir = path;
+                        if (!string.IsNullOrEmpty(path))
+                        {
+                            privateDir = path;
+                            privateDirExposed = false;
+                        }
                     }
                 }
                 catch (Exception e) { Debug.LogWarning("[HUD] No internal storage, using the data folder: " + e.Message); }
@@ -50,6 +58,15 @@ namespace Hud
                 return privateDir;
             }
         }
+        /// <summary>A file with a secret in it is only written where a USB file browser cannot read it.</summary>
+        static bool MayKeep(string secret)
+        {
+            // PrivateDir is asked first, as it is what finds out.
+            if (string.IsNullOrEmpty(secret) || (PrivateDir != null && !privateDirExposed)) return true;
+            Debug.LogWarning("[HUD] No internal storage, so a secret was not saved.");
+            return false;
+        }
+
         /// <summary>Saved scans and their pictures, which show the wearer's surroundings.</summary>
         public static string ScansDir { get { return Path.Combine(PrivateDir, "scans"); } }
 
@@ -118,7 +135,10 @@ namespace Hud
             return secrets;
         }
 
-        public static bool SaveSecrets(ScanSecrets secrets) { return HudJson.TryWriteFile(SecretsPath, secrets); }
+        public static bool SaveSecrets(ScanSecrets secrets)
+        {
+            return MayKeep(secrets.ApiKey) && HudJson.TryWriteFile(SecretsPath, secrets);
+        }
 
         /// <summary>Null when this headset is not paired. Never logs why reading failed, like the key.</summary>
         public static PairingRecord LoadPairing()
@@ -133,7 +153,10 @@ namespace Hud
             return null;
         }
 
-        public static bool SavePairing(PairingRecord record) { return HudJson.TryWriteFile(PairingPath, record); }
+        public static bool SavePairing(PairingRecord record)
+        {
+            return MayKeep(record.Secret) && HudJson.TryWriteFile(PairingPath, record);
+        }
 
         public static bool DeletePairing()
         {

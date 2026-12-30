@@ -27,8 +27,8 @@ namespace Hud.Core
                 var profile = new Profile
                 {
                     Id = id,
-                    Name = check.Text(body, "name", "name", MaxProfileName, 1),
-                    ThemeId = check.Text(body, "themeId", "themeId", MaxProfileName, 1),
+                    Name = check.Text(body, "name", "name", LinkLimits.MaxProfileNameLength, 1),
+                    ThemeId = check.Text(body, "themeId", "themeId", LinkLimits.MaxProfileNameLength, 1),
                     Follow = ReadFollow(check, check.Child(body, "follow", "follow"))
                 };
                 var groupIds = new HashSet<string>(StringComparer.Ordinal);
@@ -56,7 +56,7 @@ namespace Hud.Core
                 var list = new NoteList
                 {
                     Id = ReadId(check, documentId, body),
-                    Name = check.Text(body, "name", "name", MaxNoteListName, 0, AnyBreak)
+                    Name = check.Text(body, "name", "name", NotesBook.MaxNameLength, 0, AnyBreak)
                 };
                 foreach (JToken token in check.List(body, "lines", "lines", NotesBook.MaxLinesPerList))
                 {
@@ -78,7 +78,7 @@ namespace Hud.Core
         /// </summary>
         public static bool WasRenamed(NoteList incoming, NoteList applied)
         {
-            string wanted = LineText.Joined(incoming.Name, MaxNoteListName);
+            string wanted = LineText.Joined(incoming.Name, NotesBook.MaxNameLength);
             return wanted.Length > 0 && applied != null && !string.Equals(applied.Name, wanted, StringComparison.Ordinal);
         }
 
@@ -89,13 +89,13 @@ namespace Hud.Core
             {
                 Mode = check.Choice<TimerMode>(body, "mode", "mode"),
                 Running = check.Bool(body, "running", "running"),
-                DurationMs = check.Integer(body, "durationMs", "durationMs", MinTimerMs, MaxTimerMs),
+                DurationMs = check.Integer(body, "durationMs", "durationMs", TimerEngine.MinLengthMs, LinkLimits.MaxTimerMs),
                 AnchorUtcMs = ToLocal(check.Integer(body, "anchorUtcMs", "anchorUtcMs", 0, long.MaxValue), offsetMs),
                 AccumulatedMs = check.Integer(body, "accumulatedMs", "accumulatedMs", 0, long.MaxValue),
-                Label = check.Text(body, "label", "label", MaxTimerLabel, 0, CrLf),
+                Label = check.Text(body, "label", "label", LinkLimits.MaxTimerLabelLength, 0, CrLf),
                 Phase = check.Choice<PomodoroPhase>(body, "phase", "phase"),
-                WorkMs = check.Integer(body, "workMs", "workMs", MinTimerMs, MaxTimerMs),
-                BreakMs = check.Integer(body, "breakMs", "breakMs", MinTimerMs, MaxTimerMs),
+                WorkMs = check.Integer(body, "workMs", "workMs", TimerEngine.MinLengthMs, LinkLimits.MaxTimerMs),
+                BreakMs = check.Integer(body, "breakMs", "breakMs", TimerEngine.MinLengthMs, LinkLimits.MaxTimerMs),
                 CompletedPomodoros = (int)check.Integer(body, "completedPomodoros", "completedPomodoros", 0, int.MaxValue),
                 AlertPending = check.Bool(body, "alertPending", "alertPending"),
                 AlertDueUtcMs = ToLocal(check.Integer(body, "alertDueUtcMs", "alertDueUtcMs", 0, long.MaxValue), offsetMs),
@@ -107,7 +107,7 @@ namespace Hud.Core
         {
             return Read<WeatherSettings>(documentId, DocumentIds.Weather, body, check => Clean(new WeatherSettings
             {
-                PlaceName = check.Text(body, "placeName", "placeName", MaxPlaceName, 0, CrLf),
+                PlaceName = check.Text(body, "placeName", "placeName", LinkLimits.MaxPlaceNameLength, 0, CrLf),
                 Latitude = check.Number(body, "latitude", "latitude", -90, 90),
                 Longitude = check.Number(body, "longitude", "longitude", -180, 180),
                 HasLocation = check.Bool(body, "hasLocation", "hasLocation"),
@@ -124,13 +124,15 @@ namespace Hud.Core
                 {
                     ActiveProfileId = check.SafeId(body, "activeProfileId", "activeProfileId"),
                     Use24Hour = check.Bool(body, "use24Hour", "use24Hour"),
-                    Brightness = (float)check.Number(body, "brightness", "brightness", 0.3, 1),
+                    Brightness = (float)check.Number(body, "brightness", "brightness",
+                        Bound(AppState.MinBrightness), Bound(AppState.MaxBrightness)),
                     EffectsEnabled = check.Bool(body, "effectsEnabled", "effectsEnabled"),
                     SoundEnabled = check.Bool(body, "soundEnabled", "soundEnabled"),
                     BrightRoom = check.Bool(body, "brightRoom", "brightRoom"),
                     Visor = new VisorSettings
                     {
-                        CurveRadius = (float)check.Number(visor, "curveRadius", "visor.curveRadius", 0.6, 1)
+                        CurveRadius = (float)check.Number(visor, "curveRadius", "visor.curveRadius",
+                            Bound(VisorSettings.MinCurveRadius), Bound(VisorSettings.MaxCurveRadius))
                     }
                 };
             });
@@ -158,9 +160,9 @@ namespace Hud.Core
                 {
                     Id = ReadId(check, documentId, body),
                     SavedUtcMs = check.Integer(body, "savedUtcMs", "savedUtcMs", 0, long.MaxValue),
-                    Label = check.Text(body, "label", "label", MaxScanLabel, 0, CrLf),
+                    Label = check.Text(body, "label", "label", LinkLimits.MaxScanLabelLength, 0, CrLf),
                     Confidence = (float)check.Number(body, "confidence", "confidence", 0, 1),
-                    DistanceMetres = (float)check.Number(body, "distanceMetres", "distanceMetres", 0, MaxScanDistance),
+                    DistanceMetres = (float)check.Number(body, "distanceMetres", "distanceMetres", 0, LinkLimits.MaxScanDistanceMetres),
                     Description = description,
                     Notes = check.Text(body, "notes", "notes", ScanEntry.MaxNotesLength)
                 };

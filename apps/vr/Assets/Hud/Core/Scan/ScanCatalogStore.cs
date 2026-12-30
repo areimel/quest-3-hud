@@ -108,7 +108,6 @@ namespace Hud.Core
     {
         public const string IndexFile = "catalog.json";
         const string ImageExtension = ".jpg";
-        const int MaxLabelLength = 80;
 
         readonly string directory;
         readonly Action<string> warn;
@@ -178,7 +177,7 @@ namespace Hud.Core
             {
                 Id = incoming.Id,
                 SavedUtcMs = incoming.SavedUtcMs,
-                Label = LineText.Flat(incoming.Label, MaxLabelLength),
+                Label = LineText.Flat(incoming.Label, LinkLimits.MaxScanLabelLength),
                 Confidence = incoming.Confidence,
                 DistanceMetres = incoming.DistanceMetres,
                 Description = Cleaned(incoming.Description),

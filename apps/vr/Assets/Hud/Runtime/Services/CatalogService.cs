@@ -21,6 +21,7 @@ namespace Hud
         readonly List<KeyValuePair<string, Texture2D>> thumbnails = new List<KeyValuePair<string, Texture2D>>();
         ScanResult awaiting;    // saved while pending; only one request is ever in flight
         string awaitingId;
+        SaveBatch batch;        // open while the PC's changes of one message are gathered
 
         public CatalogService(HudApp app)
         {
@@ -89,6 +90,48 @@ namespace Hud
         }
 
         /// <summary>
+        /// Until <see cref="EndBatch"/>, changes through <see cref="Apply"/> and
+        /// <see cref="RemoveRemote"/> are made in memory only and reported later. Does nothing if a batch
+        /// is open already.
+        /// </summary>
+        public void BeginBatch()
+        {
+            if (batch == null) batch = new SaveBatch();
+        }
+
+        /// <summary>
+        /// Writes the index once for the whole batch, then raises the events, <see cref="Changed"/> once.
+        /// False if it could not be saved; every change of the batch has been taken back then.
+        /// </summary>
+        public bool EndBatch()
+        {
+            SaveBatch ending = batch;
+            batch = null;
+            if (ending == null || ending.Count == 0) return true;
+            if (!ending.Commit(() => store.Save(catalog))) return false;
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>Saves a change already made in memory, now or when the batch ends.</summary>
+        bool Commit(Action undo, Action saved)
+        {
+            if (batch != null)
+            {
+                batch.Add(undo, saved);
+                return true;
+            }
+            if (!store.Save(catalog))
+            {
+                undo();
+                return false;
+            }
+            saved();
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>
         /// Takes a scan from the PC: its description, notes and tags for a known id (the picture and the
         /// rest stay), or the whole of an unknown one, which the cap may drop again at once. False if the
         /// id is unusable or the index could not be saved; nothing has changed then.
@@ -98,22 +141,18 @@ namespace Hud
             var merge = ScanCatalogStore.Merge(catalog, incoming);
             if (merge == null) return false;
             if (!merge.Changed) return true;
-            if (!store.Save(catalog))
+            return Commit(merge.Undo, () =>
             {
-                merge.Undo();
-                return false;
-            }
-            string id = merge.Entry.Id;
-            // The PC's description wins over an answer that is still on its way.
-            if (merge.DescriptionChanged && string.Equals(id, awaitingId, StringComparison.Ordinal))
-            {
-                awaiting = null;
-                awaitingId = null;
-            }
-            if (!merge.Dropped.Contains(merge.Entry)) EntryChanged?.Invoke(id, false, true);
-            Forget(merge.Dropped);
-            Changed?.Invoke();
-            return true;
+                string id = merge.Entry.Id;
+                // The PC's description wins over an answer that is still on its way.
+                if (merge.DescriptionChanged && string.Equals(id, awaitingId, StringComparison.Ordinal))
+                {
+                    awaiting = null;
+                    awaitingId = null;
+                }
+                if (!merge.Dropped.Contains(merge.Entry)) EntryChanged?.Invoke(id, false, true);
+                Forget(merge.Dropped);
+            });
         }
 
         /// <summary>Removes the entry and its picture; false if there is none or it could not be saved.</summary>
@@ -133,16 +172,12 @@ namespace Hud
             var entry = catalog.Find(id);
             int index = catalog.Entries.IndexOf(entry);
             catalog.Remove(id);
-            if (!store.Save(catalog))
+            return Commit(() => catalog.Entries.Insert(index, entry), () =>
             {
-                catalog.Entries.Insert(index, entry);
-                return false;
-            }
-            store.DeleteImage(entry);
-            Evict(id);
-            EntryChanged?.Invoke(id, true, remote);
-            Changed?.Invoke();
-            return true;
+                store.DeleteImage(entry);
+                Evict(id);
+                EntryChanged?.Invoke(id, true, remote);
+            });
         }
 
         /// <summary>The bytes of the scan's JPEG file, or null if there is none.</summary>

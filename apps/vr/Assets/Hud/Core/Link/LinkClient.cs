@@ -35,7 +35,7 @@ namespace Hud.Core
         readonly string address, deviceName, appVersion;
         readonly int port;
         readonly LinkClock clock = new LinkClock();
-        bool started, awaitingPong;
+        bool started, awaitingPong, tookDocuments;
         long stepSinceMs, heardMs, pingedMs;    // forward clock
         long pingSentUtcMs;
 
@@ -79,7 +79,9 @@ namespace Hud.Core
             }
 
             TransportEvent next;
-            for (int i = 0; i < MaxMessagesPerTick && Phase != LinkPhase.Ended && transport.TryReceive(out next); i++)
+            tookDocuments = false;      // applying a message of documents is enough for one frame
+            for (int i = 0; i < MaxMessagesPerTick && !tookDocuments && Phase != LinkPhase.Ended
+                && transport.TryReceive(out next); i++)
             {
                 heardMs = nowMs;
                 Handle(next, nowMs, utcMs);
@@ -213,7 +215,11 @@ namespace Hud.Core
             else if (message is PongMessage pong) HandlePong(pong, nowMs, utcMs);
             else if (message is ErrorMessage error)
                 End(LinkEnd.FromError(error.Code, LinkModes.Resume), LinkClose.Normal);
-            else Received?.Invoke(message);
+            else
+            {
+                tookDocuments = message is DocsMessage;
+                Received?.Invoke(message);
+            }
         }
 
         void HandlePong(PongMessage pong, long nowMs, long utcMs)

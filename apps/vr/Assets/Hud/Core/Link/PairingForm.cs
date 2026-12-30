@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Hud.Core
 {
     /// <summary>
@@ -83,15 +81,7 @@ namespace Hud.Core
         public static string LastSync(long lastMs, long nowMs)
         {
             if (lastMs <= 0) return "Not synced yet";
-            long minutes = (nowMs - lastMs) / 60000;
-            if (minutes < 1) return "Last sync just now";     // also a clock stepped back
-            if (minutes < 60) return Ago(minutes, "min");
-            return minutes < 24 * 60 ? Ago(minutes / 60, "h") : Ago(minutes / (24 * 60), "d");
-        }
-
-        static string Ago(long amount, string unit)
-        {
-            return "Last sync " + amount.ToString(CultureInfo.InvariantCulture) + " " + unit + " ago";
+            return "Last sync " + WeatherApi.FormatAge(lastMs, nowMs);
         }
     }
 }

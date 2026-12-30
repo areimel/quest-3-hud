@@ -194,6 +194,52 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void TheScansOfAMessageAreSavedOnce()
+        {
+            GoLive();
+            SayDocs(Doc("scan/s1", LinkNow, HudDocuments.Write(Scan("s1", 5), null)),
+                Doc("scan/s2", LinkNow, HudDocuments.Write(Scan("s2", 6), null)));
+            Assert.AreEqual(1, content.ScanSaves);
+            Assert.IsNotNull(edits.Index.Find("scan/s1"));
+            Assert.IsNotNull(edits.Index.Find("scan/s2"));
+            Assert.IsEmpty(SentRejects());
+        }
+
+        [Test]
+        public void ScansThatCouldNotBeSavedAreRefusedAndTakenBack()
+        {
+            content.Catalog.Entries.Add(Scan("held", 1));
+            GoLive();
+            Revision before = edits.Index.Find("scan/held").Rev;
+            content.ScanSaveFails = true;
+            SayDocs(Doc("scan/s1", LinkNow + 1, HudDocuments.Write(Scan("s1", 5), null)), Gone("scan/held", LinkNow + 1));
+
+            CollectionAssert.AreEquivalent(new[] { "scan/s1 storage-failed", "scan/held storage-failed" },
+                SentRejects().Select(r => r.Id + " " + r.Code));
+            CollectionAssert.AreEqual(new[] { "held" }, content.Catalog.Entries.Select(e => e.Id));
+            Assert.IsNull(edits.Index.Find("scan/s1"));
+            Assert.AreEqual(before, edits.Index.Find("scan/held").Rev);
+            Assert.IsFalse(edits.Index.Find("scan/held").Deleted);
+        }
+
+        [Test]
+        public void AnAlertsFinishTimeSurvivesASmallClockDifference()
+        {
+            var present = new TimerState { AlertPending = true, AlertDueUtcMs = 500000 };
+            var near = new TimerState { AlertPending = true, AlertDueUtcMs = 500000 + TimerEdits.AlertJitterMs };
+            TimerEdits.KeepAlertDue(present, near);
+            Assert.AreEqual(500000, near.AlertDueUtcMs);
+
+            var other = new TimerState { AlertDueUtcMs = 500001 + TimerEdits.AlertJitterMs };
+            TimerEdits.KeepAlertDue(present, other);
+            Assert.AreEqual(500001 + TimerEdits.AlertJitterMs, other.AlertDueUtcMs);
+
+            var none = new TimerState();
+            TimerEdits.KeepAlertDue(new TimerState { AlertDueUtcMs = 500 }, none);
+            Assert.AreEqual(0, none.AlertDueUtcMs);
+        }
+
+        [Test]
         public void ANewScanAsksForItsPicture()
         {
             GoLive();

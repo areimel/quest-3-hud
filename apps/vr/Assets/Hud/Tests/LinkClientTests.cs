@@ -274,6 +274,23 @@ namespace Hud.Tests
             Assert.AreEqual(ConnectorState.Linked, link.State);
         }
 
+        [Test]
+        public void OneMessageOfDocumentsIsPassedOnATick()
+        {
+            link.Start(Target(LinkModes.Resume, First));
+            Run(500);
+            for (int seq = 1; seq <= 2; seq++)
+            {
+                var docs = new DocsMessage { Seq = seq };
+                docs.Docs.Add(new LinkDocument { Id = "notes/a", Rev = new Revision(StartUtc, FakePc.Id), Deleted = true });
+                pc.Say(docs);
+            }
+            link.Tick(now, StartUtc + now);
+            Assert.AreEqual(1, received.Count);
+            link.Tick(now, StartUtc + now);
+            Assert.AreEqual(2, received.Count);
+        }
+
         [TestCase(LinkClose.Replaced)]
         [TestCase(LinkClose.Unpaired)]
         public void SomeCloseCodesEndTheRetries(int code)

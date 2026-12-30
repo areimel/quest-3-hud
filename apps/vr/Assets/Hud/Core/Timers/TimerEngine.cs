@@ -8,7 +8,7 @@ namespace Hud.Core
     /// </summary>
     public static class TimerEngine
     {
-        private const long MinLengthMs = 1000;
+        public const long MinLengthMs = 1000;
 
         public static readonly long[] PresetsMs =
         {

@@ -34,7 +34,11 @@ namespace Hud.Core
         bool ApplyScan(ScanEntry entry);
         bool DeleteScan(string id);
 
-        /// <summary>After the last document of a message: redraws once, if anything needs it.</summary>
-        void EndMessage();
+        /// <summary>
+        /// After the last document of a message: saves what <see cref="ApplyScan"/> and
+        /// <see cref="DeleteScan"/> changed, all at once, and redraws once if anything needs it. False if
+        /// that save failed; the message's scan changes have been taken back then.
+        /// </summary>
+        bool EndMessage();
     }
 }

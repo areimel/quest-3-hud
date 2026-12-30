@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Hud.Core;
 using NUnit.Framework;
 using UnityEngine;
@@ -93,7 +94,7 @@ namespace Hud.PlayTests
                 if (picture != null) Object.Destroy(picture);
             }
 
-            static Texture2D Paint(string code)
+            public static Texture2D Paint(string code)
             {
                 BitMatrix modules = new QRCodeWriter().encode(code, BarcodeFormat.QR_CODE, 0, 0);
                 int scale = CodeSide / modules.Width;
@@ -117,6 +118,87 @@ namespace Hud.PlayTests
                 texture.SetPixels32(pixels);
                 texture.Apply(false);
                 return texture;
+            }
+        }
+
+        /// <summary>
+        /// Like the headset's camera, it changes its picture only when no decode is running during its
+        /// tick. The first picture is blank; the code is in every later one.
+        /// </summary>
+        sealed class LateCodeFeed : ICameraFeed
+        {
+            public Func<bool> Idle;
+            readonly Texture2D blank = new Texture2D(640, 480, TextureFormat.RGBA32, false);
+            readonly Texture2D[] code = { QrFeed.Paint(HudCode), QrFeed.Paint(HudCode) };
+            Texture2D current;
+            int fetched;
+
+            public bool IsReady { get { return current != null; } }
+            public string Problem { get { return null; } }
+            public Texture Frame { get { return current; } }
+            public CameraView View { get { return new CameraView(70f, 55f); } }
+
+            public void Start() { }
+            public void Stop() { }
+            public Texture2D Crop(Detection box) { return null; }
+
+            public void Tick(HudTime now)
+            {
+                if (!Idle()) return;
+                current = fetched == 0 ? blank : code[fetched % 2];
+                fetched++;
+            }
+
+            public void Dispose()
+            {
+                Object.Destroy(blank);
+                foreach (Texture2D picture in code) Object.Destroy(picture);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ACodeThatAppearsDuringASlowDecodeIsRead()
+        {
+            var app = Prepare();
+            var feed = new LateCodeFeed();
+            var release = new SemaphoreSlim(0);
+            var decoder = new QrDecoder();
+            var paired = new List<string>();
+            int started = 0;
+            var mode = new PairMode(VisorModeIds.Standard, (hud, idle) =>
+            {
+                feed.Idle = idle;
+                return new PairSources
+                {
+                    Feed = feed,
+                    Decode = (rgba, width, height, bottomUp) =>
+                    {
+                        Interlocked.Increment(ref started);
+                        release.Wait(TimeSpan.FromSeconds(TimeoutSeconds));
+                        return decoder.Read(rgba, width, height, bottomUp);
+                    },
+                    Pair = text => paired.Add(text),
+                    Status = () => new PairStatus(PairStage.Connecting)
+                };
+            });
+            try
+            {
+                app.Modes.Set(mode);
+                yield return WaitFor(() => Volatile.Read(ref started) == 1);
+                // Well past the decode interval, so that the next could start at once.
+                yield return new WaitForSecondsRealtime(ShortWait);
+                release.Release();
+                yield return WaitFor(() => Volatile.Read(ref started) == 2);
+                Assert.AreEqual(0, paired.Count, "The first picture is blank.");
+                yield return new WaitForSecondsRealtime(ShortWait);
+                release.Release();
+                yield return WaitFor(() => paired.Count > 0);
+                Assert.AreEqual(HudCode, paired[0]);
+            }
+            finally
+            {
+                release.Release(10);    // no worker is left waiting
+                app.Modes.Set(VisorModeIds.Standard);
             }
         }
 

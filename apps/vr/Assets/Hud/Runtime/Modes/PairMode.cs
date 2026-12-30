@@ -21,6 +21,7 @@ namespace Hud
         PairScanRules rules;
         Task<string> decode;        // at most one, kept until it ends even if its result is unwanted
         byte[] pixels;              // reused between decodes; the worker reads it while one runs
+        Texture2D decodedFrame;     // the frame last handed to a decode
         int generation;             // moves on at every interruption
         int decodeGeneration;
         string attempted;           // the code being paired with; null when not connecting
@@ -52,6 +53,7 @@ namespace Hud
             generation++;
             suspended = true;
             attempted = null;
+            decodedFrame = null;
             State = PairState.Starting;
             Message = null;
             rules = new PairScanRules();
@@ -75,6 +77,7 @@ namespace Hud
             // A decode still running holds its own references; its result is never looked at.
             decode = null;
             pixels = null;
+            decodedFrame = null;
             attempted = null;
             app = null;
             sources = null;
@@ -94,6 +97,7 @@ namespace Hud
             }
 
             generation++;
+            decodedFrame = null;
             if (feed != null) feed.Stop();
             if (overlay != null) overlay.Hide();
         }
@@ -121,8 +125,9 @@ namespace Hud
                 return;
             }
             feed.Tick(now);
-            TakeResult(now);
-            if (attempted != null) return;
+            // A feed fetches only while no decode is set, so the next one waits until the feed has had
+            // a tick like that. Starting it here would read the same image for ever.
+            if (TakeResult(now)) return;
 
             if (feed.Problem != null)
             {
@@ -142,7 +147,8 @@ namespace Hud
         {
             if (decode != null || !rules.MayDecode(now.UtcMs)) return;
             var frame = feed.Frame as Texture2D;
-            if (frame == null) return;
+            if (frame == null || ReferenceEquals(frame, decodedFrame)) return;
+            decodedFrame = frame;
 
             var data = frame.GetRawTextureData<byte>();
             if (pixels == null || pixels.Length != data.Length) pixels = new byte[data.Length];
@@ -157,17 +163,18 @@ namespace Hud
             decode = Task.Run(() => read(buffer, width, height, true));
         }
 
-        void TakeResult(HudTime now)
+        /// <summary>True if a decode has ended, whatever came of it.</summary>
+        bool TakeResult(HudTime now)
         {
-            if (decode == null || !decode.IsCompleted) return;
+            if (decode == null || !decode.IsCompleted) return false;
             Task<string> finished = decode;
             decode = null;
             if (finished.IsFaulted)
             {
                 Debug.LogWarning("[HUD] A QR decode failed: " + finished.Exception.GetBaseException().GetType().Name);
-                return;
+                return true;
             }
-            if (decodeGeneration != generation) return;
+            if (decodeGeneration != generation) return true;
 
             string text = finished.Result;
             switch (rules.Classify(text, now.UtcMs))
@@ -188,6 +195,7 @@ namespace Hud
                     Set(PairState.NotHudCode, "That code needs a newer HUD or PC app");
                     break;
             }
+            return true;
         }
 
         void FollowAttempt(HudTime now)

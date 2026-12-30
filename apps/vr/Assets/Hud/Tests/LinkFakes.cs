@@ -152,6 +152,9 @@ namespace Hud.Tests
         public readonly ScanCatalog Catalog = new ScanCatalog();
         public int Redraws;
         public bool DiskFull;
+        public int ScanSaves;
+        public bool ScanSaveFails;
+        readonly SaveBatch batch = new SaveBatch();
 
         public FakeContent(IEnumerable<string> shipped)
         {
@@ -195,14 +198,33 @@ namespace Hud.Tests
             return true;
         }
 
-        public bool ApplyScan(ScanEntry entry) { return !DiskFull && ScanCatalogStore.Merge(Catalog, entry) != null; }
-
-        public bool DeleteScan(string id)
+        public bool ApplyScan(ScanEntry entry)
         {
-            Catalog.Remove(id);
+            if (DiskFull) return false;
+            ScanMerge merge = ScanCatalogStore.Merge(Catalog, entry);
+            if (merge == null) return false;
+            if (merge.Changed) batch.Add(merge.Undo, null);
             return true;
         }
 
-        public void EndMessage() { Redraws++; }
+        public bool DeleteScan(string id)
+        {
+            ScanEntry entry = Catalog.Find(id);
+            if (entry == null) return true;
+            int at = Catalog.Entries.IndexOf(entry);
+            Catalog.Remove(id);
+            batch.Add(() => Catalog.Entries.Insert(at, entry), null);
+            return true;
+        }
+
+        public bool EndMessage()
+        {
+            Redraws++;
+            return batch.Commit(() =>
+            {
+                ScanSaves++;
+                return !ScanSaveFails;
+            });
+        }
     }
 }

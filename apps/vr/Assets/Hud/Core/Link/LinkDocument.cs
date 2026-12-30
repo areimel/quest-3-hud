@@ -93,8 +93,12 @@ namespace Hud.Core
         /// <summary>The order documents are sent and applied in.</summary>
         static readonly string[] KindOrderList = { ProfileKind, NotesKind, Timer, Weather, Prefs, ScanKind };
 
+        /// <summary>As the contract writes it.</summary>
+        public const string IdPattern = @"^(?:(?:profile|notes|scan)/[A-Za-z0-9_-]{1,64}|timer|weather|prefs)$";
+
+        // In .NET "$" also matches before a final line break, which "\z" does not.
         static readonly Regex Pattern = new Regex(
-            @"^(?:(?:profile|notes|scan)/[A-Za-z0-9_-]{1,64}|timer|weather|prefs)\z", RegexOptions.CultureInvariant);
+            IdPattern.Substring(0, IdPattern.Length - 1) + @"\z", RegexOptions.CultureInvariant);
 
         public static string Profile(string id) { return ProfileKind + "/" + id; }
         public static string Notes(string listId) { return NotesKind + "/" + listId; }

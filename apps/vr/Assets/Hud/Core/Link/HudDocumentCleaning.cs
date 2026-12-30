@@ -36,6 +36,12 @@ namespace Hud.Core
 
         static long Clamp(long value, long min, long max) { return Math.Max(min, Math.Min(max, value)); }
 
+        /// <summary>
+        /// A float limit as the decimal it was written as: 0.6f widened to a double is a little over 0.6,
+        /// which would refuse 0.6 itself.
+        /// </summary>
+        static double Bound(float limit) { return Math.Round((double)limit, 6); }
+
         static float Within(float value, float min, float max, float fallback)
         {
             return float.IsNaN(value) || float.IsInfinity(value) ? fallback : FollowMath.Clamp(value, min, max);
@@ -53,10 +59,10 @@ namespace Hud.Core
             var clean = new FollowSettings
             {
                 Mode = from.Mode,
-                SwayStrength = Within(from.SwayStrength, 0f, FollowSettings.MaxSwayStrength, d.SwayStrength),
-                DeadZoneDegrees = Within(from.DeadZoneDegrees, 0f, 60f, d.DeadZoneDegrees),
-                PitchDeadZoneDegrees = Within(from.PitchDeadZoneDegrees, 0f, 45f, d.PitchDeadZoneDegrees),
-                EaseSeconds = Within(from.EaseSeconds, 0.05f, 3f, d.EaseSeconds),
+                SwayStrength = Within(from.SwayStrength, FollowSettings.MinSwayStrength, FollowSettings.MaxSwayStrength, d.SwayStrength),
+                DeadZoneDegrees = Within(from.DeadZoneDegrees, FollowSettings.MinDeadZoneDegrees, FollowSettings.MaxDeadZoneDegrees, d.DeadZoneDegrees),
+                PitchDeadZoneDegrees = Within(from.PitchDeadZoneDegrees, FollowSettings.MinPitchDeadZoneDegrees, FollowSettings.MaxPitchDeadZoneDegrees, d.PitchDeadZoneDegrees),
+                EaseSeconds = Within(from.EaseSeconds, FollowSettings.MinEaseSeconds, FollowSettings.MaxEaseSeconds, d.EaseSeconds),
                 Distance = Within(from.Distance, FollowSettings.MinDistance, FollowSettings.MaxDistance, d.Distance),
                 Scale = Within(from.Scale, FollowSettings.MinScale, FollowSettings.MaxScale, d.Scale)
             };
@@ -72,13 +78,13 @@ namespace Hud.Core
                 if (group?.Widgets == null) continue;
                 var copy = new WidgetGroup
                 {
-                    Id = LineText.Truncate(group.Id ?? "", MaxGroupId),
-                    Section = LineText.Truncate(group.Section ?? "", MaxSectionName)
+                    Id = LineText.Truncate(group.Id ?? "", LinkLimits.MaxGroupIdLength),
+                    Section = LineText.Truncate(group.Section ?? "", LinkLimits.MaxSectionNameLength)
                 };
                 foreach (WidgetPlacement w in group.Widgets)
                 {
-                    if (copy.Widgets.Count >= MaxGroupWidgets) break;
-                    if (w == null || string.IsNullOrEmpty(w.Widget) || w.Widget.Length > MaxWidgetId) continue;
+                    if (copy.Widgets.Count >= LinkLimits.MaxGroupWidgets) break;
+                    if (w == null || string.IsNullOrEmpty(w.Widget) || w.Widget.Length > LinkLimits.MaxWidgetIdLength) continue;
                     copy.Widgets.Add(new WidgetPlacement { Widget = w.Widget, Options = CopyOptions(w) });
                 }
                 if (copy.Widgets.Count > 0) copies.Add(copy);
@@ -92,10 +98,10 @@ namespace Hud.Core
             if (placement.Options == null) return kept;
             foreach (var pair in placement.Options)
             {
-                if (kept.Count >= MaxOptions) break;
-                if (string.IsNullOrEmpty(pair.Key) || pair.Key.Length > MaxOptionKey) continue;
+                if (kept.Count >= LinkLimits.MaxOptions) break;
+                if (string.IsNullOrEmpty(pair.Key) || pair.Key.Length > LinkLimits.MaxOptionKeyLength) continue;
                 if (placement.Widget == NotesWidget && pair.Key == PageOption) continue;
-                kept[pair.Key] = LineText.Truncate(pair.Value ?? "", MaxOptionValue);
+                kept[pair.Key] = LineText.Truncate(pair.Value ?? "", LinkLimits.MaxOptionValueLength);
             }
             return kept;
         }
@@ -121,7 +127,7 @@ namespace Hud.Core
             {
                 HasLocation = has,
                 Unit = from.Unit,
-                PlaceName = has ? LineText.Flat(from.PlaceName, MaxPlaceName) : "",
+                PlaceName = has ? LineText.Flat(from.PlaceName, LinkLimits.MaxPlaceNameLength) : "",
                 Latitude = has ? Coordinate(from.Latitude, 90) : 0,
                 Longitude = has ? Coordinate(from.Longitude, 180) : 0
             };

@@ -10,7 +10,7 @@ namespace Hud
     {
         bool IsReady { get; }          // a frame has arrived since Start
         string Problem { get; }        // wearer-facing reason, or null
-        Texture Frame { get; }         // upright
+        Texture Frame { get; }         // upright; a new image is another texture object than the last
         CameraView View { get; }
         void Start();
         void Stop();                   // safe to call twice

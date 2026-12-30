@@ -7,6 +7,7 @@ namespace Hud.Core
     public sealed class AppState
     {
         public const int CurrentVersion = 1;
+        public const float MinBrightness = 0.3f, MaxBrightness = 1f, DefaultBrightness = 1f;
         public int Version { get; set; } = CurrentVersion;
 
         public string ActiveProfileId { get; set; } = "workbench";
@@ -14,7 +15,7 @@ namespace Hud.Core
         /// <summary>The head yaw the wearer chose as "north" for the heading strip.</summary>
         public float NorthYawDegrees { get; set; }
         /// <summary>Global brightness multiplier applied to every theme, 0.3 to 1.</summary>
-        public float Brightness { get; set; } = 1f;
+        public float Brightness { get; set; } = DefaultBrightness;
         /// <summary>Turns off glitch and flash effects for wearers who find them uncomfortable.</summary>
         public bool EffectsEnabled { get; set; } = true;
         public bool SoundEnabled { get; set; } = true;
@@ -32,7 +33,7 @@ namespace Hud.Core
         {
             Version = CurrentVersion;
             if (string.IsNullOrEmpty(ActiveProfileId)) ActiveProfileId = "workbench";
-            Brightness = FollowMath.Clamp(Brightness, 0.3f, 1f);
+            Brightness = FollowMath.Clamp(Brightness, MinBrightness, MaxBrightness);
             if (Timer == null) Timer = new TimerState();
             if (Notes == null) Notes = NotesBook.CreateDefault();
             Notes.AssignIds();

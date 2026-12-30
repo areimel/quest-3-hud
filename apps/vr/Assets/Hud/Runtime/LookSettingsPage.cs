@@ -44,7 +44,8 @@ namespace Hud
                 rows => rows.Stepper("Curve", CurveName(radius) + " " + SettingsRows.Number(radius, "0.00"), StepCurve),
                 rows => rows.Stepper("Brightness", SettingsRows.Percent(state.Brightness), step =>
                 {
-                    state.Brightness = SettingsRows.Tenths(state.Brightness, step, 0.3f, 1f);
+                    state.Brightness = SettingsRows.Tenths(state.Brightness, step, AppState.MinBrightness,
+                        AppState.MaxBrightness);
                     CommitState();
                 }),
                 rows => rows.Toggle("Bright room", state.BrightRoom, () =>

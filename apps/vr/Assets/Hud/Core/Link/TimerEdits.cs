@@ -28,6 +28,20 @@ namespace Hud.Core
             };
         }
 
+        /// <summary>How far the clock offset of two connections may move one finish time.</summary>
+        public const long AlertJitterMs = 1000;
+
+        /// <summary>
+        /// Keeps the present alert's finish time on an arriving timer that names the same one a little
+        /// differently, so that the alert is not raised again.
+        /// </summary>
+        public static void KeepAlertDue(TimerState present, TimerState arriving)
+        {
+            if (present == null || present.AlertDueUtcMs <= 0 || arriving.AlertDueUtcMs <= 0) return;
+            if (Math.Abs(arriving.AlertDueUtcMs - present.AlertDueUtcMs) <= AlertJitterMs)
+                arriving.AlertDueUtcMs = present.AlertDueUtcMs;
+        }
+
         /// <summary>
         /// True when a countdown ending, a Pomodoro phase turning or a profile's default mode explains the
         /// whole difference.

@@ -27,6 +27,9 @@ namespace Hud.Core
         readonly ShippedProfiles shipped;
         IncomingResult result;
         long linkNow;
+        /// <summary>Scan documents whose change is not on disk yet; a delete has no scan.</summary>
+        readonly List<KeyValuePair<LinkDocument, IncomingScan>> unsaved =
+            new List<KeyValuePair<LinkDocument, IncomingScan>>();
 
         public LinkIncoming(LinkEdits edits, ILinkContent target, ShippedProfiles shipped)
         {
@@ -43,13 +46,23 @@ namespace Hud.Core
         {
             result = new IncomingResult();
             linkNow = edits.LinkTime(utcNowMs);
-            foreach (LinkDocument doc in HudDocuments.InApplyOrder(documents))
+            unsaved.Clear();
+            bool saved;
+            try
             {
-                if (doc.Kind == null) Reject(doc, RejectCodes.UnknownKind, "unknown document id");
-                else if (doc.Deleted) Delete(doc);
-                else Upsert(doc);
+                foreach (LinkDocument doc in HudDocuments.InApplyOrder(documents))
+                {
+                    if (doc.Kind == null) Reject(doc, RejectCodes.UnknownKind, "unknown document id");
+                    else if (doc.Deleted) Delete(doc);
+                    else Upsert(doc);
+                }
             }
-            target.EndMessage();
+            finally
+            {
+                saved = target.EndMessage();
+            }
+            // Only now may the index say that a scan's change has arrived.
+            foreach (var scan in unsaved) SettleScan(scan.Key, scan.Value, saved);
             edits.TimerSeen();
             edits.Unsaved = true;
             return result;
@@ -106,16 +119,24 @@ namespace Hud.Core
 
                 case DocumentIds.ScanKind:
                     var scan = HudDocuments.ReadScan(doc.Id, doc.Body, FindScan(held, part));
-                    if (IsWanted(doc, scan)) TakeScan(doc, scan.Value);
+                    if (!IsWanted(doc, scan)) break;
+                    if (target.ApplyScan(scan.Value.Entry))
+                        unsaved.Add(new KeyValuePair<LinkDocument, IncomingScan>(doc, scan.Value));
+                    else Settle(doc, false);
                     break;
             }
         }
 
-        void TakeScan(LinkDocument doc, IncomingScan scan)
+        void SettleScan(LinkDocument doc, IncomingScan scan, bool saved)
         {
-            if (!target.ApplyScan(scan.Entry))
+            if (!saved)
             {
-                Settle(doc, false);
+                Reject(doc, RejectCodes.StorageFailed, doc.Deleted ? "could not be deleted" : "could not be saved");
+                return;
+            }
+            if (doc.Deleted)
+            {
+                edits.Index.Accept(doc.Id, doc.Rev, true, "");
                 return;
             }
             ScanEntry kept = FindScan(target.Content, scan.Entry.Id);
@@ -160,7 +181,11 @@ namespace Hud.Core
                 {
                     case DocumentIds.ProfileKind: gone = target.DeleteProfile(part); break;
                     case DocumentIds.NotesKind: gone = target.DeleteNotes(part); break;
-                    default: gone = target.DeleteScan(part); break;
+                    default:
+                        gone = target.DeleteScan(part);
+                        if (!gone) break;
+                        unsaved.Add(new KeyValuePair<LinkDocument, IncomingScan>(doc, null));
+                        return;
                 }
             }
             if (gone) edits.Index.Accept(doc.Id, doc.Rev, true, "");

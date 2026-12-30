@@ -81,18 +81,41 @@ namespace Hud
             }
             Send(UnityWebRequest.kHttpVerbGET, id, null, linkNow, (status, jpeg) =>
             {
-                // Refused as a whole, by a clock for example: worth another try on the next link.
-                if (status == 401)
+                switch (PictureQueue.Judge(status))
                 {
-                    Report(id, "was refused", status);
-                    return;
+                    case PictureAnswer.Gone:
+                        queue.Forget(id);
+                        Report(id, "is not on the PC", status);
+                        break;
+                    case PictureAnswer.TryAgain:
+                        queue.Retry(id);
+                        Report(id, "was not sent", status);
+                        break;
+                    default:
+                        Take(id, jpeg, status);
+                        break;
                 }
-                bool expected = status == 200 && queue.IsExpected(id, jpeg);
-                queue.Forget(id);
-                if (!expected) Report(id, status == 200 ? "is not the one its scan names" : "is not on the PC", status);
-                else if (catalog.SetPicture(id, jpeg)) stored(id);
-                else Report(id, "could not be stored", status);
             });
+        }
+
+        void Take(string id, byte[] jpeg, long status)
+        {
+            // Bytes that are not the promised picture, or no picture at all, would be no better next time.
+            if (!queue.IsExpected(id, jpeg) || !ScanCatalogStore.IsPicture(jpeg))
+            {
+                queue.Forget(id);
+                Report(id, "is not the one its scan names", status);
+            }
+            else if (catalog.SetPicture(id, jpeg))
+            {
+                queue.Forget(id);
+                stored(id);
+            }
+            else
+            {
+                queue.Retry(id);        // a full disk, for example
+                Report(id, "could not be stored", status);
+            }
         }
 
         static void Report(string id, string what, long status)

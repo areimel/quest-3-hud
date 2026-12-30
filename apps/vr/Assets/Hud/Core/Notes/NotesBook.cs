@@ -52,9 +52,9 @@ namespace Hud.Core
         public const int MaxLinesPerList = 30;
         public const int MaxLineLength = 80;
 
-        private const int MaxNameLength = 24;
+        public const int MaxNameLength = 24;
         private const int MaxIdLength = 32;
-        private const string FallbackListName = "To-do";
+        public const string FallbackListName = "To-do";
 
         private List<NoteList> _lists = new List<NoteList>();
 

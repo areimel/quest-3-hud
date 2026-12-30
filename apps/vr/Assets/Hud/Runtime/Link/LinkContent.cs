@@ -115,6 +115,7 @@ namespace Hud
 
         public void ApplyTimer(TimerState timer)
         {
+            TimerEdits.KeepAlertDue(app.State.Timer, timer);
             app.State.Timer = timer;    // TimerService raises or withdraws the alert
             app.MarkStateDirty();
         }
@@ -137,18 +138,28 @@ namespace Hud
 
         // ---- Scans
 
-        public bool ApplyScan(ScanEntry entry) { return catalog.Apply(entry); }
-
-        public bool DeleteScan(string id) { return catalog.RemoveRemote(id); }
-
-        public void EndMessage()
+        public bool ApplyScan(ScanEntry entry)
         {
+            catalog.BeginBatch();
+            return catalog.Apply(entry);
+        }
+
+        public bool DeleteScan(string id)
+        {
+            catalog.BeginBatch();
+            return catalog.RemoveRemote(id);
+        }
+
+        public bool EndMessage()
+        {
+            bool saved = catalog.EndBatch();
             bool show = switched, reload = replaced, rebuild = redraw;
             switched = replaced = redraw = false;
             // Each of these rebuilds the HUD, with the new preferences, so one is enough.
             if (show) app.SwitchProfile(app.State.ActiveProfileId);
             else if (reload) app.ReloadActiveProfile();
             else if (rebuild) app.Rebuild();
+            return saved;
         }
     }
 }

@@ -3,6 +3,17 @@ using System.Collections.Generic;
 
 namespace Hud.Core
 {
+    /// <summary>What the status of a picture download means.</summary>
+    public enum PictureAnswer
+    {
+        /// <summary>The body is the answer: it is checked against what the scan's document promised.</summary>
+        CheckBytes,
+        /// <summary>The PC does not have it.</summary>
+        Gone,
+        /// <summary>Anything else says nothing about the picture, so it is still wanted.</summary>
+        TryAgain
+    }
+
     /// <summary>
     /// Which scan pictures still have to travel, one at a time (protocol 5.8). Uploads are what the PC
     /// asked for on this link; it asks again on the next. Downloads are remembered until they succeed or
@@ -10,6 +21,10 @@ namespace Hud.Core
     /// </summary>
     public sealed class PictureQueue
     {
+        /// <summary>So that one picture that keeps failing cannot go round and round.</summary>
+        public const int MaxAttemptsPerLink = 3;
+
+        readonly Dictionary<string, int> failed = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly Dictionary<string, ScanPictureInfo> lacking;
         readonly List<string> uploads = new List<string>();
         readonly List<string> downloads = new List<string>();
@@ -40,6 +55,7 @@ namespace Hud.Core
         {
             uploads.Clear();
             downloads.Clear();
+            failed.Clear();
         }
 
         /// <summary>The PC wants these.</summary>
@@ -67,6 +83,25 @@ namespace Hud.Core
             id = from[0];
             from.RemoveAt(0);
             return true;
+        }
+
+        public static PictureAnswer Judge(long status)
+        {
+            if (status == 200) return PictureAnswer.CheckBytes;
+            return status == 404 ? PictureAnswer.Gone : PictureAnswer.TryAgain;
+        }
+
+        /// <summary>
+        /// A download failed in a way that may pass: it goes to the back of the queue, a few times a link,
+        /// and stays in <see cref="Lacking"/> for the next one.
+        /// </summary>
+        public void Retry(string id)
+        {
+            if (!lacking.ContainsKey(id)) return;
+            int times;
+            failed.TryGetValue(id, out times);
+            failed[id] = ++times;
+            if (times < MaxAttemptsPerLink && !downloads.Contains(id)) downloads.Add(id);
         }
 
         /// <summary>It arrived, or fetching it again would not help.</summary>

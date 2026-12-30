@@ -289,6 +289,36 @@ namespace Hud.Tests
             Assert.IsFalse(queue.IsExpected("s1", jpeg), "another size");
         }
 
+        [TestCase(200, PictureAnswer.CheckBytes)]
+        [TestCase(404, PictureAnswer.Gone)]
+        [TestCase(401, PictureAnswer.TryAgain)]
+        [TestCase(429, PictureAnswer.TryAgain)]
+        [TestCase(500, PictureAnswer.TryAgain)]
+        public void OnlyNotFoundGivesAPictureUp(int status, PictureAnswer answer)
+        {
+            Assert.AreEqual(answer, PictureQueue.Judge(status));
+        }
+
+        [Test]
+        public void ADownloadThatKeepsFailingRestsUntilTheNextLink()
+        {
+            var queue = new PictureQueue();
+            queue.Download("s1", new ScanPictureInfo());
+            string id;
+            bool upload;
+            for (int i = 0; i < PictureQueue.MaxAttemptsPerLink; i++)
+            {
+                Assert.IsTrue(queue.TryNext(out id, out upload), "attempt " + i);
+                queue.Retry(id);
+            }
+            Assert.IsFalse(queue.TryNext(out id, out upload));
+            Assert.IsTrue(queue.Lacking.ContainsKey("s1"));
+
+            queue.LinkUp();
+            Assert.IsTrue(queue.TryNext(out id, out upload));
+            Assert.AreEqual("s1", id);
+        }
+
         [Test]
         public void AFailedDownloadWaitsForTheNextLink()
         {

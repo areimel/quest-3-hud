@@ -33,7 +33,8 @@ namespace Hud.Core
     /// </summary>
     public sealed class LinkConnector
     {
-        static readonly int[] DelaysMs = { 1000, 2000, 5000, 10000, 30000 };
+        /// <summary>The waits after one failure, two and so on; the last one then repeats.</summary>
+        public static readonly IReadOnlyList<int> ReconnectDelaysMs = Array.AsReadOnly(new[] { 1000, 2000, 5000, 10000, 30000 });
         /// <summary>A link that lasted this long starts the delays over.</summary>
         const long SteadyMs = 30000;
 
@@ -226,7 +227,7 @@ namespace Hud.Core
         void WaitAfter(LinkEnd end)
         {
             State = ConnectorState.Waiting;
-            retryMs = nowMs + DelaysMs[Math.Min(failures, DelaysMs.Length - 1)];
+            retryMs = nowMs + ReconnectDelaysMs[Math.Min(failures, ReconnectDelaysMs.Count - 1)];
             failures++;
             Ended?.Invoke(end);
         }

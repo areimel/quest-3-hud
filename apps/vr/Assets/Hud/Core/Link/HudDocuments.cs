@@ -16,12 +16,6 @@ namespace Hud.Core
     {
         const string NotesWidget = "notes", PageOption = "page", ListOption = "list", PictureField = "picture";
 
-        const int MaxTimerLabel = 40, MaxPlaceName = 120, MaxScanLabel = 80, MaxNoteListName = 24;
-        const long MinTimerMs = 1000, MaxTimerMs = 86400000;
-        const double MaxScanDistance = 1000;
-        const int MaxProfileName = 64, MaxGroups = 32, MaxGroupWidgets = 8, MaxOptions = 16;
-        const int MaxOptionKey = 32, MaxOptionValue = 80, MaxGroupId = 64, MaxSectionName = 64, MaxWidgetId = 32;
-
         // ---- Writing
 
         /// <summary>The body of a document this headset holds, or null if it holds no such document.</summary>
@@ -55,22 +49,22 @@ namespace Hud.Core
             var copy = new Profile
             {
                 Id = profile.Id,
-                Name = LineText.Flat(profile.Name, MaxProfileName),
-                ThemeId = LineText.Truncate(profile.ThemeId ?? "", MaxProfileName),
+                Name = LineText.Flat(profile.Name, LinkLimits.MaxProfileNameLength),
+                ThemeId = LineText.Truncate(profile.ThemeId ?? "", LinkLimits.MaxProfileNameLength),
                 Follow = CleanFollow(profile.Follow),
                 Groups = CopyGroups(profile.Groups),
                 Unplaced = CopyGroups(profile.Unplaced)
             };
             copy.Normalise();
-            if (copy.Groups.Count > MaxGroups) copy.Groups.RemoveRange(MaxGroups, copy.Groups.Count - MaxGroups);
-            if (copy.Unplaced.Count > MaxGroups) copy.Unplaced.RemoveRange(MaxGroups, copy.Unplaced.Count - MaxGroups);
+            if (copy.Groups.Count > LinkLimits.MaxGroups) copy.Groups.RemoveRange(LinkLimits.MaxGroups, copy.Groups.Count - LinkLimits.MaxGroups);
+            if (copy.Unplaced.Count > LinkLimits.MaxGroups) copy.Unplaced.RemoveRange(LinkLimits.MaxGroups, copy.Unplaced.Count - LinkLimits.MaxGroups);
             return ToObject(copy);
         }
 
         public static JObject Write(NoteList list)
         {
-            var clean = new NoteList { Id = list.Id, Name = LineText.Joined(list.Name, MaxNoteListName) };
-            if (clean.Name.Length == 0) clean.Name = "To-do";
+            var clean = new NoteList { Id = list.Id, Name = LineText.Joined(list.Name, NotesBook.MaxNameLength) };
+            if (clean.Name.Length == 0) clean.Name = NotesBook.FallbackListName;
             foreach (NoteLine line in list.Lines)
             {
                 if (clean.Lines.Count >= NotesBook.MaxLinesPerList) break;
@@ -89,13 +83,13 @@ namespace Hud.Core
             {
                 Mode = timer.Mode,
                 Running = timer.Running,
-                DurationMs = Clamp(timer.DurationMs, MinTimerMs, MaxTimerMs),
+                DurationMs = Clamp(timer.DurationMs, TimerEngine.MinLengthMs, LinkLimits.MaxTimerMs),
                 AnchorUtcMs = ToWire(timer.AnchorUtcMs, offsetMs),
                 AccumulatedMs = Math.Max(0, timer.AccumulatedMs),
-                Label = LineText.Flat(timer.Label, MaxTimerLabel),
+                Label = LineText.Flat(timer.Label, LinkLimits.MaxTimerLabelLength),
                 Phase = timer.Phase,
-                WorkMs = Clamp(timer.WorkMs, MinTimerMs, MaxTimerMs),
-                BreakMs = Clamp(timer.BreakMs, MinTimerMs, MaxTimerMs),
+                WorkMs = Clamp(timer.WorkMs, TimerEngine.MinLengthMs, LinkLimits.MaxTimerMs),
+                BreakMs = Clamp(timer.BreakMs, TimerEngine.MinLengthMs, LinkLimits.MaxTimerMs),
                 CompletedPomodoros = Math.Max(0, timer.CompletedPomodoros),
                 AlertPending = timer.AlertPending,
                 AlertDueUtcMs = ToWire(timer.AlertDueUtcMs, offsetMs)
@@ -115,7 +109,8 @@ namespace Hud.Core
             {
                 ActiveProfileId = active,
                 Use24Hour = state.Use24Hour,
-                Brightness = Within(state.Brightness, 0.3f, 1f, 1f),
+                Brightness = Within(state.Brightness, AppState.MinBrightness, AppState.MaxBrightness,
+                    AppState.DefaultBrightness),
                 EffectsEnabled = state.EffectsEnabled,
                 SoundEnabled = state.SoundEnabled,
                 BrightRoom = state.BrightRoom,
@@ -136,9 +131,9 @@ namespace Hud.Core
             {
                 Id = entry.Id,
                 SavedUtcMs = Math.Max(0, entry.SavedUtcMs),
-                Label = LineText.Flat(entry.Label, MaxScanLabel),
+                Label = LineText.Flat(entry.Label, LinkLimits.MaxScanLabelLength),
                 Confidence = Within(entry.Confidence, 0f, 1f, 0f),
-                DistanceMetres = Within(entry.DistanceMetres, 0f, (float)MaxScanDistance, 0f),
+                DistanceMetres = Within(entry.DistanceMetres, 0f, (float)LinkLimits.MaxScanDistanceMetres, 0f),
                 Description = description,
                 Notes = owned.Notes,
                 Tags = owned.Tags,

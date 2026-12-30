@@ -23,16 +23,19 @@ namespace Hud.Core
         public float Scale { get; set; } = 1f;
 
         public const float MinDistance = 0.6f, MaxDistance = 2.5f, MinScale = 0.6f, MaxScale = 1.6f;
-        public const float MaxSwayStrength = 1.5f;
+        public const float MinSwayStrength = 0f, MaxSwayStrength = 1.5f;
+        public const float MinDeadZoneDegrees = 0f, MaxDeadZoneDegrees = 60f;
+        public const float MinPitchDeadZoneDegrees = 0f, MaxPitchDeadZoneDegrees = 45f;
+        public const float MinEaseSeconds = 0.05f, MaxEaseSeconds = 3f;
 
         public void Clamp()
         {
-            DeadZoneDegrees = FollowMath.Clamp(DeadZoneDegrees, 0f, 60f);
-            PitchDeadZoneDegrees = FollowMath.Clamp(PitchDeadZoneDegrees, 0f, 45f);
-            EaseSeconds = FollowMath.Clamp(EaseSeconds, 0.05f, 3f);
+            DeadZoneDegrees = FollowMath.Clamp(DeadZoneDegrees, MinDeadZoneDegrees, MaxDeadZoneDegrees);
+            PitchDeadZoneDegrees = FollowMath.Clamp(PitchDeadZoneDegrees, MinPitchDeadZoneDegrees, MaxPitchDeadZoneDegrees);
+            EaseSeconds = FollowMath.Clamp(EaseSeconds, MinEaseSeconds, MaxEaseSeconds);
             Distance = FollowMath.Clamp(Distance, MinDistance, MaxDistance);
             Scale = FollowMath.Clamp(Scale, MinScale, MaxScale);
-            SwayStrength = FollowMath.Clamp(SwayStrength, 0f, MaxSwayStrength);
+            SwayStrength = FollowMath.Clamp(SwayStrength, MinSwayStrength, MaxSwayStrength);
         }
     }
 

@@ -9,17 +9,17 @@ namespace Hud.Core
     {
         static FollowSettings ReadFollow(BodyCheck check, JObject json)
         {
-            Func<string, double, double, float> number = (name, min, max) =>
-                (float)check.Number(json, name, "follow." + name, min, max);
+            Func<string, float, float, float> number = (name, min, max) =>
+                (float)check.Number(json, name, "follow." + name, Bound(min), Bound(max));
             return new FollowSettings
             {
                 Mode = check.Choice<FollowMode>(json, "mode", "follow.mode"),
-                SwayStrength = number("swayStrength", 0, 1.5),
-                DeadZoneDegrees = number("deadZoneDegrees", 0, 60),
-                PitchDeadZoneDegrees = number("pitchDeadZoneDegrees", 0, 45),
-                EaseSeconds = number("easeSeconds", 0.05, 3),
-                Distance = number("distance", 0.6, 2.5),
-                Scale = number("scale", 0.6, 1.6)
+                SwayStrength = number("swayStrength", FollowSettings.MinSwayStrength, FollowSettings.MaxSwayStrength),
+                DeadZoneDegrees = number("deadZoneDegrees", FollowSettings.MinDeadZoneDegrees, FollowSettings.MaxDeadZoneDegrees),
+                PitchDeadZoneDegrees = number("pitchDeadZoneDegrees", FollowSettings.MinPitchDeadZoneDegrees, FollowSettings.MaxPitchDeadZoneDegrees),
+                EaseSeconds = number("easeSeconds", FollowSettings.MinEaseSeconds, FollowSettings.MaxEaseSeconds),
+                Distance = number("distance", FollowSettings.MinDistance, FollowSettings.MaxDistance),
+                Scale = number("scale", FollowSettings.MinScale, FollowSettings.MaxScale)
             };
         }
 
@@ -27,26 +27,26 @@ namespace Hud.Core
             HashSet<string> ids)
         {
             var groups = new List<WidgetGroup>();
-            foreach (JToken token in check.List(body, name, name, MaxGroups))
+            foreach (JToken token in check.List(body, name, name, LinkLimits.MaxGroups))
             {
                 JObject json = check.Child(token, name);
                 var group = new WidgetGroup
                 {
-                    Id = check.Text(json, "id", name + ".id", MaxGroupId, 1),
-                    Section = check.Text(json, "section", name + ".section", MaxSectionName)
+                    Id = check.Text(json, "id", name + ".id", LinkLimits.MaxGroupIdLength, 1),
+                    Section = check.Text(json, "section", name + ".section", LinkLimits.MaxSectionNameLength)
                 };
                 if (!ids.Add(group.Id)) check.Invalid(name, "two groups have one id");
                 if (placed && (group.Section == SectionId.Centre.ToString()
                     || Array.IndexOf(Enum.GetNames(typeof(SectionId)), group.Section) < 0))
                     check.Invalid(name + ".section", "unknown value");
 
-                JArray widgets = check.List(json, "widgets", name + ".widgets", MaxGroupWidgets);
+                JArray widgets = check.List(json, "widgets", name + ".widgets", LinkLimits.MaxGroupWidgets);
                 if (widgets.Count == 0) check.Invalid(name + ".widgets", "empty");
                 foreach (JToken item in widgets)
                 {
                     JObject widget = check.Child(item, name + ".widgets");
                     var placement = new WidgetPlacement
-                        { Widget = check.Text(widget, "widget", name + ".widgets.widget", MaxWidgetId, 1) };
+                        { Widget = check.Text(widget, "widget", name + ".widgets.widget", LinkLimits.MaxWidgetIdLength, 1) };
                     ReadOptions(check, widget, placement, name + ".widgets.options");
                     group.Widgets.Add(placement);
                 }
@@ -59,12 +59,12 @@ namespace Hud.Core
         {
             // Keys are content, so no path goes past "options".
             JObject options = check.Child(widget, "options", path);
-            if (options.Count > MaxOptions) check.TooMany(path, MaxOptions);
+            if (options.Count > LinkLimits.MaxOptions) check.TooMany(path, LinkLimits.MaxOptions);
             foreach (var pair in options)
             {
                 if (pair.Key.Length == 0) check.Invalid(path, "an option key is empty");
-                else if (pair.Key.Length > MaxOptionKey) check.TooLong(path, MaxOptionKey);
-                string value = check.TextOf(pair.Value, path, MaxOptionValue);
+                else if (pair.Key.Length > LinkLimits.MaxOptionKeyLength) check.TooLong(path, LinkLimits.MaxOptionKeyLength);
+                string value = check.TextOf(pair.Value, path, LinkLimits.MaxOptionValueLength);
                 if (placement.Widget != NotesWidget || pair.Key != PageOption) placement.Options[pair.Key] = value;
             }
         }
