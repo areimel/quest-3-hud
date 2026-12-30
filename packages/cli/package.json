@@ -5,7 +5,8 @@
   "type": "module",
   "description": "hud: the command line and MCP server for the Quest 3 HUD companion",
   "exports": {
-    ".": "./src/index.ts"
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
