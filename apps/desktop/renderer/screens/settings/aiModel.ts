@@ -22,6 +22,33 @@ export function pickProvider(id: string, task: Task, providers: readonly Provide
 export const shownChoice = (saved: Choice | null, pending: Choice | null): Choice | null =>
   pending && pending.provider !== saved?.provider ? pending : saved;
 
+/** The pick still to show once its save settled: a failed one goes, unless another was picked since. */
+export const pendingAfterSave = (pending: Choice | null, sent: Choice, ok: boolean): Choice | null =>
+  !ok && pending?.provider === sent.provider ? null : pending;
+
+/** Whether the provider form holds something not saved. `address` is null while untouched. */
+export const hasUnsaved = (savedUrl: string | null, address: string | null, key: string): boolean =>
+  key.trim() !== "" || (address !== null && address.trim() !== (savedUrl ?? ""));
+
+/** A field after a save: cleared, unless it was edited while the save ran. */
+export const keepIfEdited = <T>(current: T, sent: T, cleared: T): T => (current === sent ? cleared : current);
+
+/** `ai.setKey` takes no empty address, so say that rather than leave Save greyed out. */
+export const addressNote = (savedUrl: string | null, address: string): string | null =>
+  savedUrl && !address.trim() ? "A saved address cannot be removed. Enter a different one to replace it." : null;
+
+/** Tells a late answer from a current one: `invalidate` makes every earlier `begin` check false. */
+export function createRequestGate() {
+  let generation = 0;
+  return {
+    invalidate(): void { generation++; },
+    begin(): () => boolean {
+      const started = generation;
+      return () => started === generation;
+    },
+  };
+}
+
 /** Why this provider cannot be used yet; null when it can. */
 export function missing(provider: Provider): string | null {
   if (provider.needsBaseUrl && !provider.baseUrl) return "Needs a server address.";

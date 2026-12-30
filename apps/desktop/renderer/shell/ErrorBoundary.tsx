@@ -26,6 +26,11 @@ export class ErrorBoundary extends Component<Props, State> {
     fire(() => window.app.invoke("log:write", "error", line), "Writing the log");
   }
 
+  /** Clears the error and remounts the screen. */
+  private retry() {
+    this.setState({ error: null, attempt: this.state.attempt + 1 });
+  }
+
   render() {
     const { error, attempt } = this.state;
     if (error) {
@@ -33,8 +38,8 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="error-screen flex min-h-full flex-col p-8">
           <EmptyState icon={TriangleAlert} message={`This screen stopped working: ${error.message || "unknown error"}. Your saved data is not affected.`}>
             <div className="flex gap-2">
-              <Button onClick={() => this.setState({ error: null, attempt: attempt + 1 })}>Reload this screen</Button>
-              <Button variant="ghost" onClick={this.props.onHome}>Go to Headset</Button>
+              <Button onClick={() => this.retry()}>Reload this screen</Button>
+              <Button variant="ghost" onClick={() => { this.retry(); this.props.onHome(); }}>Go to Headset</Button>
             </div>
           </EmptyState>
         </div>

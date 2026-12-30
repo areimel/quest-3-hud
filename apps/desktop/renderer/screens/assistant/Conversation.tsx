@@ -1,13 +1,13 @@
 import { Bot } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadFailed } from "../../components/LoadFailed";
 import { useMutation, useOp } from "../../data/ops";
 import { isRunning, visibleMessages } from "./chatModel";
-import { Composer } from "./Composer";
-import { sendMessage, stopReply, useTurns } from "./liveStore";
+import { Composer, type ComposerHandle } from "./Composer";
+import { sendMessage, setShownThread, stopReply, useTurns } from "./liveStore";
 import { Messages } from "./Messages";
 import { useToolNames } from "./useToolNames";
 
@@ -31,8 +31,7 @@ export function Conversation({ threadId, provider, onCreated, onNew }: Props) {
   const create = useMutation("chat.create");
   const turns = useTurns();
   const names = useToolNames();
-  const [text, setText] = useState("");
-  const composer = useRef<HTMLTextAreaElement>(null);
+  const composer = useRef<ComposerHandle>(null);
   const live = threadId ? turns.get(threadId) : undefined;
   const running = isRunning(live);
   const { messages, turn } = visibleMessages(thread.data?.messages ?? [], live);
@@ -40,6 +39,11 @@ export function Conversation({ threadId, provider, onCreated, onNew }: Props) {
   const gone = !!threadId && !thread.data && !turn && thread.error?.code === "not_found";
 
   useEffect(() => { if (!running && !loading) composer.current?.focus(); }, [running, loading, threadId]);
+
+  useEffect(() => {
+    setShownThread(threadId);
+    return () => setShownThread(null);
+  }, [threadId]);
 
   async function send(message: string) {
     const trimmed = message.trim();
@@ -50,7 +54,7 @@ export function Conversation({ threadId, provider, onCreated, onNew }: Props) {
       if (!id) return;
       onCreated(id);
     }
-    setText("");
+    composer.current?.setText("");
     await sendMessage(id, trimmed);
   }
 
@@ -77,10 +81,10 @@ export function Conversation({ threadId, provider, onCreated, onNew }: Props) {
           </EmptyState>
         </div>
       ) : (
-        <Messages threadId={threadId!} messages={messages} turn={turn} names={names} onEdit={(t) => { setText(t); composer.current?.focus(); }} />
+        <Messages threadId={threadId!} messages={messages} turn={turn} names={names} onEdit={(t) => { composer.current?.setText(t); composer.current?.focus(); }} />
       )}
-      <Composer ref={composer} value={text} onChange={setText} running={running} disabled={loading || create.pending}
-        onSend={() => void send(text)} onStop={() => stopReply(threadId!)} />
+      <Composer ref={composer} running={running} disabled={loading || create.pending}
+        onSend={(text) => void send(text)} onStop={() => stopReply(threadId!)} />
     </section>
   );
 }

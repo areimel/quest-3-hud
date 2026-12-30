@@ -9,6 +9,10 @@ export function resolveRoute(screen: string, itemId: string | undefined, screens
     : { screen: screens[0].id, itemId: null };
 }
 
+/** `seq` goes up each time, also when the screen and item stay the same. */
+export const nextRoute = (previous: Route & { seq: number }, screen: string, itemId: string | undefined, screens: readonly { id: string }[]): Route & { seq: number } =>
+  ({ ...resolveRoute(screen, itemId, screens), seq: previous.seq + 1 });
+
 /** dark -> light -> system -> dark. */
 export function nextMode(mode: ModeSetting): ModeSetting {
   return mode === "dark" ? "light" : mode === "light" ? "system" : "dark";

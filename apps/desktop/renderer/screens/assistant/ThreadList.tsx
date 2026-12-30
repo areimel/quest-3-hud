@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadFailed } from "../../components/LoadFailed";
 import { useMutation, type OpQuery } from "../../data/ops";
 import { isRunning } from "./chatModel";
+import { pendingConfirms } from "./confirmModel";
 import { forgetThread, stopReply, useTurns } from "./liveStore";
 
 interface Props {
@@ -18,6 +19,7 @@ export function ThreadList({ threads, selected, onSelect }: Props) {
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   const remove = useMutation("chat.delete");
   const turns = useTurns();
+  const asking = new Set(pendingConfirms(turns).map((p) => p.threadId));
 
   async function confirmDelete(id: string) {
     if (isRunning(turns.get(id))) stopReply(id);
@@ -41,7 +43,8 @@ export function ThreadList({ threads, selected, onSelect }: Props) {
             <button type="button" aria-current={t.id === selected} title={t.title} onClick={() => onSelect(t.id)}
               className="min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-ring">
               {t.title}
-              {isRunning(turns.get(t.id)) && <span className="ml-1 text-xs text-muted-foreground">· writing</span>}
+              {asking.has(t.id) ? <span className="ml-1 text-xs text-live">· needs your answer</span>
+                : isRunning(turns.get(t.id)) && <span className="ml-1 text-xs text-muted-foreground">· writing</span>}
             </button>
             <Button size="icon-sm" variant="ghost" aria-label={`Delete chat ${t.title}`} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
               onClick={() => setDeleting(t)}>
