@@ -8,7 +8,7 @@ namespace Hud
 {
     /// <summary>
     /// The wearer's saved scans and their pictures. A scan saved while its description is still pending
-    /// gets it when the answer arrives.
+    /// gets it when the answer arrives. The paired PC edits and deletes scans through here too.
     /// </summary>
     public sealed class CatalogService : IHudService, IDisposable
     {
@@ -29,8 +29,15 @@ namespace Hud
             catalog = store.Load();
         }
 
-        /// <summary>A saved entry got its description.</summary>
+        /// <summary>The catalog or one of its pictures changed; raised once, after <see cref="EntryChanged"/>.</summary>
         public event Action Changed;
+
+        /// <summary>
+        /// One scan changed: its id, whether it is gone, and whether the change came from the PC, so that
+        /// it is not sent back. A scan dropped by the cap is a local delete even when a scan from the PC
+        /// pushed it out.
+        /// </summary>
+        public event Action<string, bool, bool> EntryChanged;
 
         /// <summary>Newest first.</summary>
         public IReadOnlyList<ScanEntry> Entries { get { return catalog.Entries; } }
@@ -55,16 +62,14 @@ namespace Hud
                 catalog.Entries.AddRange(dropped);
                 return false;
             }
-            foreach (var old in dropped)
-            {
-                store.DeleteImage(old);
-                Evict(old.Id);
-            }
             if (result.Status == DescribeStatus.Pending)
             {
                 awaiting = result;
                 awaitingId = id;
             }
+            EntryChanged?.Invoke(id, false, false);
+            Forget(dropped);
+            Changed?.Invoke();
             return true;
         }
 
@@ -79,14 +84,53 @@ namespace Hud
 
             entry.Description = result.Description;
             if (!store.Save(catalog)) Debug.LogWarning("[HUD] A scan's description was not saved.");
+            EntryChanged?.Invoke(entry.Id, false, false);
             Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Takes a scan from the PC: its description, notes and tags for a known id (the picture and the
+        /// rest stay), or the whole of an unknown one, which the cap may drop again at once. False if the
+        /// id is unusable or the index could not be saved; nothing has changed then.
+        /// </summary>
+        public bool Apply(ScanEntry incoming)
+        {
+            var merge = ScanCatalogStore.Merge(catalog, incoming);
+            if (merge == null) return false;
+            if (!merge.Changed) return true;
+            if (!store.Save(catalog))
+            {
+                merge.Undo();
+                return false;
+            }
+            string id = merge.Entry.Id;
+            // The PC's description wins over an answer that is still on its way.
+            if (merge.DescriptionChanged && string.Equals(id, awaitingId, StringComparison.Ordinal))
+            {
+                awaiting = null;
+                awaitingId = null;
+            }
+            if (!merge.Dropped.Contains(merge.Entry)) EntryChanged?.Invoke(id, false, true);
+            Forget(merge.Dropped);
+            Changed?.Invoke();
+            return true;
         }
 
         /// <summary>Removes the entry and its picture; false if there is none or it could not be saved.</summary>
         public bool Delete(string id)
         {
+            return catalog.Find(id) != null && Remove(id, false);
+        }
+
+        /// <summary>A delete from the PC. True if the scan is gone, also when there was none.</summary>
+        public bool RemoveRemote(string id)
+        {
+            return catalog.Find(id) == null || Remove(id, true);
+        }
+
+        bool Remove(string id, bool remote)
+        {
             var entry = catalog.Find(id);
-            if (entry == null) return false;
             int index = catalog.Entries.IndexOf(entry);
             catalog.Remove(id);
             if (!store.Save(catalog))
@@ -96,6 +140,43 @@ namespace Hud
             }
             store.DeleteImage(entry);
             Evict(id);
+            EntryChanged?.Invoke(id, true, remote);
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>The bytes of the scan's JPEG file, or null if there is none.</summary>
+        public byte[] ReadPicture(string id)
+        {
+            return store.ReadImage(catalog.Find(id));
+        }
+
+        /// <summary>
+        /// Gives a scan the picture fetched from the PC. False if there is no such scan, the bytes are
+        /// not a JPEG within the size limit, or it could not be saved.
+        /// </summary>
+        public bool SetPicture(string id, byte[] jpeg)
+        {
+            var entry = catalog.Find(id);
+            if (entry == null || !ScanCatalogStore.IsPicture(jpeg)) return false;
+            string previous = entry.ImageFile;
+            string name = store.WriteImage(id, jpeg);
+            if (name == null) return false;
+
+            entry.ImageFile = name;
+            bool replaced = !string.Equals(previous, name, StringComparison.Ordinal);
+            if (!store.Save(catalog))
+            {
+                // A file of the same name has been overwritten already, so it stays.
+                if (replaced) store.DeleteImage(entry);
+                entry.ImageFile = previous;
+                Evict(id);
+                return false;
+            }
+            if (replaced) store.DeleteImage(new ScanEntry { ImageFile = previous });
+            Evict(id);
+            EntryChanged?.Invoke(id, false, true);
+            Changed?.Invoke();
             return true;
         }
 
@@ -125,6 +206,17 @@ namespace Hud
             thumbnails.Clear();
             awaiting = null;
             awaitingId = null;
+        }
+
+        /// <summary>Entries the cap dropped: their pictures go, and they count as deleted here.</summary>
+        void Forget(List<ScanEntry> dropped)
+        {
+            foreach (var old in dropped)
+            {
+                store.DeleteImage(old);
+                Evict(old.Id);
+                EntryChanged?.Invoke(old.Id, true, false);
+            }
         }
 
         static Texture2D Load(string path)

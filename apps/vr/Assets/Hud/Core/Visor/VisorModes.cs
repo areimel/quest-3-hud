@@ -7,6 +7,8 @@ namespace Hud.Core
     {
         public const string Standard = "standard";
         public const string Scan = "scan";
+        /// <summary>Not registered, so it is only entered from the settings and is not in the cycle.</summary>
+        public const string Pair = "pair";
     }
 
     /// <summary>Rules for switching and suspending visor modes.</summary>

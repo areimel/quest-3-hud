@@ -73,6 +73,26 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void Body_PutsTheNotesAfterTheDescription()
+        {
+            var d = new ScanDescription { Summary = "A mug.", Details = new List<string> { "Blue" } };
+
+            Assert.AreEqual("A mug.\n- Blue\n\nNotes:\nLeft drawer.\nChipped.",
+                ScanFormat.Body(d, " Left drawer.\nChipped. "));
+            Assert.AreEqual("Notes:\nMine.", ScanFormat.Body(null, "Mine."));
+            Assert.AreEqual(ScanFormat.Body(d), ScanFormat.Body(d, "  "));
+            Assert.AreEqual(ScanFormat.Body(null), ScanFormat.Body(null, null));
+        }
+
+        [Test]
+        public void Tags_AreOneLine()
+        {
+            Assert.AreEqual("Tags: tool, bench", ScanFormat.Tags(new List<string> { "tool", " ", "bench" }));
+            Assert.AreEqual("", ScanFormat.Tags(new List<string>()));
+            Assert.AreEqual("", ScanFormat.Tags(null));
+        }
+
+        [Test]
         public void Description_Normalise_TrimsAndCaps()
         {
             var d = new ScanDescription { Name = "  Mug ", Category = null, Summary = new string('s', 500), Details = null };

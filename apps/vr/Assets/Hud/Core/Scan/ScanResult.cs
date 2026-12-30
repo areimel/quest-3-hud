@@ -114,8 +114,33 @@ namespace Hud.Core
             return string.Join(", ", kept);
         }
 
+        /// <summary>A saved entry's tags on one line; empty when it has none.</summary>
+        public static string Tags(IReadOnlyList<string> tags)
+        {
+            if (tags == null) return "";
+            var kept = new List<string>();
+            foreach (string tag in tags)
+                if (!string.IsNullOrWhiteSpace(tag)) kept.Add(tag.Trim());
+            return kept.Count > 0 ? "Tags: " + string.Join(", ", kept) : "";
+        }
+
         /// <summary>A saved description in full: the summary, then a line per detail.</summary>
         public static string Body(ScanDescription description)
+        {
+            string text = Described(description);
+            return text.Length > 0 ? text : "No description was saved.";
+        }
+
+        /// <summary>The description, then the wearer's notes under their own heading.</summary>
+        public static string Body(ScanDescription description, string notes)
+        {
+            if (string.IsNullOrWhiteSpace(notes)) return Body(description);
+            string noted = "Notes:\n" + notes.Trim();
+            string text = Described(description);
+            return text.Length > 0 ? text + "\n\n" + noted : noted;
+        }
+
+        static string Described(ScanDescription description)
         {
             var lines = new List<string>();
             if (description != null)
@@ -125,7 +150,7 @@ namespace Hud.Core
                     foreach (string detail in description.Details)
                         if (!string.IsNullOrWhiteSpace(detail)) lines.Add("- " + detail.Trim());
             }
-            return lines.Count > 0 ? string.Join("\n", lines) : "No description was saved.";
+            return string.Join("\n", lines);
         }
     }
 }

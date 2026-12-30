@@ -38,14 +38,14 @@ namespace Hud
             openId = null;
             armed = false;
             catalog = app.Services.Get<CatalogService>();
-            catalog.Changed += Redraw;
+            catalog.Changed += CatalogChanged;
             Redraw();
         }
 
         /// <summary>Takes the panel down without calling the close callback.</summary>
         public void Hide()
         {
-            if (catalog != null) catalog.Changed -= Redraw;
+            if (catalog != null) catalog.Changed -= CatalogChanged;
             catalog = null;
             Ui.Remove(root);
             root = null;
@@ -141,19 +141,24 @@ namespace Hud
             Ui.Layout(Line(ui, header, entry.Title, TextStyle.Title), width: 0f, flexWidth: 1f);
 
             float side = 3f * ui.Theme.RowHeight;
-            var top = FixedRow(ui, body, side);
+            var top = ui.Row(body, ui.Theme.Gap);
             ui.Picture(top, catalog.Thumbnail(entry), side, side);
             var facts = ui.Column(top, 0f);
             Ui.Layout(facts, width: 0f, flexWidth: 1f);
             var description = entry.Description;
-            if (description != null) Fact(ui, facts, description.Category);
-            Fact(ui, facts, ScanFormat.Facts(ScanFormat.Confidence(entry.Confidence), ScanFormat.Distance(entry.DistanceMetres)));
-            Fact(ui, facts, Date(entry));
+            float factsHeight = 0f;
+            if (description != null) factsHeight += Fact(ui, facts, description.Category);
+            factsHeight += Fact(ui, facts, ScanFormat.Facts(ScanFormat.Confidence(entry.Confidence), ScanFormat.Distance(entry.DistanceMetres)));
+            factsHeight += Fact(ui, facts, Date(entry));
+            factsHeight += Fact(ui, facts, ScanFormat.Tags(entry.Tags));
 
-            float textHeight = listHeight - side - ui.Theme.Gap;
+            // Four facts can be taller than the picture in a theme with low rows.
+            float topHeight = Mathf.Max(side, factsHeight);
+            Ui.Layout(top, height: topHeight, flexHeight: 0f);
+            float textHeight = listHeight - topHeight - ui.Theme.Gap;
             var holder = Ui.Node(body, "Text");
             Ui.Layout(holder, height: textHeight, flexHeight: 0f);
-            var label = ui.Label(holder, ScanFormat.Body(description), TextStyle.Body);
+            var label = ui.Label(holder, ScanFormat.Body(description, entry.Notes), TextStyle.Body);
             // Sized by hand: layout has not run yet, and the page count needs the size now.
             var rt = label.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
@@ -179,6 +184,13 @@ namespace Hud
         }
 
         // ---- Presses ---------------------------------------------------------------------
+
+        /// <summary>What "Sure?" was asked about may be different now, so it has to be asked again.</summary>
+        void CatalogChanged()
+        {
+            armed = false;
+            Redraw();
+        }
 
         void OpenEntry(string id)
         {
@@ -229,9 +241,11 @@ namespace Hud
             return label;
         }
 
-        static void Fact(Ui ui, RectTransform column, string text)
+        /// <summary>The height it takes; 0 for a blank one, which is left out.</summary>
+        static float Fact(Ui ui, RectTransform column, string text)
         {
-            if (!string.IsNullOrWhiteSpace(text)) Line(ui, column, text.Trim(), TextStyle.Small);
+            if (string.IsNullOrWhiteSpace(text)) return 0f;
+            return Mathf.Ceil(Line(ui, column, text.Trim(), TextStyle.Small).preferredHeight);
         }
 
         /// <summary>Previous and next, wrapping at the ends; nothing when there is one page.</summary>

@@ -125,6 +125,76 @@ namespace Hud.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator ARemoteEditShowsOnTheOpenEntry()
+        {
+            var app = Prepare();
+            var catalog = app.Services.Get<CatalogService>();
+            Assume.That(catalog.Entries.Count, Is.LessThan(ScanCatalog.MaxEntries));
+
+            var ids = new List<string>();
+            var changes = new List<string>();
+            System.Action<string, bool, bool> record = (id, deleted, remote) =>
+                changes.Add(id + " " + deleted + " " + remote);
+            var panel = new CatalogPanel(app);
+            try
+            {
+                SaveOne(catalog, ids, new ScanResult
+                {
+                    Label = "scissors",
+                    Confidence = 0.87f,
+                    DistanceMetres = 0.62f,
+                    Status = DescribeStatus.Done,
+                    Description = new ScanDescription { Name = "Scissors", Category = "Hand tool" }
+                }, Color.yellow);
+                string saved = ids[0];
+                var jpeg = catalog.ReadPicture(saved);
+                Assert.IsNotNull(jpeg, "The saved picture should be readable.");
+
+                panel.Show(() => { });
+                Press(app.Rig.ToolPanel, "Entry " + saved);
+                Press(app.Rig.ToolPanel, "Button Delete");
+                catalog.EntryChanged += record;
+
+                var edit = new ScanEntry
+                {
+                    Id = saved,
+                    Description = new ScanDescription { Name = "Kitchen scissors", Category = "Hand tool" },
+                    Notes = "Left drawer.\nNeeds sharpening.",
+                    Tags = new List<string> { "tool", "bench" }
+                };
+                Assert.IsTrue(catalog.Apply(edit));
+                yield return new WaitForSecondsRealtime(SettleSeconds);
+                Shot(app, "catalog-notes");
+
+                Assert.IsNull(Find(app.Rig.ToolPanel, "Button Sure?"), "A change should disarm Delete.");
+                Assert.IsTrue(Shows(app, "Kitchen scissors"));
+                Assert.IsTrue(Shows(app, "Tags: tool, bench"));
+                Assert.IsTrue(Shows(app, "Needs sharpening."));
+
+                Assert.IsTrue(catalog.SetPicture(saved, jpeg));
+                Assert.IsFalse(catalog.SetPicture(saved, new byte[] { 1, 2, 3 }));
+                Assert.IsNotNull(catalog.Thumbnail(catalog.Find(saved)));
+
+                Assert.IsTrue(catalog.RemoveRemote(saved));
+                Assert.IsNull(catalog.Find(saved));
+                Assert.IsNull(catalog.ReadPicture(saved));
+                Assert.IsNotNull(Find(app.Rig.ToolPanel, "Button Close"), "The list should be showing again.");
+                Assert.IsNull(Find(app.Rig.ToolPanel, "Button Back"));
+
+                CollectionAssert.AreEqual(new[]
+                {
+                    saved + " False True", saved + " False True", saved + " True True"
+                }, changes);
+            }
+            finally
+            {
+                catalog.EntryChanged -= record;
+                panel.Hide();
+                foreach (string id in ids) catalog.Delete(id);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ScanSettingsPageShows()
         {
             var app = Prepare();
@@ -242,6 +312,13 @@ namespace Hud.PlayTests
             var button = Find(parent, name);
             Assert.IsNotNull(button, "There is no '" + name + "' to press.");
             button.onClick.Invoke();
+        }
+
+        static bool Shows(HudApp app, string text)
+        {
+            foreach (var label in app.Rig.ToolPanel.GetComponentsInChildren<TMP_Text>())
+                if (label.text.Contains(text)) return true;
+            return false;
         }
 
         static int TextPage(HudApp app)

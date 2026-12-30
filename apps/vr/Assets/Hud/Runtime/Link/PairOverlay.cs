@@ -1,0 +1,154 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Hud
+{
+    public enum PairState { Starting, Looking, Connecting, NotHudCode, Failed, CameraUnavailable }
+
+    /// <summary>
+    /// Pair mode's drawing: a bracketed frame with a status above it on the tool layer, and a Cancel
+    /// plate on the tool panel. It owns one node on each and destroys only those.
+    /// </summary>
+    public sealed class PairOverlay
+    {
+        const float FrameSide = 200f;
+        /// <summary>Length of a bracket's arms, as a share of a control's height.</summary>
+        const float BracketShare = 0.75f;
+        const float StatusWidth = 420f, StatusHeight = 120f;
+        const float CancelWidth = 160f;
+
+        readonly HudApp app;
+        readonly Action onCancel;
+
+        RectTransform root, dialog;
+        TMP_Text statusLine, hintLine;
+        Image[] brackets;
+        Color[] bracketColors;
+
+        public PairOverlay(HudApp app, Action onCancel)
+        {
+            this.app = app;
+            this.onCancel = onCancel;
+        }
+
+        /// <summary>Creates the elements afresh in the current theme. Follow with <see cref="Show"/>.</summary>
+        public void Draw()
+        {
+            Hide();
+            var ui = app.FlatUi;
+            if (ui == null || app.Rig == null || app.Rig.ToolLayer == null || app.Rig.ToolPanel == null) return;
+
+            root = Ui.Stretch(Ui.Node(app.Rig.ToolLayer, "Pair overlay"));
+            DrawFrame(ui);
+            DrawStatus(ui);
+            DrawDialog(ui, app.Rig.ToolPanel);
+        }
+
+        public void Hide()
+        {
+            Ui.Remove(root);
+            Ui.Remove(dialog);
+            root = dialog = null;
+            statusLine = hintLine = null;
+            brackets = null;
+            bracketColors = null;
+        }
+
+        /// <summary>Does nothing while nothing is drawn.</summary>
+        public void Show(PairState state, string message)
+        {
+            var ui = app.FlatUi;
+            if (root == null || ui == null) return;
+
+            statusLine.text = Headline(state, message);
+            hintLine.text = Hint(state);
+            ui.SetAlert(statusLine, state == PairState.NotHudCode || state == PairState.Failed
+                || state == PairState.CameraUnavailable);
+            for (int i = 0; i < brackets.Length; i++)
+            {
+                if (state == PairState.Connecting) ui.SetLive(brackets[i], true);
+                else brackets[i].color = bracketColors[i];
+            }
+        }
+
+        // ---- Drawing ---------------------------------------------------------------------
+
+        void DrawFrame(Ui ui)
+        {
+            var frame = Ui.Node(root, "Code frame");
+            frame.sizeDelta = new Vector2(FrameSide, FrameSide);
+            float arm = ui.Theme.ControlHeight * BracketShare;
+            ui.Bracket(frame, Corner.TopLeft, arm);
+            ui.Bracket(frame, Corner.TopRight, arm);
+            ui.Bracket(frame, Corner.BottomLeft, arm);
+            ui.Bracket(frame, Corner.BottomRight, arm);
+
+            brackets = frame.GetComponentsInChildren<Image>(true);
+            bracketColors = new Color[brackets.Length];
+            for (int i = 0; i < brackets.Length; i++) bracketColors[i] = brackets[i].color;
+        }
+
+        /// <summary>Above the frame, because the Cancel plate is below it.</summary>
+        void DrawStatus(Ui ui)
+        {
+            var status = Ui.Node(root, "Status");
+            status.pivot = new Vector2(0.5f, 0f);
+            status.anchoredPosition = new Vector2(0f, FrameSide * 0.5f + ui.Theme.Gap);
+            status.sizeDelta = new Vector2(StatusWidth, StatusHeight);
+
+            var column = ui.Column(ui.Panel(status, 0f), ui.Theme.Gap, TextAnchor.LowerCenter);
+            statusLine = Line(ui, column, TextStyle.Body);
+            hintLine = Line(ui, column, TextStyle.Small);
+        }
+
+        static TMP_Text Line(Ui ui, RectTransform column, TextStyle style)
+        {
+            var label = ui.Label(column, "", style, TextAlignmentOptions.Center);
+            label.textWrappingMode = TextWrappingModes.Normal;
+            label.overflowMode = TextOverflowModes.Overflow;
+            return label;
+        }
+
+        /// <summary>Bottom edge fixed, like the scan readout.</summary>
+        void DrawDialog(Ui ui, RectTransform panel)
+        {
+            dialog = Ui.Node(panel, "Pair dialog");
+            dialog.anchorMin = dialog.anchorMax = dialog.pivot = new Vector2(0.5f, 0f);
+            dialog.anchoredPosition = Vector2.zero;
+            dialog.sizeDelta = new Vector2(CancelWidth + 2f * Ui.Padding, ui.Theme.ControlHeight + 2f * Ui.Padding);
+
+            var row = ui.Row(ui.Dialog(dialog), ui.Theme.Gap, TextAnchor.MiddleCenter);
+            var cancel = ui.Button(row, "Cancel", onCancel);
+            Ui.Layout(cancel, width: 0f, flexWidth: 1f);
+        }
+
+        // ---- Wording ---------------------------------------------------------------------
+
+        static string Headline(PairState state, string message)
+        {
+            bool given = !string.IsNullOrEmpty(message);
+            switch (state)
+            {
+                case PairState.Starting: return "Starting the camera";
+                case PairState.Looking: return "Look at the code on your PC";
+                case PairState.Connecting: return given ? message : "Connecting to your PC";
+                case PairState.NotHudCode: return given ? message : "Not a HUD pairing code";
+                case PairState.Failed: return given ? "Pairing failed: " + message : "Pairing failed";
+                default: return given ? message : "The camera is not available.";
+            }
+        }
+
+        static string Hint(PairState state)
+        {
+            switch (state)
+            {
+                case PairState.Looking: return "Open the pairing screen in the PC app";
+                case PairState.NotHudCode: return "Look at the code on your PC";
+                case PairState.Failed: return "Look at the code again to retry";
+                default: return "";
+            }
+        }
+    }
+}
