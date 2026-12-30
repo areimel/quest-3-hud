@@ -35,6 +35,7 @@ const wipe = defineOp({
   output: z.object({ ok: z.boolean() }),
   mutates: true,
   destructive: true,
+  confirm: (_ctx, input) => ({ target: "everything", fingerprint: "all", input }),
   run: () => ({ ok: true }),
 });
 

@@ -37,8 +37,8 @@ export function createStreamPrinter(client: ServiceClient, io: Io, options: Stre
       io.writeError(`Refused ${event.name}: there is no terminal to ask on. --yes allows it.\n`);
       return false;
     }
-    const input = printable(JSON.stringify(event.input));
-    const answer = await io.ask(`Allow ${event.name} ${input}? Type yes to continue: `);
+    const target = printable(event.target);
+    const answer = await io.ask(`Allow ${event.name}: ${target}? Type yes to continue: `);
     return answer.trim() === "yes";
   };
 
@@ -53,7 +53,8 @@ export function createStreamPrinter(client: ServiceClient, io: Io, options: Stre
       } else if (event.type === "chat.toolCall") {
         line(`[tool] ${printable(event.name)}`);
       } else if (event.type === "chat.toolResult") {
-        if (!event.ok) line("[tool failed or was refused]");
+        if (event.reason === "changed") line(`[tool] ${printable(String(event.result))}`);
+        else if (!event.ok) line("[tool failed or was refused]");
       } else if (event.type === "chat.confirm") {
         // One question at a time.
         answering = answering.then(async () =>

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ships as /usr/bin/hud in the .deb; dpkg owns it, so removing the package removes it.
+exec "/opt/Quest 3 HUD Companion/resources/cli/hud" "$@"

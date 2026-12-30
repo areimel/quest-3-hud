@@ -2,6 +2,7 @@
 import { OpError } from "@quest3hud/core/ops/errors";
 import type { OpDescription } from "@quest3hud/core/ops/types";
 import type { ServiceClient } from "@quest3hud/core/service/client";
+import type { SocketClient } from "@quest3hud/core/service/socket-client";
 import type { FakeHeadsetOptions } from "@quest3hud/core/sim/demo";
 import { Command, CommanderError, InvalidArgumentError } from "commander";
 
@@ -13,6 +14,7 @@ import { fakeHeadset, pairHeadset } from "./pairing.ts";
 import type { FakeHeadsetTarget } from "./pairing.ts";
 import { render } from "./render.ts";
 import { runOp } from "./runOp.ts";
+import { stopService } from "./stopService.ts";
 
 export interface CliDeps {
   io: Io;
@@ -22,7 +24,7 @@ export interface CliDeps {
   /** Becomes the host, unless another process is already. */
   host(): Promise<ServiceClient>;
   /** The running service, or null. Never starts one. */
-  find(): Promise<{ client: ServiceClient; socket: string } | null>;
+  find(): Promise<{ client: SocketClient; socket: string } | null>;
   serveMcp(): Promise<void>;
   runFakeHeadset(options: FakeHeadsetOptions): Promise<void>;
 }
@@ -31,6 +33,7 @@ export interface CliDeps {
 export const builtinCommands = [
   "service",
   "service status",
+  "service stop",
   "mcp",
   "ops",
   "pair",
@@ -116,6 +119,14 @@ function addServiceCommands(program: Command, deps: CliDeps): void {
       const found = await deps.find();
       const status = found ? { running: true, socket: found.socket } : { running: false };
       await found?.client.close();
+      io.write(globals(command).json ? `${JSON.stringify(status, null, 2)}\n` : render(status));
+    });
+
+  service
+    .command("stop")
+    .description("Stop a service that runs without the desktop app.")
+    .action(async (_, command: Command) => {
+      const status = { running: false, stopped: await stopService(deps.find) };
       io.write(globals(command).json ? `${JSON.stringify(status, null, 2)}\n` : render(status));
     });
 }

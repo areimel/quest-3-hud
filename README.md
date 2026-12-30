@@ -60,6 +60,50 @@ tools/deploy.sh           # installs and launches on the connected headset
 
 The app is built from Unity's Mixed Reality project template. Folders `Assets/MRTemplateAssets`, `Assets/Samples` and `Assets/XR` are Unity template content under Unity's own licence terms; the app's code is in `apps/vr/Assets/Hud`.
 
+## PC companion
+
+A Linux desktop app (`apps/desktop`) that pairs with the headset over your local network. Use it to edit profiles, notes, to-dos, the timer and preferences, browse saved scans and chat with an assistant. Built for Ubuntu 24.04 x64.
+
+**Install** from the `.deb`, which also adds the `hud` command:
+
+```bash
+pnpm install && pnpm dist     # writes apps/desktop/release/
+sudo apt install ./apps/desktop/release/quest3-hud-companion_0.1.0_amd64.deb
+```
+
+The AppImage is the desktop app only, with no `hud` command. It needs `libfuse2t64` on Ubuntu 24.04.
+
+**First pairing.** Put the headset and the PC on the same network. In the app, open Headset and choose Pair headset. On the headset, open the settings panel in edit mode, choose Pair with PC and look at the QR code. If the camera cannot read it, type the address and code shown under it.
+
+**Command line.** `hud` uses the running app, or starts a background service when the app is closed.
+
+```bash
+hud ops                        # every operation
+hud notes lists
+hud notes add-line --list-id to-do --text "Order filament"
+hud pair                       # pair from the terminal
+hud service status
+hud service stop               # a background service only; quit the app to stop its own
+```
+
+**MCP.** To give an MCP client the same operations as tools:
+
+```json
+{ "mcpServers": { "quest3hud": { "command": "/usr/bin/hud", "args": ["mcp"] } } }
+```
+
+**Data** lives in `$XDG_DATA_HOME/quest3hud` (normally `~/.local/share/quest3hud`), and stays there when the package is removed. Set `HUD_HOME=<dir>` to keep the database and socket somewhere else.
+
+**Demo without a headset:**
+
+```bash
+export HUD_HOME=/tmp/hud-demo   # leaves your real data alone
+hud dev fake-headset            # pairs, syncs and makes small edits; Ctrl-C stops it
+hud service stop
+```
+
+From a checkout, use `packages/cli/bin/hud` in place of `hud`.
+
 ## Licence
 
 [MIT](LICENSE) for the code in `apps/vr/Assets/Hud`, `apps/vr/tools`, `apps/desktop` and `packages`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.

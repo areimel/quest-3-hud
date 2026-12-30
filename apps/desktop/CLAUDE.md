@@ -12,7 +12,7 @@ pnpm typecheck    # renderer/shared/tests tsconfig, then the electron tsconfig
 pnpm test         # vitest: pure logic only, no Electron, no DOM
 pnpm build        # typecheck + dist-renderer + dist-electron
 pnpm test:e2e     # Playwright on the built app, in a nested display (Xephyr or Xvfb)
-pnpm dist         # build + .deb in release/  (dist:win, dist:mac: configured, never run)
+pnpm dist         # cli bundle + build + .deb and AppImage in release/  (dist:win, dist:mac: configured, never run)
 node scripts/capture.mjs --out shot.png     # screenshot, see "Screenshots"
 node scripts/make-icons.mjs                 # regenerate icons (ImageMagick `convert`)
 ```
@@ -106,12 +106,28 @@ function NameField({ name, save }: { name: string; save(name: string): Promise<u
 - No permissions but `fullscreen`; no navigation, popups or webviews.
 - Files come from dialogs in main; the page never supplies a path. `links:open` takes a key of `brand.links`.
 - `log:write` is capped (2000 characters, 20 a minute). SQL is never built from page input.
-- `ops:invoke` takes a name and an input from the page: the name must be a desktop operation, the input plain JSON of at most 1 MiB, and the service validates it. It answers `{ ok: false, error }` rather than throwing.
+- `ops:invoke` takes a name and an input from the page: the name must be a desktop operation not in `MAIN_ONLY` (`service/opCall.ts`: operations that take a path; `catalog.export` runs through `catalog:export`, which asks for the folder in main), the input plain JSON of at most 1 MiB, and the service validates it. It answers `{ ok: false, error }` rather than throwing.
 - Scan pictures come from `quest3hud-app://renderer/scan-picture/<id>`: only a safe id, resolved by `catalog.picture`, always sent as `image/jpeg`.
 
 ## Stored data
 
 The app's own files are in Electron's `userData`: `settings.json` `{version, values}`, `window-state.json`, `logs/main.log`. Reads go through `heal()`; a damaged file is moved aside, a newer-version file is never overwritten. HUD data (profiles, notes, catalog, keys) belongs to the companion service in `~/.local/share/quest3hud` (`HUD_HOME` moves it). Export, import and reset in the app cover `settings.json` only.
+
+## Packaging
+
+`electron-builder.yml`, `build/linux/`. The `.deb` installs to `/opt/Quest 3 HUD Companion/`.
+
+- **The `hud` command** is `resources/cli/hud.cjs` (the CLI bundle) run by the app's Electron with `ELECTRON_RUN_AS_NODE=1` through `resources/cli/hud`. `/usr/bin/hud` is a file of the package (`deb.fpm`), so removal needs no script. It names the install folder, so it follows `productName` (`tests/main/packaging.test.ts`).
+- **The AppImage has no `hud`:** its files are mounted at a new path each run. `mcp:command` answers `null` there.
+- **No `node_modules` ship:** esbuild and Vite bundle everything. A new dependency that must stay external needs a `files` change.
+- **Keep `npmRebuild: false`**, or electron-builder runs the package manager.
+- **No `linux.mimeTypes`:** `protocols` registers the scheme, and a list there gets one extra copy per target.
+- **Never `app.quit()` after holding a quit in `will-quit`:** Electron may drop it and leave a process with no window. Use `app.exit(0)`.
+- **Trying a build without installing:** `dpkg-deb -x release/*.deb <dir>`, or `<file>.AppImage --appimage-extract`. The extracted app needs `--no-sandbox` on Ubuntu 24.04 (the installed package adds an AppArmor profile). Run it on the nested display with a temporary `HOME` and `HUD_HOME`: a packaged app registers itself as the `quest3hud://` handler.
+
+## End-to-end tests
+
+`e2e/app.ts` launches the built app on the nested display with a throwaway profile and `HUD_HOME`. `e2e/headset.ts` adds a simulated headset in the test process (`bench`, `paired()`), on an ephemeral port set through `link.setPort`. The app must end by `app.exit` in `will-quit`: a second `app.quit()` there can be dropped (`e2e/quit.spec.ts`).
 
 ## Screenshots
 

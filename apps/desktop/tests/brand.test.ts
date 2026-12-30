@@ -37,7 +37,6 @@ describe("brand matches electron-builder.yml", () => {
   });
   it("registers the deep-link scheme", () => {
     expect(builder).toMatch(new RegExp(`^protocols:[\\s\\S]*?schemes:\\s*\\n\\s*- ${brand.scheme}\\s*$`, "m"));
-    expect(builder).toContain(`x-scheme-handler/${brand.scheme}`);
   });
   it("names the executable and artifacts after the package", () => {
     expect(builder).toMatch(new RegExp(`^\\s+executableName: ${brand.packageName}$`, "m"));

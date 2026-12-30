@@ -58,7 +58,7 @@ describe("mcp", () => {
     context.chat.confirmTool = async (_thread, _call, allow) => answer(allow);
     context.chat.send = async (ctx, threadId) => {
       const allowed = new Promise<boolean>((resolve) => (answer = resolve));
-      ctx.emit({ type: "chat.confirm", threadId, toolCallId: "t", name: "x", input: {} });
+      ctx.emit({ type: "chat.confirm", threadId, toolCallId: "t", name: "x", input: {}, target: "x", fingerprint: "f" });
       return { id: "m", role: "assistant", text: `allowed: ${await allowed}`, createdMs: 1 };
     };
     const { call } = await mcpClient(fakeService({ context }));

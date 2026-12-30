@@ -85,7 +85,15 @@ describe("streaming", () => {
       const events: OpEvent[] = [
         { type: "chat.delta", threadId, text: "Hello " },
         { type: "chat.toolCall", threadId, toolCallId: "t", name: "notes_deleteList", input: {} },
-        { type: "chat.confirm", threadId, toolCallId: "t", name: "notes_deleteList", input: {} },
+        {
+          type: "chat.confirm",
+          threadId,
+          toolCallId: "t",
+          name: "notes_deleteList",
+          input: {},
+          target: 'the list "Shop" (shop)',
+          fingerprint: "f",
+        },
       ];
       const waiting = new Promise<void>((resolve) => (answered = resolve));
       for (const event of events) ctx.emit(event);
@@ -106,6 +114,7 @@ describe("streaming", () => {
     expect(result.code).toBe(0);
     expect(result.out).toBe("Hello \n[tool] notes_deleteList\nthere\n");
     expect(result.answers).toEqual([true]);
+    expect(result.io.questions[0]).toContain('the list "Shop" (shop)');
   });
 
   it("refuses without a terminal or with --no-tools, and allows with --yes", async () => {

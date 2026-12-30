@@ -5,15 +5,25 @@ copyright: Copyright © Alec Reimel. MIT licence.
 directories:
   output: release
   buildResources: build
+# esbuild and Vite bundle every dependency, the workspace packages included, so no node_modules ship.
 files:
   - dist-electron/**
   - dist-renderer/**
   - package.json
+  - "!**/*.map"
+  - "!node_modules/**"
+npmRebuild: false   # no native modules, and a rebuild would run the package manager
+publish: null
 extraResources:
   - from: THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
   - from: build/tray.png
     to: tray.png
+  # The `hud` command line (`pnpm --filter @quest3hud/cli build`) and its launcher.
+  - from: ../../packages/cli/dist/hud.cjs
+    to: cli/hud.cjs
+  - from: build/linux/hud
+    to: cli/hud
 # Deep links: quest3hud://open/notes
 protocols:
   - name: Quest 3 HUD Companion
@@ -23,13 +33,18 @@ linux:
   target:
     - target: deb
       arch: x64
+    - target: AppImage
+      arch: x64
   category: Utility
   executableName: quest3-hud-companion
   icon: build/icons
   maintainer: Alec Reimel <areimel@users.noreply.github.com>
-  mimeTypes:
-    - x-scheme-handler/quest3hud
+  synopsis: PC companion for the Quest 3 HUD
+  # No `mimeTypes`: `protocols` adds the scheme handler, and a list here collects one copy per target.
 deb:
+  packageCategory: utils
+  fpm:
+    - build/linux/usr-bin-hud=/usr/bin/hud
   depends:
     - libgtk-3-0
     - libnotify4
