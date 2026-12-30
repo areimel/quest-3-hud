@@ -14,7 +14,8 @@ export interface ServiceSinks {
 }
 
 export interface ServiceOptions {
-  connect(): Promise<ServiceClient>;
+  /** The signal aborts when the app closes. */
+  connect(signal: AbortSignal): Promise<ServiceClient>;
   /** Whether this process can encrypt AI keys. */
   canEncrypt(): boolean;
   sinks: ServiceSinks;
@@ -25,6 +26,7 @@ export function createService({ connect, canEncrypt, sinks }: ServiceOptions) {
   let link: LinkStatus | null = null;
   let connecting: Promise<ServiceClient> | null = null;
   let operations: Promise<OpDescription[]> | null = null;
+  const closing = new AbortController();
   let closed = false;
 
   function publish(next: ServiceState): void {
@@ -59,7 +61,7 @@ export function createService({ connect, canEncrypt, sinks }: ServiceOptions) {
 
   function attempt(): Promise<ServiceClient> {
     publish({ state: "starting", serviceRole: null, canStoreKeys: false, reason: null });
-    return connect().then(
+    return connect(closing.signal).then(
       async (client) => {
         if (closed) {
           await client.close();
@@ -71,6 +73,7 @@ export function createService({ connect, canEncrypt, sinks }: ServiceOptions) {
         return client;
       },
       (error: unknown) => {
+        if (closed) throw new OpError("unavailable", "The app is closing.");
         const reason = error instanceof Error ? error.message : String(error);
         publish({ state: "unavailable", serviceRole: null, canStoreKeys: false, reason });
         throw new OpError("unavailable", `Service unavailable: ${reason}`);
@@ -112,6 +115,8 @@ export function createService({ connect, canEncrypt, sinks }: ServiceOptions) {
     },
     async close(): Promise<void> {
       closed = true;
+      // An attempt still waiting on a host gives up; a host being made here is still closed.
+      closing.abort();
       const current = await connecting?.catch(() => null);
       await current?.close();
     },

@@ -16,9 +16,18 @@ const keyring = (): SecretCipher | null => (cipher === undefined ? (cipher = saf
 /** The app is never asked to stop hosting (`hud service stop`), with or without a keyring. */
 const appHosted = (create: CreateContext): CreateContext => async (env) => ({ ...(await create(env)), canHandOver: false });
 
+const readyListeners = new Set<() => void>();
+
+/** Runs after every successful connection to the service: the first, a reconnect and a Retry. */
+export function onServiceReady(listener: () => void): () => void {
+  readyListeners.add(listener);
+  return () => readyListeners.delete(listener);
+}
+
 export const service = createService({
-  connect: async () => {
+  connect: async (signal) => {
     const client = await connectOrHost({
+      signal,
       createContext: appHosted(createCompanionContext({ cipher: keyring(), hostName: hostname() })),
       registry: createRegistry(allOps),
       handleSignals: false,   // main.ts closes the service on a signal
@@ -33,6 +42,7 @@ export const service = createService({
     state: (s) => {
       if (s.state === "unavailable") log.error("service", `Companion service unavailable: ${s.reason}`);
       emit("ops:service", s);
+      if (s.state === "ready") for (const listener of readyListeners) listener();
     },
     changed: (e) => emit("ops:changed", e),
     mutated: (name) => emit("ops:mutated", { name }),
