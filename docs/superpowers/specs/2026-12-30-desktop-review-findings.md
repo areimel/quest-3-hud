@@ -1,6 +1,13 @@
 # Desktop app and headset link: adversarial review findings (2026-12-30)
 
-Status: awaiting approval. Nothing here has been changed in code yet.
+Status: all rows approved and fixed on `feature/pc-companion-app` (commits tagged `[desktop-app-vr-headset-integration]`), with these limits:
+
+- V2: only the serialisation part is done (one pass per message). The per-frame budget for incoming documents and the off-thread index write wait for a measurement on a headset.
+- L5: a kill within one frame of a scan delete, or about 300 ms of a profile delete, can still bring it back.
+- L17: fixed with tests in each language; no shared vectors were added for these cases. Creating a profile whose id differs only in case from a tombstone now fails with `conflict` instead of picking another id.
+- U10: the local server address still cannot be cleared (`ai.setKey` rejects an empty address); the screen now says so.
+- D5: an abort from inside the host process still does not stop a chat run; nothing does that today.
+- Nothing was tried on a real headset or seen by a person in the running app.
 
 How this was produced: seven Claude reviewers (two Opus, four Sonnet, one Haiku), each with one area, and three independent headless Codex runs (UI, link and sync, resource lifetime) that never saw the Claude findings. Every row was then checked against the code by the lead session, except rows marked "reviewer only" in the Checked column. All findings come from reading code; none was reproduced on a real headset. Baseline before the review: `pnpm typecheck && pnpm test` passed.
 
