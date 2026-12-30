@@ -28,11 +28,14 @@ export function defaultRouteInterface(): string | undefined {
 
 /**
  * Best first. The protocol's address ranges decide the order; the default route's interface
- * goes first within a range. Link-local, then loopback, are offered only when nothing else is.
+ * goes first within a range. Link-local is offered only when nothing else is. Internal (loopback)
+ * interfaces are left out, so that an offline computer has no address; a caller that serves a
+ * headset on the same computer asks for them, and then gets them when there is nothing else.
  */
 export function localAddresses(
   interfaces: Interfaces = networkInterfaces(),
   preferred: string | undefined = defaultRouteInterface(),
+  { includeInternal = false }: { includeInternal?: boolean } = {},
 ): string[] {
   const usable = Object.entries(interfaces).flatMap(([name, entries]) =>
     BRIDGES.test(name)
@@ -43,7 +46,8 @@ export function localAddresses(
   );
   const external = usable.filter((entry) => !entry.internal);
   const routable = external.filter((entry) => !entry.address.startsWith("169.254."));
-  const chosen = routable.length ? routable : external.length ? external : usable;
+  const fallback = external.length || !includeInternal ? external : usable;
+  const chosen = routable.length ? routable : fallback;
   const weight = (entry: (typeof chosen)[number]) =>
     rank(entry.address) * 2 + (entry.name === preferred ? 0 : 1);
   return [...new Set(chosen.sort((a, b) => weight(a) - weight(b)).map((entry) => entry.address))];

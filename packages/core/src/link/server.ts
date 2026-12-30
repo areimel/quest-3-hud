@@ -1,11 +1,11 @@
 // The one server on the local network that the headset talks to (protocol 2).
-import { createServer } from "node:http";
-import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import type { AddressInfo, Socket } from "node:net";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import { CLOSE_CODES, DEFAULT_PORT, limits, protocol } from "@quest3hud/schema/contract";
+import { DEFAULT_PORT, limits, protocol } from "@quest3hud/schema/contract";
 import { NonceMemory } from "@quest3hud/schema/link/httpSign";
 import { WebSocketServer } from "ws";
+import type { WebSocket } from "ws";
 import type {
   DocumentStore,
   LinkControl,
@@ -13,6 +13,7 @@ import type {
   Logger,
   SettingsStore,
 } from "../ops/context.ts";
+import { OpError } from "../ops/errors.ts";
 import { readPcSettings } from "../ops/settings.ts";
 import type { DeviceStore } from "../store/devices.ts";
 import { localAddresses } from "./addresses.ts";
@@ -20,8 +21,16 @@ import { serveLink } from "./connection.ts";
 import type { ConnectionDeps } from "./connection.ts";
 import { createLinkControl } from "./control.ts";
 import { serveDescriber } from "./describer.ts";
-import { isAllowedRemote, isForbiddenRequest, sendError } from "./http.ts";
+import { isForbiddenRequest, sendError } from "./http.ts";
 import { createHub } from "./hub.ts";
+import {
+  allowFullMessages,
+  createRetry,
+  listenProblem,
+  openListener,
+  PAYLOAD_BEFORE_AUTH,
+} from "./listener.ts";
+import type { Listener, RetryDelays } from "./listener.ts";
 import { createOfferBook } from "./offers.ts";
 import { servePicture } from "./pictures.ts";
 import { createQueue } from "./queue.ts";
@@ -31,7 +40,6 @@ import type { DescriberHandlers, LinkSessionDeps, LinkSyncSession, ScanPictureFi
 export const PORT_SETTING = "linkPort";
 /** Protocol 4.1. */
 const MAX_UNAUTHENTICATED = 8;
-const MAX_CONNECTIONS = 64;
 
 export interface LinkServerOptions<D extends DocumentStore, P extends ScanPictureFiles> {
   deviceId: string;
@@ -52,6 +60,8 @@ export interface LinkServerOptions<D extends DocumentStore, P extends ScanPictur
   /** This computer's addresses, best first. */
   listAddresses?: () => string[];
   describerDeadlineMs?: number;
+  /** How often a taken port is tried again: after `first`, doubling up to `max`. */
+  retryDelayMs?: RetryDelays;
 }
 
 export interface LinkServer {
@@ -65,12 +75,6 @@ export interface LinkServer {
   onStatus(listener: (status: LinkStatus) => void): () => void;
 }
 
-function listenProblem(error: NodeJS.ErrnoException, port: number): string {
-  if (error.code === "EADDRINUSE") return `Port ${port} is in use by another program.`;
-  if (error.code === "EACCES") return `This computer does not allow the app to use port ${port}.`;
-  return `The app could not listen on port ${port}.`;
-}
-
 export function createLinkServer<D extends DocumentStore, P extends ScanPictureFiles>(
   options: LinkServerOptions<D, P>,
 ): LinkServer {
@@ -81,17 +85,28 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
   const sockets = new WebSocketServer({
     noServer: true,
     perMessageDeflate: false,
-    // Above the protocol's limit, so that a long message gets `too-large` rather than a bare close.
-    maxPayload: 2 * protocol.maxMessageBytes,
+    // Each listener keeps track of its own.
+    clientTracking: false,
+    maxPayload: PAYLOAD_BEFORE_AUTH,
   });
   const lifecycle = createQueue();
-  let server: Server | null = null;
+  const retry = createRetry(
+    () =>
+      void lifecycle(async () => {
+        if (wanted && !current) await listen(wantedPort);
+      }),
+    options.retryDelayMs,
+  );
+  let current: Listener | null = null;
+  /** Whether there should be a listener, and whether only pairing asked for it. */
+  let wanted = false;
+  let forPairing = false;
   let wantedPort = DEFAULT_PORT;
   let listenAsked = false;
   let problem: string | null = null;
   let unauthenticated = 0;
 
-  const port = () => (server ? (server.address() as AddressInfo).port : wantedPort);
+  const port = () => current?.port ?? wantedPort;
   const hub = createHub<D, P>({ ...options, listener: () => ({ port: port(), problem }) });
   const pcName = async () => (await readPcSettings(settings)).pcName || options.hostName;
 
@@ -102,7 +117,7 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
       : DEFAULT_PORT;
   }
 
-  function connectionDeps(socket: Socket): ConnectionDeps {
+  function connectionDeps(socket: Socket, webSocket: WebSocket): ConnectionDeps {
     return {
       pcId: options.deviceId,
       pcName,
@@ -118,7 +133,11 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
         const reached = (socket.localAddress ?? "127.0.0.1").replace(/^::ffff:/, "");
         return { addresses: found.length ? found : [reached], port: port() };
       },
-      authenticated: hub.activate,
+      authenticated: (peer, connection, sendWelcome) =>
+        hub.activate(peer, connection, () => {
+          allowFullMessages(webSocket);
+          sendWelcome();
+        }),
       settled: () => void unauthenticated--,
     };
   }
@@ -156,7 +175,12 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
     sendError(response, 404, "not-found", "There is nothing here.");
   }
 
-  function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+  function upgrade(
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    adopt: (webSocket: WebSocket) => void,
+  ): void {
     socket.on("error", () => {});
     const refusal = isForbiddenRequest(request)
       ? "403 Forbidden"
@@ -174,62 +198,52 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
     }
     sockets.handleUpgrade(request, socket, head, (webSocket) => {
       unauthenticated++;
-      serveLink(webSocket, connectionDeps(request.socket));
+      adopt(webSocket);
+      serveLink(webSocket, connectionDeps(request.socket, webSocket));
     });
   }
 
-  function listen(wanted: number): Promise<void> {
-    listenAsked = true;
-    wantedPort = wanted;
+  const bind = (at: number) =>
+    openListener({ host: options.listenHost ?? "0.0.0.0", port: at, route, upgrade, log });
+
+  function adoptListener(next: Listener): void {
+    current = next;
+    wantedPort = next.port;
     problem = null;
-    const next = createServer({ maxHeaderSize: 8192 }, (request, response) => {
-      route(request, response).catch((error: unknown) => {
-        log.error("A request from the network failed", {
-          error: error instanceof Error ? error.name : "unknown",
-        });
-        sendError(response, 500, "internal", "Something went wrong on the PC.");
-      });
-    });
-    next.maxConnections = MAX_CONNECTIONS;
-    next.headersTimeout = 10_000;
-    next.requestTimeout = 30_000;
-    next.on("connection", (socket) => {
-      if (!isAllowedRemote(socket.remoteAddress)) socket.destroy();
-    });
-    next.on("upgrade", upgrade);
-    return new Promise((resolve) => {
-      next.once("error", (error: NodeJS.ErrnoException) => {
-        problem = listenProblem(error, wanted);
-        log.warn("The link server could not listen", { port: wanted });
-        hub.changed();
-        resolve();
-      });
-      next.listen(wanted, options.listenHost ?? "0.0.0.0", () => {
-        next.removeAllListeners("error");
-        next.on("error", () => log.warn("The link server reported an error"));
-        server = next;
-        log.info("The link server is listening", { port: port() });
-        hub.changed();
-        resolve();
-      });
-    });
+    retry.cancel();
+    log.info("The link server is listening", { port: next.port });
   }
 
-  async function close(): Promise<void> {
-    const closing = server;
-    if (!closing) return;
-    hub.disconnect();
-    for (const webSocket of sockets.clients) webSocket.close(CLOSE_CODES.normal);
-    const done = new Promise<void>((resolve) => closing.close(() => resolve()));
-    closing.closeAllConnections();
-    // An upgraded socket is no longer the HTTP server's to close.
-    const drop = setTimeout(() => {
-      for (const webSocket of sockets.clients) webSocket.terminate();
-    }, 500);
-    await done;
-    clearTimeout(drop);
-    server = null;
+  /** A port that cannot be had is reported by `status` and tried again. */
+  async function listen(at: number): Promise<void> {
+    listenAsked = true;
+    wantedPort = at;
+    try {
+      adoptListener(await bind(at));
+    } catch (error) {
+      problem = listenProblem(error, at);
+      log.warn("The link server could not listen", { port: at });
+      retry.schedule();
+    }
     hub.changed();
+  }
+
+  async function shutDown(): Promise<void> {
+    const closing = current;
+    if (!closing) return;
+    // Gone before it closes, so that nothing asks a closing server for anything.
+    current = null;
+    hub.disconnect();
+    await closing.close();
+    hub.changed();
+  }
+
+  /** Stops listening and trying to. */
+  async function unwant(): Promise<void> {
+    wanted = false;
+    forPairing = false;
+    retry.cancel();
+    await shutDown();
   }
 
   // Until the server first listens, status should still name the port the user chose.
@@ -239,10 +253,60 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
     })
     .catch(() => {});
 
-  const start = (wanted?: number) =>
+  const start = (at?: number) =>
     lifecycle(async () => {
-      await close();
-      await listen(wanted ?? (await configuredPort()));
+      retry.cancel();
+      await shutDown();
+      wanted = true;
+      forPairing = false;
+      await listen(at ?? (await configuredPort()));
+    });
+
+  const ensure = () =>
+    lifecycle(async () => {
+      if (current) return;
+      forPairing ||= !wanted;
+      wanted = true;
+      retry.cancel();
+      // A port that was taken is tried again.
+      await listen(problem ? wantedPort : await configuredPort());
+    });
+
+  const release = () =>
+    lifecycle(async () => {
+      if (!forPairing || offers.current()) return;
+      if ((await devices.get()) || (await readPcSettings(settings)).startLinkAtLaunch) return;
+      await unwant();
+    });
+
+  /** The new port is bound before anything is given up: on failure nothing changes. */
+  const setPort = (at: number) =>
+    lifecycle(async () => {
+      if (current?.port === at) return settings.set(PORT_SETTING, at);
+      // A server that is off stays off.
+      if (!wanted) {
+        await settings.set(PORT_SETTING, at);
+        listenAsked = true;
+        wantedPort = at;
+        problem = null;
+        return;
+      }
+      const next = await bind(at).catch((error: unknown) => {
+        throw new OpError("unavailable", listenProblem(error, at));
+      });
+      try {
+        await settings.set(PORT_SETTING, at);
+      } catch (error) {
+        await next.close();
+        throw error;
+      }
+      const old = current;
+      adoptListener(next);
+      if (old) {
+        hub.disconnect();
+        await old.close();
+      }
+      hub.changed();
     });
 
   return {
@@ -250,7 +314,7 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
     stop: () =>
       lifecycle(async () => {
         offers.cancel();
-        await close();
+        await unwant();
       }),
     port,
     addresses: listAddresses,
@@ -261,22 +325,7 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
       deviceId: options.deviceId,
       pcName,
       addresses: listAddresses,
-      listener: {
-        port,
-        problem: () => problem,
-        ensure: async () => {
-          if (!server) await start(problem ? wantedPort : undefined); // retry a port that was taken
-        },
-        async setPort(wanted) {
-          await settings.set(PORT_SETTING, wanted);
-          // A server that was never started stays off.
-          if (server || problem) await start(wanted);
-          else {
-            listenAsked = true;
-            wantedPort = wanted;
-          }
-        },
-      },
+      listener: { port, problem: () => problem, ensure, release, setPort },
     }),
   };
 }
