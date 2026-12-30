@@ -120,10 +120,18 @@ const setKey = defineOp({
     if (!url) throw new OpError("invalid", "That server address cannot be used.");
     // A key belongs to the server it was typed for. The old key goes first, then the address, then the new key,
     // so a failure part way leaves no key rather than one paired with the wrong server.
-    const moved = url !== (await ctx.settings.get<string>(AI_SETTINGS.localBaseUrl));
-    // A key from the environment is the user's to change, so there is nothing to remove.
-    if (moved && !ctx.secrets.readOnly && (await ctx.secrets.has(provider))) {
-      await ctx.secrets.delete(provider);
+    const previous = await ctx.settings.get<string>(AI_SETTINGS.localBaseUrl);
+    const moved = url !== previous;
+    if (moved && (await ctx.secrets.has(provider))) {
+      if (!ctx.secrets.readOnly) await ctx.secrets.delete(provider);
+      // A key from the environment cannot be removed here. Setting the first address is fine, but
+      // moving to another server would send that key somewhere it was not meant for.
+      else if (previous) {
+        throw new OpError(
+          "refused",
+          "The key for the local server comes from the environment. Unset it there before changing the address.",
+        );
+      }
     }
     await ctx.settings.set(AI_SETTINGS.localBaseUrl, url);
     if (key) await ctx.secrets.set(provider, key);
