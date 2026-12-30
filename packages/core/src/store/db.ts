@@ -1,6 +1,6 @@
 // Opens the database: migrations, refusal of a newer file, recovery from a damaged one, and the
 // one queue through which every access goes.
-import { chmodSync, existsSync, renameSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, renameSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLInputValue } from "node:sqlite";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
@@ -55,7 +55,17 @@ function inTransaction(sqlite: DatabaseSync, work: () => void): void {
   }
 }
 
+/** Makes the file owner-only before SQLite opens it, so its journal files are created owner-only too. */
+function ensurePrivate(path: string): void {
+  if (path === MEMORY) return;
+  closeSync(openSync(path, "a", 0o600));
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    if (existsSync(path + suffix)) chmodSync(path + suffix, 0o600);
+  }
+}
+
 function prepare(path: string, migrations: readonly Migration[]): DatabaseSync {
+  ensurePrivate(path);
   const sqlite = new DatabaseSync(path);
   try {
     // Read before anything is written, so a newer file is left as it is.
@@ -121,7 +131,6 @@ export function openDatabase(path: string, options: OpenDatabaseOptions): Databa
     movedAside = moveAside(path, options.now());
     sqlite = prepare(path, migrations);
   }
-  if (path !== MEMORY) chmodSync(path, 0o600);
 
   let queue: Promise<unknown> = Promise.resolve();
   const run = <T>(work: () => Promise<T>): Promise<T> => {
