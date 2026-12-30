@@ -29,9 +29,9 @@ Game HUDs (Halo, Metroid Prime, Cyberpunk 2077) are a well-developed design lang
 
 **Non-goals (MVP)**
 - Showing the HUD over other VR apps or games (the platform does not allow it; see §4).
-- PC companion service, phone notifications, calendar, smart-home data.
+- Phone notifications, calendar, smart-home data. (The PC companion app moved into scope on 2026-12-30; see §11.)
 - Hand tracking, voice control.
-- Camera-based tools other than the Scan mode (QR, OCR, measuring).
+- Camera-based tools other than the Scan mode and the QR reader used once for pairing with the PC companion (OCR, measuring, general QR scanning).
 - Store publication. The MVP is sideloaded.
 - Support for headsets other than Quest 3 / 3S.
 
@@ -234,6 +234,8 @@ Later modes (a thermal-style and a night-vision-style look) would draw the camer
 
 ### 7.2 Code layout
 
+Paths in this document are relative to the Unity project, which lives in `apps/vr` in the monorepo (§11).
+
 ```
 Assets/Hud/
   Core/      Hud.Core      plain C#: visor surface, sections, sway and follow maths, profiles and
@@ -263,10 +265,11 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 
 ### 7.4 Data and privacy
 
-- All data stays on the headset, with two exceptions the wearer sets up: Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
+- All data stays on the headset, with three exceptions the wearer sets up: a paired PC companion (§11) holds a synced copy of profiles, notes, timer, weather place, preferences and saved scans on that computer; Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
 - Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
 - Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
 - Later integrations that need tokens (GitHub) store them only on the headset, never in the repo.
+- The link to a paired PC uses a secret exchanged by QR code, proves it with a signed handshake without sending it, and runs only on local addresses. Traffic on the local network is not encrypted in the first version. AI provider keys stay on the PC and are never sent to the headset.
 
 ## 8. Build phases
 
@@ -304,12 +307,12 @@ If Phase 1 fails on Linux, work stops and the owner chooses between running Unit
 
 In rough priority order:
 1. GitHub PR and CI status widget (personal access token).
-2. PC companion service over the local network: CPU/GPU/RAM, build status, media controls.
+2. PC companion additions: CPU/GPU/RAM, build status, media controls; Mac and Windows builds; an Android companion app; a documentation website.
 3. Hand tracking: pinch to interact, palm gesture for edit mode.
 4. Three more themes; user-editable theme colours.
 5. Home Assistant / MQTT panel; 3D-printer progress.
 6. Calendar agenda through a web API.
-7. Camera and depth tools: QR scanner, tape measure, level.
+7. Camera and depth tools: general QR scanner, tape measure, level.
 8. Timer alarms that sound while the app is closed or the headset is asleep; room-pinned placement remembered across restarts.
 9. Phone notifications through an Android companion.
 10. Store submission.
@@ -369,3 +372,16 @@ These were chosen by the developer and can be changed on review:
 | Detector too slow to hold 72 Hz, or the camera is unavailable | Scan mode unusable | Runs only in Scan mode, sliced over frames; measure on the headset first; smaller input or CPU backend as fallbacks |
 | Camera frames lag or do not line up with the view | Brackets sit beside the object | Brackets are a guide only; the reticle and label carry the meaning; check on the headset |
 | System windows do not coexist with the app | Weakens the desk use case | Tested in Phase 1; PC companion later reduces the need |
+
+## 11. PC companion app
+
+Added 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-pc-companion-design.md`. Wire contract: `docs/companion/protocol.md`.
+
+- **What it is.** A Linux desktop app (Electron; Mac and Windows later) in `apps/desktop` that pairs with the headset, edits profiles, notes and lists, the timer, weather place and preferences, browses and edits the Scan catalog, and supplies AI: it answers the headset's Scan description requests and has a chat assistant that can change the HUD.
+- **Three ways in, one list of operations.** Everything the window can do is also a `hud` terminal command and an MCP tool, all generated from one operation list in `packages/core`.
+- **Pairing.** The PC shows a QR code; the headset's Pair with PC screen reads it through the camera. An address and short code can be typed instead.
+- **Sync.** Live and two-way over the local network while the HUD app is running. The newest edit to a document (a profile, a notes list, the timer, preferences, a scan) wins. The PC keeps a full copy, so edits made while the headset is off arrive when it reconnects.
+- **Headset changes.** A link service, a pairing screen and mode, ids on note lists, notes and tags on saved scans.
+- **Monorepo.** `apps/vr` (this Unity app), `apps/desktop`, placeholders `apps/android` and `apps/docs`, shared `packages/schema`, `packages/core`, `packages/cli`.
+- **Not in the first version.** Cloud sync and accounts, theme editing on the PC, encrypted local traffic, auto-update.
+
