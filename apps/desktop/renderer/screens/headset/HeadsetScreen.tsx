@@ -5,6 +5,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useOp } from "../../data/ops";
+import { useLinkStatus } from "../../hooks/useLinkStatus";
 import { ConnectionNote } from "./ConnectionNote";
 import { viewOfLink, type LinkInfo } from "./headsetModel";
 import { PairedView } from "./PairedView";
@@ -19,9 +20,21 @@ export default function HeadsetScreen() {
   return (
     <Screen title="Headset" description="Pair your Quest 3 and watch the link.">
       {pairing.offer ? (
-        <PairingView offer={pairing.offer} pairing={pairing} />
+        <PairingView
+          offer={pairing.offer}
+          pairing={pairing}
+          help={
+            <div className="flex w-full max-w-3xl flex-col gap-4">
+              {data?.problem && <p role="alert" className="text-live">{data.problem}</p>}
+              <ConnectionNote port={pairing.offer.port} />
+            </div>
+          }
+        />
       ) : data ? (
-        <Status link={data} pairing={pairing} />
+        <>
+          {error && <LoadFailed variant="inline" message={error.message} retry={refresh} className="mb-4" />}
+          <Status link={data} pairing={pairing} />
+        </>
       ) : loading ? (
         <div role="status" aria-label="Loading" className="flex flex-col gap-4">
           <Skeleton className="h-40" />
@@ -35,7 +48,9 @@ export default function HeadsetScreen() {
 }
 
 function Status({ link, pairing }: { link: LinkInfo; pairing: ReturnType<typeof usePairing> }) {
-  const view = viewOfLink(link);
+  const live = useLinkStatus();
+  const view = viewOfLink(link, live);
+  const lastSyncMs = "lastSyncMs" in live ? live.lastSyncMs : link.lastSyncMs;
   return (
     <div className="flex w-full max-w-3xl flex-col gap-4">
       {view.kind === "unpaired" ? (
@@ -46,10 +61,10 @@ function Status({ link, pairing }: { link: LinkInfo; pairing: ReturnType<typeof 
           </EmptyState>
         </div>
       ) : (
-        <PairedView view={view} lastSyncMs={link.lastSyncMs} pairing={pairing} />
+        <PairedView view={view} lastSyncMs={lastSyncMs} pairing={pairing} />
       )}
       {link.rejected.length > 0 && <RejectedList rejected={link.rejected} />}
-      <ConnectionNote port={link.port} paired={view.kind === "paired"} />
+      <ConnectionNote port={link.port} portForm={{ paired: view.kind === "paired" }} />
     </div>
   );
 }

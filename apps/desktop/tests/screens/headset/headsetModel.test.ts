@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentName, formatCountdown, offerPhase, parsePort, rejectionReason, relativeTime, viewOfLink, type LinkInfo, type PairStatus } from "../../../renderer/screens/headset/headsetModel";
+import { documentName, formatCountdown, lastSyncText, offerPhase, parsePort, rejectionReason, relativeTime, viewOfLink, type LinkInfo, type PairStatus } from "../../../renderer/screens/headset/headsetModel";
 
 const link: LinkInfo = { connected: false, headset: null, port: 47800, lastSyncMs: null, rejected: [] };
 const headset = { deviceId: "hs_1", name: "Quest" };
@@ -14,6 +14,22 @@ describe("viewOfLink", () => {
     expect(viewOfLink({ ...link, headset, connected: true })).toEqual({ kind: "paired", name: "Quest", connected: true, reason: null });
     expect(viewOfLink({ ...link, headset })).toMatchObject({ connected: false, reason: expect.stringContaining("Wi-Fi") });
     expect(viewOfLink({ ...link, headset, problem: "Busy." })).toMatchObject({ reason: "Busy." });
+  });
+});
+
+describe("viewOfLink with the pushed state", () => {
+  const stale: LinkInfo = { ...link, headset, connected: true };
+  const pushed = { deviceName: "Quest", lastSyncMs: null };
+  it("takes connected or offline from the push, not from a cached answer", () => {
+    expect(viewOfLink(stale, { state: "offline", ...pushed })).toMatchObject({ connected: false, reason: expect.stringContaining("Wi-Fi") });
+    expect(viewOfLink({ ...link, headset }, { state: "connected", ...pushed })).toMatchObject({ connected: true, reason: null });
+  });
+  it("follows the push about whether there is a headset", () => {
+    expect(viewOfLink(stale, { state: "unpaired" })).toMatchObject({ kind: "unpaired" });
+    expect(viewOfLink(link, { state: "connected", ...pushed })).toMatchObject({ kind: "paired", name: "Quest" });
+  });
+  it("keeps the answer until the service has said", () => {
+    expect(viewOfLink(stale, { state: "unknown" })).toMatchObject({ connected: true });
   });
 });
 
@@ -38,6 +54,10 @@ describe("time", () => {
     expect(formatCountdown(300_000, 0)).toBe("5:00");
     expect(formatCountdown(65_000, 500)).toBe("1:05");
     expect(formatCountdown(0, 9000)).toBe("0:00");
+  });
+  it("words the last sync", () => {
+    expect(lastSyncText(null, 0)).toBe("not yet");
+    expect(lastSyncText(0, 60_000)).toBe("1 minute ago");
   });
   it("words how long ago", () => {
     const ago = (ms: number) => relativeTime(0, ms);

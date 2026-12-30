@@ -90,4 +90,16 @@ describe("createQueryStore", () => {
     expect(watch("notes.lists").read()).toMatchObject({ data: 1, fetching: true });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("asks again when a change arrives while nothing watches a running request", async () => {
+    const { store, fetch, answer, watch } = setup();
+    watch("notes.lists").stop();
+    store.invalidate(["notes"]);
+    await vi.advanceTimersByTimeAsync(50);
+    const back = watch("notes.lists");
+    await answer("old");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await answer("new");
+    expect(back.read()).toMatchObject({ data: "new", fetching: false });
+  });
 });

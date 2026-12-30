@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDraft } from "../../renderer/data/draftCore";
+import { createDraft, keptCaret } from "../../renderer/data/draftCore";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -29,11 +29,66 @@ describe("createDraft", () => {
     expect(draft.get()).toBe("z");
   });
 
-  it("does not overwrite a focused or unsaved field", async () => {
+  it("takes incoming values in a focused field nothing was typed into", () => {
     const { draft, commit } = setup();
     draft.focus();
     draft.incoming("theirs");
-    expect(draft.get()).toBe("a");
+    expect(draft.get()).toBe("theirs");
+    draft.blur();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("takes incoming values in a focused field once its save is done", async () => {
+    const { draft, commit } = setup();
+    draft.focus();
+    draft.set("mine", commit);
+    await tick(300);
+    draft.incoming("mine");
+    draft.incoming("theirs");
+    expect(draft.get()).toBe("theirs");
+  });
+
+  it("keeps the typed spacing when its own save comes back cleaned", async () => {
+    const { draft, commit } = setup();
+    draft.focus();
+    draft.set("hello ", commit);
+    await tick(300);
+    draft.incoming("hello");
+    expect(draft.get()).toBe("hello ");
+    draft.set("hello world\n", commit);
+    await tick(300);
+    draft.incoming("hello world");
+    expect(draft.get()).toBe("hello world\n");
+  });
+
+  it("holds the late answer to an earlier save", async () => {
+    const { draft, commit } = setup();
+    draft.focus();
+    draft.set("hel ", commit);
+    await tick(300);
+    draft.set("hello", commit);
+    await tick(300);
+    draft.incoming("hel");
+    expect(draft.get()).toBe("hello");
+    draft.incoming("hello");
+    draft.incoming("theirs");
+    expect(draft.get()).toBe("theirs");
+  });
+
+  it("keeps a refused value over an incoming one until blur", async () => {
+    const { draft } = setup();
+    draft.focus();
+    draft.set("", () => false);
+    await tick(300);
+    draft.incoming("theirs");
+    expect(draft.get()).toBe("");
+    draft.blur();
+    expect(draft.get()).toBe("theirs");
+  });
+
+  it("does not overwrite unsaved typing", async () => {
+    const { draft, commit } = setup();
+    draft.focus();
     draft.set("mine", commit);
     draft.incoming("again");
     expect(draft.get()).toBe("mine");
@@ -89,5 +144,17 @@ describe("createDraft", () => {
     draft.set("a", commit);
     await tick(300);
     expect(commit).not.toHaveBeenCalled();
+  });
+});
+
+describe("keptCaret", () => {
+  it("keeps the caret beside the same text", () => {
+    expect(keptCaret("milk", "milk and eggs", 2)).toBe(2);
+    expect(keptCaret("milk", "oat milk", 4)).toBe(8);
+    expect(keptCaret("milk", "milk", 3)).toBe(3);
+  });
+  it("goes to the end of what changed when the caret was inside it", () => {
+    expect(keptCaret("one two three", "one 2 three", 6)).toBe(5);
+    expect(keptCaret("abc", "", 2)).toBe(0);
   });
 });

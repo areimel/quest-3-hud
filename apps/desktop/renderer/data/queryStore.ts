@@ -90,7 +90,12 @@ export function createQueryStore(
   }
 
   function mark(match: (entry: Entry) => boolean): void {
-    for (const entry of entries.values()) if (entry.listeners.size && match(entry)) dirty.add(entry);
+    for (const entry of entries.values()) {
+      if (!match(entry)) continue;
+      if (entry.listeners.size) dirty.add(entry);
+      // Unwatched ones are read again on return, but a request already running would stand for that.
+      else if (entry.running) entry.again = true;
+    }
     if (dirty.size) timer ??= setTimeout(flush, delayMs);
   }
 

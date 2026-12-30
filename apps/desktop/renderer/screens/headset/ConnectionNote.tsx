@@ -1,7 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PortForm } from "./PortForm";
 
-export function ConnectionNote({ port, paired }: { port: number; paired: boolean }) {
+/** `portForm` is left out while pairing: changing the port would void the code on screen. */
+export function ConnectionNote({ port, portForm }: { port: number; portForm?: { paired: boolean } }) {
   return (
     <Card>
       <CardHeader><CardTitle role="heading" aria-level={2} className="font-display">How it connects</CardTitle></CardHeader>
@@ -17,7 +18,7 @@ export function ConnectionNote({ port, paired }: { port: number; paired: boolean
             <li>Keep this app, or another HUD service on this PC, running.</li>
           </ul>
         </div>
-        <PortForm port={port} paired={paired} />
+        {portForm && <PortForm port={port} paired={portForm.paired} />}
       </CardContent>
     </Card>
   );
