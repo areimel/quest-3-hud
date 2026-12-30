@@ -8,6 +8,7 @@ import { SCREENS } from "../screens/registry";
 import { AppSidebar } from "./AppSidebar";
 import { CommandPalette } from "./CommandPalette";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ServiceBanner } from "./ServiceBanner";
 import { TitleBar } from "./TitleBar";
 import { useShell } from "./useShell";
 
@@ -24,6 +25,7 @@ export function AppShell() {
     <TooltipProvider>
       <div className="flex h-full flex-col">
         <TitleBar onPalette={() => setPaletteOpen(true)} />
+        <ServiceBanner />
         <div className="flex min-h-0 flex-1">
           <AppSidebar current={screen.id} onNavigate={navigate} />
           <main className="min-w-0 flex-1 overflow-y-auto">

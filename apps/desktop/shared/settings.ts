@@ -1,5 +1,5 @@
 import { brand } from "./brand";
-import { isObject } from "./collections/heal";
+import { isObject } from "./isObject";
 
 export type ModeSetting = "system" | "light" | "dark";
 export type ResolvedMode = "light" | "dark";

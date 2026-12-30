@@ -3,6 +3,7 @@ import type { LinkStatus } from "../hooks/useLinkStatus";
 
 function describe(status: LinkStatus): { label: string; dot: string } {
   switch (status.state) {
+    case "unknown": return { label: "Headset status unknown", dot: "border border-muted-foreground" };
     case "connected": return { label: `${status.deviceName} connected`, dot: "bg-primary shadow-[0_0_8px_var(--primary)]" };
     case "offline": return { label: `${status.deviceName} offline`, dot: "bg-live" };
     case "unpaired": return { label: "No headset paired", dot: "border border-live" };

@@ -84,6 +84,8 @@ const profile = makeProfile(o);
 // Only the nested display is reachable: no Wayland socket, X11 forced.
 const env = { ...process.env, ...displayEnv(), HUD_CAPTURE: resolve(o.out), HUD_CAPTURE_SIZE: size, HUD_CAPTURE_DELAY: o.delay || "4000" };
 delete env.WAYLAND_DISPLAY;
+// The companion service's database and socket stay inside the capture profile, away from real data.
+env.HUD_HOME ||= join(profile, "hud");
 if (o.eval) env.HUD_CAPTURE_EVAL = o.eval;
 if (o.keys) env.HUD_CAPTURE_KEYS = o.keys;
 

@@ -4,7 +4,7 @@ const SCREENS = ["Headset", "Profiles", "Notes", "Timer", "HUD settings", "Catal
 
 test("every screen opens from the sidebar", async ({ launch }) => {
   const { page } = await launch();
-  await expect(page.getByRole("status").filter({ hasText: "No headset paired" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /No headset paired|Headset status unknown/ })).toBeVisible();
   for (const name of SCREENS) {
     await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();

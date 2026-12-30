@@ -41,12 +41,6 @@ describe("v checks", () => {
     expect(() => check({ n: 2 }, at)).toThrow(/#1\.label/);
     for (const x of [null, undefined, "x", 4, [1, 2]]) expect(() => check(x, at)).toThrow(IpcArgError);
   });
-  it("recordId: 16 lowercase hex", () => {
-    expect(v.recordId("0123456789abcdef", at)).toBe("0123456789abcdef");
-    for (const x of ["0123456789ABCDEF", "short", "0123456789abcdef0", 5, undefined]) {
-      expect(() => v.recordId(x, at)).toThrow(IpcArgError);
-    }
-  });
   it("raw passes anything", () => {
     const o = {};
     expect(v.raw(o, at)).toBe(o);
@@ -54,7 +48,7 @@ describe("v checks", () => {
 });
 
 describe("v.args and v.none", () => {
-  const check = v.args(v.oneOf(["tasks"] as const), v.recordId, v.raw);
+  const check = v.args(v.oneOf(["tasks"] as const), v.string({ pattern: /^[0-9a-f]{16}$/ }), v.raw);
   it("returns checked values and numbers the failing position", () => {
     expect(check(["tasks", "0123456789abcdef", { a: 1 }])).toEqual(["tasks", "0123456789abcdef", { a: 1 }]);
     expect(() => check(["tasks", "nope", 1])).toThrow(/#2/);

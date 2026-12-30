@@ -23,17 +23,18 @@ Before a commit: `pnpm typecheck && pnpm test`, and check the exit status itself
 
 ```
 electron/     main.ts window.ts menu.ts menuTemplate.ts windowActions.ts preload.ts devCapture.ts
-  ipc/        handle.ts (handle, emit), validate.ts (v.*), app data settings, index.ts (registerIpc)
-  store/      settings, window state, export/import (bundle, dataTransfer), the StoreBackend seam
-              (backends/json.ts, backends/sqlite.ts), generic collections, sql/ (pure SQLite helpers), migrations/
-  features/   appProtocol + appServe (serve the page), deepLink, files (dialogs), tray, notifications, logger, links
+  ipc/        handle.ts (handle, emit), validate.ts (v.*), app data ops settings, index.ts (registerIpc)
+  service/    the companion service (@quest3hud/core): companion.ts (host or join), serviceCore.ts
+              (state, reconnect), opCall.ts (checks on a page's call), cipher.ts (safeStorage)
+  store/      the app's own settings and window state, export/import of the settings
+  features/   appProtocol + appServe + scanPicture (serve the page and pictures), deepLink, files (dialogs), tray, notifications, logger, links
 shared/       imported by both sides; never imports electron or React
   brand.ts    name, ids, scheme, env prefix, links: the one rebrand file
   ipc/        define.ts, one channel file per part, index.ts (IPC map and types), bridge.ts (window.app)
-  commands.ts menuModel.ts settings.ts csp.ts collections/
+  commands.ts menuModel.ts settings.ts csp.ts scanPicture.ts isObject.ts
 renderer/     main.tsx, shell/ (AppShell, TitleBar, WindowControls, AppSidebar, CommandPalette, ErrorBoundary,
               useShell, shellModel), screens/<name>/ and screens/registry.ts, components/ (Screen, EmptyState,
-              StatusPill, VisorMark, ui/ = shadcn), hooks/, lib/, styles/theme.css
+              StatusPill, VisorMark, QrCode, ui/ = shadcn), data/ (see "Data"), hooks/, lib/, styles/theme.css
 tests/  e2e/  scripts/  build/ (icons)
 ```
 
@@ -49,8 +50,35 @@ tests/  e2e/  scripts/  build/ (icons)
 The sidebar, router, command palette, Go menu (Ctrl+1..9 by order) and deep links (`quest3hud://open/<id>[/<itemId>]`) read that list. A screen receives `ScreenProps` (`itemId`, `navigate(screen, itemId?)`). The first entry is the start screen; `placement: "footer"` puts it under the status pill.
 
 - **Toasts:** `import { toast } from "sonner"`. **Confirmations:** shadcn `AlertDialog`.
-- **Headset status:** `useLinkStatus()` (`hooks/useLinkStatus.ts`) is a stub returning `{ state: "unpaired" }`; replace its body when the link service exists.
-- **Settings:** `useSetting(key)`. A new key goes in `shared/settings.ts` (type, default, heal).
+- **Headset status:** `useLinkStatus()` gives `unknown`, `unpaired`, `offline` or `connected` (with `deviceName`, `lastSyncMs`), live.
+- **App settings** (appearance, tray, notifications): `useSetting(key)`. A new key goes in `shared/settings.ts` (type, default, heal). They are this app's own; everything else is read and changed through "Data".
+
+## Data
+
+Every screen reads and changes HUD data through the service's operations (`packages/core/src/ops`), by three hooks in `renderer/data/`:
+
+```tsx
+export default function ListNames() {
+  const { data } = useOp("notes.lists");              // { data, error, loading, refresh }
+  const rename = useMutation("notes.renameList");     // { run, pending, error }; failures toast
+  return data?.lists.map((list) => (
+    <NameField key={list.id} name={list.name} save={(name) => rename.run({ listId: list.id, name })} />
+  ));
+}
+function NameField({ name, save }: { name: string; save(name: string): Promise<unknown> }) {
+  const draft = useDraft(name, save);                 // { value, set, bind, flush }
+  return <input value={draft.value} onChange={(e) => draft.set(e.target.value)} {...draft.bind} />;
+}
+```
+
+- `useOp(name, input?, { invalidatedBy?, keepPrevious? })` refetches when its group or documents change. `input: null` waits. `data` stays during a refetch; show a skeleton only while `loading`.
+- `useMutation(name, { silent? }).run(input, { onEvent? })` never rejects: it resolves `undefined` on failure. `invokeOp(name, input?, { onEvent? })` is the plain call, rejecting with `OpError`. `useOpEvents` hears streamed events; `useService()` gives `{ state, serviceRole, canStoreKeys, reason, retry }`.
+- `useDraft(value, commit, { delayMs })` is for text fields and sliders: it saves after a pause and never overwrites a field being edited. Return `run`'s promise from `commit`, and `key` the component by the item's id.
+- Pictures: `<img src={scanPictureUrl(scanId, version)}>` (`shared/scanPicture.ts`), only when the scan `hasPicture`.
+- **Never value-import `@quest3hud/core` in the renderer** (`import type` only; `ops/errors` is the exception), or Node code lands in the page.
+- **No server state in component state** beyond a draft. **All changes go through operations.**
+- Try a screen against a simulated headset with `hud dev fake-headset` (`packages/cli`). Set `HUD_HOME=<dir>` for both to keep your real data out of it.
+- `serviceRole: "client"` means another process hosts the service: keys cannot be saved from the app (`canStoreKeys` is false).
 
 ## Adding an IPC channel
 
@@ -78,10 +106,12 @@ The sidebar, router, command palette, Go menu (Ctrl+1..9 by order) and deep link
 - No permissions but `fullscreen`; no navigation, popups or webviews.
 - Files come from dialogs in main; the page never supplies a path. `links:open` takes a key of `brand.links`.
 - `log:write` is capped (2000 characters, 20 a minute). SQL is never built from page input.
+- `ops:invoke` takes a name and an input from the page: the name must be a desktop operation, the input plain JSON of at most 1 MiB, and the service validates it. It answers `{ ok: false, error }` rather than throwing.
+- Scan pictures come from `quest3hud-app://renderer/scan-picture/<id>`: only a safe id, resolved by `catalog.picture`, always sent as `image/jpeg`.
 
 ## Stored data
 
-In Electron's `userData`: `settings.json` `{version, values}`, `window-state.json`, `logs/main.log`. Reads go through `heal()`; a damaged file is moved aside, a newer-version file is never overwritten. `STORE_BACKEND` in `electron/store/config.ts` picks JSON files (default) or SQLite (`node:sqlite`). The template's collection store and SQL helpers are kept but declare no collections (`shared/collections`, `store/sql/tables`); tests exercise them with `tests/support/collections.ts`. They are candidates to move into `packages/core`.
+The app's own files are in Electron's `userData`: `settings.json` `{version, values}`, `window-state.json`, `logs/main.log`. Reads go through `heal()`; a damaged file is moved aside, a newer-version file is never overwritten. HUD data (profiles, notes, catalog, keys) belongs to the companion service in `~/.local/share/quest3hud` (`HUD_HOME` moves it). Export, import and reset in the app cover `settings.json` only.
 
 ## Screenshots
 
@@ -92,7 +122,7 @@ node scripts/capture.mjs --out shot.png --link quest3hud://open/notes   # [--see
 node scripts/capture.mjs --stop                                         # shut the display down
 ```
 
-`--eval <js>` runs in the page before the shot, `--keys a,b` presses keys, `--profile <dir>` or `--empty` pick the data. Seed data lives in `scripts/lib/seed.mjs`. Xephyr is used when installed, else Xvfb (`HUD_CAPTURE_XVFB=1` forces it). Menu accelerators cannot be triggered by synthetic keys. Look at the PNG.
+`--eval <js>` runs in the page before the shot, `--keys a,b` presses keys, `--profile <dir>` or `--empty` pick the data. Seed data lives in `scripts/lib/seed.mjs`; the service's data goes inside the capture profile (`HUD_HOME`). Xephyr is used when installed, else Xvfb (`HUD_CAPTURE_XVFB=1` forces it). Menu accelerators cannot be triggered by synthetic keys. Look at the PNG.
 
 ## Not yet checked by a person
 

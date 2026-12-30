@@ -8,13 +8,16 @@ import { APP_SCHEME_ENTRY, applyDevCsp, registerAppProtocol } from "./features/a
 import { createTray, hasTray } from "./features/tray";
 import { registerIpc } from "./ipc/index";
 import { buildMenu } from "./menu";
-import { getBackend } from "./store/backend";
+import { findPicture, service } from "./service/companion";
 import { applySettingsToNative } from "./store/settings";
 import { createWindow, getWindow, handleBeforeQuit, lockDownContents, lockDownSession, setWindowOpener, showWindow } from "./window";
 
+let serviceClosed = false;
+
 /** Last of all, once the windows are gone (will-quit) or on a signal: a page still open could save into it. */
-function closeStore(): void {
-  getBackend().close();
+async function closeService(): Promise<void> {
+  try { await service.close(); } catch (e) { log.error("main", "Could not close the companion service", e); }
+  serviceClosed = true;
 }
 
 function openMainWindow(): void {
@@ -39,11 +42,15 @@ if (!app.requestSingleInstanceLock()) {
   app.on("web-contents-created", (_e, contents) => lockDownContents(contents));
   app.on("activate", () => { if (!getWindow()) openMainWindow(); });                // macOS dock click
   app.on("before-quit", handleBeforeQuit);
-  app.on("will-quit", closeStore);
+  app.on("will-quit", (e) => {
+    if (serviceClosed) return;
+    e.preventDefault();
+    void closeService().then(() => app.quit());
+  });
   // The app stays alive without a window on macOS only. With close-to-tray the window is hidden, not closed.
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
-    process.on(sig, () => { closeStore(); app.exit(0); });
+    process.on(sig, () => { void closeService().then(() => app.exit(0)); });
   }
   registerDeepLinks(deliverDeepLink);
 
@@ -51,17 +58,19 @@ if (!app.requestSingleInstanceLock()) {
     log.info("main", `Starting ${brand.name} ${app.getVersion()} (${process.platform}, electron ${process.versions.electron})`);
     lockDownSession();
     const dev = process.env.VITE_DEV_SERVER_URL;
-    if (dev) applyDevCsp(dev); else registerAppProtocol();
+    if (dev) applyDevCsp(dev);
+    registerAppProtocol(findPicture);
     try {
       registerIpc();
-      applySettingsToNative();   // opens the store (with SQLite, the database file)
+      applySettingsToNative();   // reads the app's own settings
     } catch (e) {
-      // A store that cannot be opened at all (permissions, a locked or unreadable database): say so and stop.
+      // The app's own files cannot be used at all: say so and stop.
       log.error("main", "Could not open the app data", e);
       dialog.showErrorBox(`${brand.name} could not open its data`, e instanceof Error ? e.message : String(e));
       app.exit(1);
       return;
     }
+    void service.start();   // the window does not wait; a failure shows in the page with Retry
     openMainWindow();
     const win = getWindow();
     if (win) setupDevCapture(win);

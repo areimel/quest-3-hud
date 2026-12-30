@@ -1,4 +1,3 @@
-import { isRecordId } from "../../shared/collections/base";
 import type { Check } from "./handle";
 
 /** Thrown by every check. `handle` passes the message on to the renderer as plain text. */
@@ -27,7 +26,6 @@ export const v: {
   optional<T>(c: Check<T>): Check<T | undefined>;
   /** A plain object with exactly these fields, each checked. Other keys are dropped from the result. */
   object<S extends Record<string, Check<unknown>>>(shape: S): Check<{ [K in keyof S]: ReturnType<S[K]> }>;
-  recordId: Check<string>;            // isRecordId
   raw: Check<unknown>;                // only for payloads that go straight into a heal()
 } = {
   none: (a) => {
@@ -65,6 +63,5 @@ export const v: {
     const o = x as Record<string, unknown>;
     return Object.fromEntries(Object.entries(shape).map(([k, check]) => [k, check(o[k], `${at}.${k}`)])) as { [K in keyof S]: ReturnType<S[K]> };
   },
-  recordId: (x, at) => (isRecordId(x) ? x : bad(at, "a record id")),
   raw: (x) => x,
 };

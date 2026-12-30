@@ -19,11 +19,11 @@ describe("buildCsp", () => {
     expect(d["frame-ancestors"]).toBe("'none'");
     expect(buildCsp()).not.toMatch(/https?:|\*/);
   });
-  it("dev: only the dev server's WebSocket and the refresh preamble are added", () => {
+  it("dev: adds only the dev server's WebSocket, the refresh preamble and the app scheme for pictures", () => {
     const d = directives(buildCsp("http://localhost:5173"));
     expect(d["connect-src"]).toBe("'self' ws://localhost:5173");
     expect(d["script-src"]).toBe("'self' 'unsafe-inline'");
-    expect(d["img-src"]).toBe("'self' data:");
+    expect(d["img-src"]).toBe(`'self' data: ${APP_ORIGIN}`);
     expect(d["frame-ancestors"]).toBe("'none'");
   });
   it("the app origin is its own scheme, not file:", () => {

@@ -36,7 +36,8 @@ export const test = base.extend<Fixtures, { display: void }>({
     const held: { app: ElectronApplication | null } = { app: null };
     await use(async (link) => {
       await held.app?.close().catch(() => undefined);
-      const env = { ...process.env, ...displayEnv(), HUD_WINDOW_BOUNDS: "1280x800" } as Record<string, string>;
+      // HUD_HOME keeps the companion service's database and socket inside the throwaway profile.
+      const env = { ...process.env, ...displayEnv(), HUD_WINDOW_BOUNDS: "1280x800", HUD_HOME: join(profile, "hud") } as Record<string, string>;
       delete env.WAYLAND_DISPLAY;
       const app = await electron.launch({
         executablePath: require("electron") as string,

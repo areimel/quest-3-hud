@@ -19,7 +19,7 @@ export function buildCsp(devOrigin?: string): string {
     "default-src 'self'",
     `script-src 'self'${dev ? " 'unsafe-inline'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    `img-src 'self' data:${dev ? ` ${APP_ORIGIN}` : ""}`,   // dev: scan pictures still come from the app scheme
     "font-src 'self'",
     "media-src 'none'",
     `connect-src ${ws ? `'self' ${ws}` : "'none'"}`,

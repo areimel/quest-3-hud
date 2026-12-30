@@ -1,16 +1,12 @@
-// Export / import / reset of the whole bundle. The dialogs are the shared helpers in features/files.ts.
+// Export / import / reset of the app's own preferences. The dialogs are the shared helpers in features/files.ts.
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { brand } from "../../shared/brand";
-import { COLLECTIONS } from "../../shared/collections";
 import { pickOpenFile, pickSaveFile } from "../features/files";
 import { getWindow } from "../window";
-import { getBackend } from "./backend";
-import { collection } from "./collection";
-import { applyCollections, buildBundle, healBundle } from "./bundle";
+import { buildBundle, healBundle } from "./bundle";
 import { getSettings, resetSettings, updateSettings } from "./settings";
 
-const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
-const names = Object.keys(COLLECTIONS);
+const MAX_IMPORT_BYTES = 1024 * 1024;
 const FILTERS = [{ name: "JSON", extensions: ["json"] }];
 
 export async function exportData(): Promise<{ saved: boolean }> {
@@ -19,12 +15,11 @@ export async function exportData(): Promise<{ saved: boolean }> {
     defaultName: `${brand.packageName}-data-${new Date().toISOString().slice(0, 10)}.json`,
   });
   if (!filePath || !getWindow()) return { saved: false };
-  const collections = Object.fromEntries(names.map((n) => [n, collection(n).list()]));
-  await writeFile(filePath, JSON.stringify(buildBundle(getSettings(), collections), null, 2));
+  await writeFile(filePath, JSON.stringify(buildBundle(getSettings()), null, 2));
   return { saved: true };
 }
 
-/** Replaces only the collections the file contains and applies only the settings it contains. */
+/** Applies only the settings the file contains. */
 export async function importData(): Promise<{ imported: boolean }> {
   const path = await pickOpenFile({ title: "Import data", filters: FILTERS });
   if (!path || !getWindow()) return { imported: false };
@@ -34,17 +29,10 @@ export async function importData(): Promise<{ imported: boolean }> {
   if (!getWindow()) return { imported: false };
   const bundle = healBundle(raw);
   if (!bundle) throw new Error(`That file is not an export from ${brand.name}.`);
-  // All or nothing: a newer-version collection refuses before any write; a failed write (or settings update)
-  // puts back the collections already replaced, then throws.
-  const targets = Object.fromEntries(names.map((n) => [n, collection(n)]));
-  applyCollections(bundle, targets, () => updateSettings(bundle.settings));
+  updateSettings(bundle.settings);
   return { imported: true };
 }
 
-/** Deletes every collection and the settings. The window position and the log files are kept on purpose. */
 export function resetData(): void {
-  const store = getBackend();
-  if (store.isNewer()) store.resetNewer();   // data from a newer version is moved aside, not deleted
-  for (const n of names) collection(n).clear();
   resetSettings();
 }

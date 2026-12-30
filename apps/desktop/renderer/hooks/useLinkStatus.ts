@@ -1,12 +1,9 @@
-/** The headset link as the UI shows it. */
-export type LinkStatus =
-  | { state: "unpaired" }
-  | { state: "offline"; deviceName: string }
-  | { state: "connected"; deviceName: string };
+import { linkStatusOf, type LinkStatus } from "../data/linkModel";
+import { useOpsStatus } from "../data/useService";
 
-const UNPAIRED: LinkStatus = { state: "unpaired" };
+export type { LinkStatus };
 
-/** Stub until the link service exists: the data layer replaces the body, not the signature. */
+/** The headset link, live. For the port, rejected documents and `problem`, read `useOp("link.status")`. */
 export function useLinkStatus(): LinkStatus {
-  return UNPAIRED;
+  return linkStatusOf(useOpsStatus().link);
 }

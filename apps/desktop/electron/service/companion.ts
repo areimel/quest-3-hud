@@ -1,0 +1,41 @@
+// The real service behind serviceCore: host it in this process, or join the one already running.
+import { hostname } from "node:os";
+import { allOps, createRegistry } from "@quest3hud/core/ops/registry";
+import { createCompanionContext } from "@quest3hud/core/service/compose";
+import { connectOrHost } from "@quest3hud/core/service/connect";
+import type { SecretCipher } from "@quest3hud/core/store/secrets";
+import { emit } from "../ipc/handle";
+import { log } from "../features/logger";
+import { safeStorageCipher } from "./cipher";
+import { createService } from "./serviceCore";
+
+let cipher: SecretCipher | null | undefined;
+const keyring = (): SecretCipher | null => (cipher === undefined ? (cipher = safeStorageCipher()) : cipher);
+
+export const service = createService({
+  connect: async () => {
+    const client = await connectOrHost({
+      createContext: createCompanionContext({ cipher: keyring(), hostName: hostname() }),
+      registry: createRegistry(allOps),
+      handleSignals: false,   // main.ts closes the service on a signal
+    });
+    log.info("service", `Companion service ready as ${client.role}`);
+    return client;
+  },
+  canEncrypt: () => keyring() !== null,
+  sinks: {
+    state: (s) => {
+      if (s.state === "unavailable") log.error("service", `Companion service unavailable: ${s.reason}`);
+      emit("ops:service", s);
+    },
+    changed: (e) => emit("ops:changed", e),
+    mutated: (name) => emit("ops:mutated", { name }),
+    link: (status) => emit("ops:link-status", status),
+  },
+});
+
+export async function findPicture(scanId: string): Promise<string | null> {
+  const client = await service.client();
+  const { output } = await client.invoke("catalog.picture", { id: scanId });
+  return output.path;
+}

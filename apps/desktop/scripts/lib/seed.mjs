@@ -1,6 +1,6 @@
 // Seeds an Electron user-data profile for the screenshot harness and the e2e tests
 // (CLAUDE.md, "Screenshots"). With `light` it writes a settings.json that sets light mode; `empty` writes nothing.
-// Add sample app data here as screens gain it, with fixed ids and times so runs match.
+// HUD data is not seeded here: it belongs to the companion service (HUD_HOME inside the profile).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
