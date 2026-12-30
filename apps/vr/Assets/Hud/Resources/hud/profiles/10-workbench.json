@@ -8,6 +8,7 @@
     { "id": "g-topcenter", "section": "TopCenter", "widgets": [ { "widget": "clock" } ] },
     { "id": "g-topright", "section": "TopRight", "widgets": [ { "widget": "battery" } ] },
     { "id": "g-left", "section": "Left", "widgets": [ { "widget": "notes", "options": { "list": "Bench" } } ] },
+    { "id": "g-right", "section": "Right", "widgets": [ { "widget": "resources" } ] },
     { "id": "g-bottomcenter", "section": "BottomCenter", "widgets": [ { "widget": "timers" } ] }
   ]
 }

@@ -4,18 +4,21 @@ import { cn } from "@/lib/utils";
 import type { Box } from "./geometry";
 import type { WidgetView } from "./groups";
 import { widgetIcon } from "./names";
+import { optionSummary, type OptionInfo } from "./optionControl";
 import type { DragSource, DropTarget } from "./types";
 
 interface Props {
   view: WidgetView;
   box: Box;
   name: string;
+  /** What the widget can be set to, for the words under its name. */
+  optionInfo: readonly OptionInfo[];
   selected: boolean;
   onSelect(): void;
   menu: ReactNode;
 }
 
-export function WidgetCard({ view, box, name, selected, onSelect, menu }: Props) {
+export function WidgetCard({ view, box, name, optionInfo, selected, onSelect, menu }: Props) {
   const { groupId, index, section, widget, options } = view;
   const id = `${groupId}:${index}`;
   const source: DragSource = { kind: "widget", widget, options, groupId, index, section };
@@ -23,7 +26,7 @@ export function WidgetCard({ view, box, name, selected, onSelect, menu }: Props)
   const drag = useDraggable({ id: `widget:${id}`, data: source });
   const drop = useDroppable({ id: `card:${id}`, data: target });
   const Icon = widgetIcon(widget);
-  const setting = Object.values(view.options).join(", ");
+  const setting = optionSummary(optionInfo, view.options);
 
   return (
     <div

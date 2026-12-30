@@ -12,6 +12,8 @@ namespace Hud
         /// <summary>The section forms this widget has a layout for.</summary>
         public readonly SlotSize Sizes;
         public readonly Func<WidgetBase> Create;
+        /// <summary>What the wearer can change in edit mode. Empty for most widgets.</summary>
+        public readonly IReadOnlyList<WidgetOption> Options;
         readonly Vector2? corner, edge, strip;
 
         /// <summary>
@@ -19,9 +21,11 @@ namespace Hud
         /// included, in canvas units. A form left out is not supported.
         /// </summary>
         public WidgetDefinition(string id, string name, Func<WidgetBase> create,
-            Vector2? corner = null, Vector2? edge = null, Vector2? strip = null)
+            Vector2? corner = null, Vector2? edge = null, Vector2? strip = null,
+            IReadOnlyList<WidgetOption> options = null)
         {
             Id = id; Name = name; Create = create;
+            Options = options ?? Array.Empty<WidgetOption>();
             this.corner = corner; this.edge = edge; this.strip = strip;
             Sizes = (corner.HasValue ? SlotSize.Corner : SlotSize.None)
                 | (edge.HasValue ? SlotSize.Edge : SlotSize.None)
@@ -72,7 +76,22 @@ namespace Hud
                 corner: new Vector2(220f, 116f), strip: new Vector2(310f, 96f)),
             new WidgetDefinition("heading", "Heading", () => new HeadingWidget(),
                 strip: new Vector2(290f, 92f)),
+            new WidgetDefinition("resources", "Resources", () => new ResourcesWidget(),
+                corner: new Vector2(210f, 116f), edge: new Vector2(210f, 200f), strip: new Vector2(320f, 76f),
+                options: new[]
+                {
+                    WidgetOption.Choice(ResourcesWidget.SkinKey, "Skin", ResourceSkins.DefaultName, ResourceSkins.Names),
+                    WidgetOption.Many(ResourcesWidget.ShowKey, "Readings", ResourceCatalog.Ids, ResourceLabels()),
+                }),
         };
+
+        /// <summary>A method, so that it is ready whenever the list above is made.</summary>
+        static string[] ResourceLabels()
+        {
+            var labels = new string[ResourceCatalog.All.Count];
+            for (int i = 0; i < labels.Length; i++) labels[i] = ResourceCatalog.All[i].Label;
+            return labels;
+        }
 
         public static WidgetDefinition Find(string id)
         {

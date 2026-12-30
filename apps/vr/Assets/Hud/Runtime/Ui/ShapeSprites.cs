@@ -23,6 +23,7 @@ namespace Hud
         public const float LineCore = 0.5f;
         const float LineEdgeAlpha = 0.45f;
         const int LineLength = 32, PlainLength = 4, LineWidth = 16;    // texels
+        const int RingMinSize = 64, RingMaxSize = 256;                 // texels
         /// <summary>How much of its thickness a tapered line keeps at the very tip.</summary>
         const float TipCore = 0.3f;
         /// <summary>Share of a line's length that fades, at each end or at the only fading end.</summary>
@@ -57,6 +58,35 @@ namespace Hud
                 }
             }
             sprite = Create("HudFeather", pixels, size, size, Vector4.one * (border * Density));
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>
+        /// A whole circular band for a filled gauge: <paramref name="thickness"/> wide, its outer edge
+        /// <paramref name="inset"/> inside a square <paramref name="diameter"/> across. All canvas units.
+        /// </summary>
+        public static Sprite Ring(float diameter, float thickness, float inset = 0f)
+        {
+            string key = "Ring/" + diameter.ToString("0.0") + "/" + thickness.ToString("0.0") + "/" + inset.ToString("0.0");
+            Sprite sprite;
+            if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
+
+            int size = Mathf.Clamp(Mathf.CeilToInt(diameter * Density), RingMinSize, RingMaxSize);    // texels
+            float scale = size / diameter;
+            float half = thickness * scale * 0.5f;
+            float middle = size * 0.5f - 1f - inset * scale - half;          // a texel for anti-aliasing
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + 0.5f - size * 0.5f, py = y + 0.5f - size * 0.5f;
+                    float d = Mathf.Abs(Mathf.Sqrt(px * px + py * py) - middle) - half;
+                    pixels[y * size + x] = White(Mathf.Clamp01(0.5f - d));
+                }
+            }
+            sprite = Create("HudRing", pixels, size, size, Vector4.zero);
             Cache[key] = sprite;
             return sprite;
         }

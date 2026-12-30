@@ -30,8 +30,14 @@ export const referenceOps = defineOps(
           options: z.array(
             z.object({
               key: z.string(),
+              /** Display name, where the key reads badly. */
+              name: z.string().optional(),
               /** Absent when any text is allowed. */
               values: z.array(z.string()).optional(),
+              /** Display names by value. */
+              labels: z.record(z.string(), z.string()).optional(),
+              /** Whether the value is a comma-separated list of `values`. */
+              multiple: z.boolean(),
               meaning: z.string(),
             }),
           ),
@@ -57,9 +63,12 @@ export const referenceOps = defineOps(
           // Options that stay on each side cannot be set from here.
           options: Object.entries(options)
             .filter(([, option]) => option.synced)
-            .map(([key, { type, values, meaning }]) => ({
+            .map(([key, { name, type, values, labels, meaning }]) => ({
               key,
+              name,
               values: type === "noteListName" ? listNames : values,
+              labels,
+              multiple: type === "enumList",
               meaning,
             })),
         })),

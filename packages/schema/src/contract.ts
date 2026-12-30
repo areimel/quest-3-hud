@@ -77,7 +77,7 @@ export const SLOT_SIZE = raw.flagEnums.SlotSize;
 export const SLOT_FORMS = ["Corner", "Edge", "Strip"] as const;
 export type SlotForm = (typeof SLOT_FORMS)[number];
 
-export const WIDGET_IDS = ["clock", "timers", "battery", "notes", "weather", "heading"] as const;
+export const WIDGET_IDS = ["clock", "timers", "battery", "notes", "weather", "heading", "resources"] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
 export interface Size {
@@ -86,10 +86,14 @@ export interface Size {
 }
 
 export interface WidgetOption {
-  /** "enum", "noteListName" or "integerString". */
+  /** What people read, where the key itself reads badly. */
+  name?: string;
+  /** "enum", "enumList" (several of `values`, comma-separated), "noteListName" or "integerString". */
   type: string;
-  /** Only for type "enum". */
+  /** Only for types "enum" and "enumList". */
   values?: string[];
+  /** Display names by value, where the value itself reads badly. */
+  labels?: Record<string, string>;
   default: string;
   /** False for options that stay on each side, such as the notes page. */
   synced: boolean;
