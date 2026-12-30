@@ -51,14 +51,15 @@ The menu button and right thumbstick click also acknowledge an alert.
 You need Unity 6000.3.31f1 with Android Build Support, the [Unity CLI](https://unity.com) (`unity` on your PATH), `adb`, and a Quest 3 or 3S in developer mode. Development so far is on Ubuntu 24.04.
 
 ```bash
+cd apps/vr
 tools/test.sh             # logic tests
 tools/test.sh PlayMode    # scene tests; saves pictures to Logs/shots/
 tools/build.sh            # builds Builds/quest3hud.apk (about 8 minutes)
 tools/deploy.sh           # installs and launches on the connected headset
 ```
 
-The app is built from Unity's Mixed Reality project template. Folders `Assets/MRTemplateAssets`, `Assets/Samples` and `Assets/XR` are Unity template content under Unity's own licence terms; the app's code is in `Assets/Hud`.
+The app is built from Unity's Mixed Reality project template. Folders `Assets/MRTemplateAssets`, `Assets/Samples` and `Assets/XR` are Unity template content under Unity's own licence terms; the app's code is in `apps/vr/Assets/Hud`.
 
 ## Licence
 
-[MIT](LICENSE) for the code in `Assets/Hud` and `tools`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.
+[MIT](LICENSE) for the code in `apps/vr/Assets/Hud`, `apps/vr/tools`, `apps/desktop` and `packages`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.
