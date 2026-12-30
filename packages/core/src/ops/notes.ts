@@ -1,0 +1,271 @@
+// Note lists and their lines (protocol 5.4), with the rules of NotesBook.cs.
+import { limits } from "@quest3hud/schema/contract";
+import { noteListSchema } from "@quest3hud/schema/documents/notes";
+import type { NoteLine, NoteList } from "@quest3hud/schema/documents/notes";
+import { noteListId } from "@quest3hud/schema/text";
+import { z } from "zod";
+import { OpError } from "./errors.ts";
+import {
+  cleanLineText,
+  cleanListName,
+  findByName,
+  listChange,
+  readLists,
+  resolveList,
+  saveList,
+} from "./notes/book.ts";
+import { retargetProfiles } from "./notes/references.ts";
+import { defineOp, defineOps } from "./types.ts";
+
+const { maxLinesPerList, maxLineLength, maxNameLength } = limits.notes;
+
+const listId = z.string().min(1).describe("The list's id, or its name");
+const lineIndex = z.int().min(0).describe("The line's position in the list, counting from 0");
+const listName = z
+  .string()
+  .describe(`The list's name, unique ignoring case; cut to ${maxNameLength} characters`);
+
+function requireFreeName(lists: readonly NoteList[], name: string, own?: NoteList): string {
+  const cleaned = cleanListName(name);
+  if (!cleaned) throw new OpError("refused", "A list needs a name.");
+  const holder = findByName(lists, cleaned);
+  if (holder && holder.id !== own?.id) {
+    throw new OpError("refused", `There is already a list called "${holder.name}".`);
+  }
+  return cleaned;
+}
+
+function lineAt(list: NoteList, index: number): NoteLine {
+  const line = list.lines[index];
+  if (!line) {
+    throw new OpError("not_found", `The list "${list.name}" has no line at index ${index}.`);
+  }
+  return line;
+}
+
+function requireCheckbox(line: NoteLine): void {
+  if (!line.isCheckbox) throw new OpError("refused", "Only a tick-box line can be ticked.");
+}
+
+const summarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  lineCount: z.int(),
+  /** Tick-box lines not yet ticked. */
+  openCount: z.int(),
+});
+
+export const notesOps = defineOps(
+  defineOp({
+    name: "notes.lists",
+    summary: "List every note list with its id, name and line counts, to find which list to use.",
+    input: z.object({}),
+    output: z.object({ lists: z.array(summarySchema) }),
+    mutates: false,
+    destructive: false,
+    async run(ctx) {
+      const lists = await readLists(ctx.store);
+      return {
+        lists: lists.map(({ id, name, lines }) => ({
+          id,
+          name,
+          lineCount: lines.length,
+          openCount: lines.filter((line) => line.isCheckbox && !line.done).length,
+        })),
+      };
+    },
+  }),
+
+  defineOp({
+    name: "notes.get",
+    summary: "Read one note list and all its lines, with the index of each line being its position.",
+    input: z.object({ listId }),
+    output: noteListSchema,
+    mutates: false,
+    destructive: false,
+    async run(ctx, input) {
+      return resolveList(await readLists(ctx.store), input.listId);
+    },
+  }),
+
+  defineOp({
+    name: "notes.createList",
+    summary: "Create a new empty note list with a name no other list has.",
+    input: z.object({ name: listName }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: false,
+    async run(ctx, input) {
+      const lists = await readLists(ctx.store);
+      const name = requireFreeName(lists, input.name);
+      const id = noteListId(name, lists.map((list) => list.id));
+      return saveList(ctx.store, { id, name, lines: [] });
+    },
+  }),
+
+  defineOp({
+    name: "notes.renameList",
+    summary: "Rename a note list, also updating the HUD profiles that show it.",
+    input: z.object({ listId, name: listName }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: false,
+    async run(ctx, input) {
+      const lists = await readLists(ctx.store);
+      const list = resolveList(lists, input.listId);
+      const name = requireFreeName(lists, input.name, list);
+      if (name === list.name) return list;
+      const renamed = { ...list, name };
+      // One commit, so that the list and the profiles reach the headset together.
+      await ctx.store.commit([
+        listChange(renamed),
+        ...(await retargetProfiles(ctx.store, list.name, name)),
+      ]);
+      return renamed;
+    },
+  }),
+
+  defineOp({
+    name: "notes.deleteList",
+    summary: "Delete a whole note list and its lines; the last remaining list cannot be deleted.",
+    input: z.object({ listId }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: true,
+    async run(ctx, input) {
+      const lists = await readLists(ctx.store);
+      const list = resolveList(lists, input.listId);
+      if (lists.length <= 1) throw new OpError("refused", "The last list cannot be deleted.");
+      await ctx.store.commit([{ id: `notes/${list.id}`, deleted: true }]);
+      return list;
+    },
+  }),
+
+  defineOp({
+    name: "notes.addLine",
+    summary: "Add a to-do item or a plain text line to a note list.",
+    input: z.object({
+      listId,
+      text: z.string().describe(`The line, cut to ${maxLineLength} characters`),
+      isCheckbox: z
+        .boolean()
+        .default(true)
+        .describe("True for a to-do item with a tick box, false for plain text"),
+      index: lineIndex.optional().describe("Where to insert, counting from 0; the end if left out"),
+    }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: false,
+    async run(ctx, input) {
+      const list = resolveList(await readLists(ctx.store), input.listId);
+      const text = cleanLineText(input.text);
+      if (!text) throw new OpError("refused", "The line has no text.");
+      if (list.lines.length >= maxLinesPerList) {
+        throw new OpError("refused", `The list is full: it holds at most ${maxLinesPerList} lines.`);
+      }
+      const index = input.index ?? list.lines.length;
+      if (index > list.lines.length) {
+        throw new OpError("not_found", `The list "${list.name}" has no position ${index}.`);
+      }
+      const line = { text, isCheckbox: input.isCheckbox, done: false };
+      return saveList(ctx.store, { ...list, lines: list.lines.toSpliced(index, 0, line) });
+    },
+  }),
+
+  defineOp({
+    name: "notes.setLine",
+    summary: "Change the text, tick box or done state of one line; blank text removes the line.",
+    input: z.object({
+      listId,
+      index: lineIndex,
+      text: z
+        .string()
+        .optional()
+        .describe(`New text, cut to ${maxLineLength} characters; blank removes the line`),
+      isCheckbox: z.boolean().optional().describe("Whether the line has a tick box"),
+      done: z.boolean().optional().describe("Whether it is ticked; only for tick-box lines"),
+    }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: false,
+    async run(ctx, input) {
+      const list = resolveList(await readLists(ctx.store), input.listId);
+      const current = lineAt(list, input.index);
+      const text = input.text === undefined ? current.text : cleanLineText(input.text);
+      if (!text) {
+        return saveList(ctx.store, { ...list, lines: list.lines.toSpliced(input.index, 1) });
+      }
+      const line = {
+        text,
+        isCheckbox: input.isCheckbox ?? current.isCheckbox,
+        done: input.done ?? current.done,
+      };
+      if (input.done) requireCheckbox(line);
+      return saveList(ctx.store, { ...list, lines: list.lines.with(input.index, line) });
+    },
+  }),
+
+  defineOp({
+    name: "notes.toggleLine",
+    summary: "Tick an unticked to-do line, or untick a ticked one.",
+    input: z.object({ listId, index: lineIndex }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: false,
+    async run(ctx, input) {
+      const list = resolveList(await readLists(ctx.store), input.listId);
+      const line = lineAt(list, input.index);
+      requireCheckbox(line);
+      const lines = list.lines.with(input.index, { ...line, done: !line.done });
+      return saveList(ctx.store, { ...list, lines });
+    },
+  }),
+
+  defineOp({
+    name: "notes.moveLine",
+    summary: "Move a line to another position in the same note list.",
+    input: z.object({
+      listId,
+      index: lineIndex,
+      toIndex: lineIndex.describe("The position it should end up at, counting from 0"),
+    }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: false,
+    async run(ctx, input) {
+      const list = resolveList(await readLists(ctx.store), input.listId);
+      const line = lineAt(list, input.index);
+      lineAt(list, input.toIndex);
+      const lines = list.lines.toSpliced(input.index, 1).toSpliced(input.toIndex, 0, line);
+      return saveList(ctx.store, { ...list, lines });
+    },
+  }),
+
+  defineOp({
+    name: "notes.removeLine",
+    summary: "Remove one line from a note list.",
+    input: z.object({ listId, index: lineIndex }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: true,
+    async run(ctx, input) {
+      const list = resolveList(await readLists(ctx.store), input.listId);
+      lineAt(list, input.index);
+      return saveList(ctx.store, { ...list, lines: list.lines.toSpliced(input.index, 1) });
+    },
+  }),
+
+  defineOp({
+    name: "notes.clearDone",
+    summary: "Remove every ticked line from a note list.",
+    input: z.object({ listId }),
+    output: noteListSchema,
+    mutates: true,
+    destructive: true,
+    async run(ctx, input) {
+      const list = resolveList(await readLists(ctx.store), input.listId);
+      const lines = list.lines.filter((line) => !(line.isCheckbox && line.done));
+      return saveList(ctx.store, { ...list, lines });
+    },
+  }),
+);
