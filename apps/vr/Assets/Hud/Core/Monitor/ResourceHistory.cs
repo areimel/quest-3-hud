@@ -6,7 +6,7 @@ namespace Hud.Core
     /// <summary>The last minute of one reading, one point a second, oldest first.</summary>
     internal sealed class ResourceHistory
     {
-        public const int Length = 60;
+        public const int Length = ResourceSnapshot.HistorySeconds;
 
         private readonly List<float?> _points = new List<float?>(Length + 1);
         private long _lastSecond;

@@ -132,7 +132,7 @@ namespace Hud.Core
             reading.Value = value;
             reading.Max = 100f;
             reading.Fraction = value / 100f;
-            reading.Level = Latch(definition.Id, average >= definition.HighAt.Value,
+            reading.Level = Latch(definition.Id, window.IsFull && average >= definition.HighAt.Value,
                 average < definition.ClearsAt.Value);
         }
 

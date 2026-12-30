@@ -140,8 +140,11 @@ namespace Hud.Tests
         [Test]
         public void History_IsClearedWhenTheClockGoesBack()
         {
-            Cpu(10000, 100f);
-            Cpu(11000, 100f);
+            for (int second = 10; second < 15; second++)
+            {
+                Cpu(second * 1000, 100f);
+            }
+
             var reading = Cpu(5000, 87f);
 
             Assert.That(reading.History, Is.EqualTo(new float?[] { 0.87f }).Within(0.0001f));

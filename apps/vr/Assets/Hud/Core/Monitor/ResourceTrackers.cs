@@ -6,12 +6,21 @@ namespace Hud.Core
     internal sealed class LoadWindow
     {
         private const long WindowMs = 5000;
+        /// <summary>Five samples a second apart span four seconds; the rest allows for uneven frames.</summary>
+        private const long FullMs = 3500;
 
         private readonly Queue<KeyValuePair<long, float>> _samples = new Queue<KeyValuePair<long, float>>();
+
+        /// <summary>
+        /// Whether the average covers its time. It does not just after a start or a sleep, when it may
+        /// rest on a single busy sample.
+        /// </summary>
+        public bool IsFull { get; private set; }
 
         public void Clear()
         {
             _samples.Clear();
+            IsFull = false;
         }
 
         public double Add(long utcMs, float value)
@@ -21,6 +30,8 @@ namespace Hud.Core
             {
                 _samples.Dequeue();
             }
+
+            IsFull = utcMs - _samples.Peek().Key >= FullMs;
 
             double sum = 0;
             foreach (var sample in _samples)

@@ -33,7 +33,7 @@ The folder is not called `Resources`, because Unity treats that name specially.
 
 | Reading | High when |
 |---|---|
-| CPU, GPU | 5 s average at or above 90% |
+| CPU, GPU | 5 s average at or above 90%, once 5 s of samples are in |
 | RAM, storage | 90% used or more |
 | Temperature | Battery at 45 °C or above, or Android heat status "severe" |
 

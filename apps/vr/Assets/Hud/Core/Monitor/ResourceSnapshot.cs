@@ -33,6 +33,8 @@ namespace Hud.Core
     public sealed class ResourceSnapshot
     {
         public const int CurrentVersion = 1;
+        /// <summary>The most points a history holds, one a second.</summary>
+        public const int HistorySeconds = 60;
 
         public int Version { get; set; } = CurrentVersion;
         /// <summary>When the readings were taken. 0 before the first.</summary>
@@ -41,6 +43,18 @@ namespace Hud.Core
         public List<ResourceReading> Readings { get; set; } = new List<ResourceReading>();
 
         /// <summary>The reading with this id, or null.</summary>
-        public ResourceReading Find(string id) { return Readings.Find(reading => reading.Id == id); }
+        public ResourceReading Find(string id)
+        {
+            // A loop, because a lambda would allocate for every reading every second.
+            for (int i = 0; i < Readings.Count; i++)
+            {
+                if (Readings[i].Id == id)
+                {
+                    return Readings[i];
+                }
+            }
+
+            return null;
+        }
     }
 }

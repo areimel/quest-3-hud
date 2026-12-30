@@ -34,18 +34,23 @@ namespace Hud
         {
             polls = new[]
             {
-                new ResourcePoll("CPU load", 0, ReadCpu, () => last.CpuPercent = null),
-                new ResourcePoll("GPU load", 0, ReadGpu, () => last.GpuPercent = null),
-                new ResourcePoll("memory", 0, ReadMemory, () => last.RamUsedBytes = last.RamTotalBytes = null),
-                new ResourcePoll("storage", StorageEveryMs, ReadStorage,
+                Poll("CPU load", 0, ReadCpu, () => last.CpuPercent = null),
+                Poll("GPU load", 0, ReadGpu, () => last.GpuPercent = null),
+                Poll("memory", 0, ReadMemory, () => last.RamUsedBytes = last.RamTotalBytes = null),
+                Poll("storage", StorageEveryMs, ReadStorage,
                     () => last.StorageUsedBytes = last.StorageTotalBytes = null),
-                new ResourcePoll("received bytes", 0, ReadReceived, () => last.ReceivedBytes = null),
-                new ResourcePoll("sent bytes", 0, ReadSent, () => last.SentBytes = null),
-                new ResourcePoll("battery temperature", TemperatureEveryMs, ReadTemperature,
+                Poll("received bytes", 0, ReadReceived, () => last.ReceivedBytes = null),
+                Poll("sent bytes", 0, ReadSent, () => last.SentBytes = null),
+                Poll("battery temperature", TemperatureEveryMs, ReadTemperature,
                     () => last.BatteryCelsius = null),
-                new ResourcePoll("thermal status", TemperatureEveryMs, ReadThermalStatus,
+                Poll("thermal status", TemperatureEveryMs, ReadThermalStatus,
                     () => last.ThermalStatus = null)
             };
+        }
+
+        static ResourcePoll Poll(string name, long everyMs, Func<bool> read, Action clear)
+        {
+            return new ResourcePoll(name, everyMs, read, clear, line => Debug.LogWarning("[HUD] " + line));
         }
 
         public ResourceSample Read(long utcMs)

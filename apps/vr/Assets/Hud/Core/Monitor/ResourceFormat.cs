@@ -9,8 +9,7 @@ namespace Hud.Core
         public const string Unknown = "--";
 
         /// <summary>
-        /// The glanceable figure with its unit. Memory and storage give how full they are;
-        /// <see cref="Detail"/> has the amounts.
+        /// The glanceable figure with its unit. Memory and storage give how full they are.
         /// </summary>
         public static string Value(ResourceReading r)
         {
@@ -33,17 +32,6 @@ namespace Hud.Core
                 default:
                     return Short(value);
             }
-        }
-
-        /// <summary>"5.1 / 7.6 GB" for memory and storage, empty for everything else.</summary>
-        public static string Detail(ResourceReading r)
-        {
-            if (r == null || r.Unit != ResourceCatalog.Gigabytes || !r.Value.HasValue || !r.Max.HasValue)
-            {
-                return "";
-            }
-
-            return Short(r.Value.Value) + " / " + Short(r.Max.Value) + " GB";
         }
 
         private static string Rate(double bytesPerSecond)

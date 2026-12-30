@@ -17,7 +17,7 @@ namespace Hud.Tests
             _now = 1000000;
         }
 
-        // Ten seconds apart, so that each load average holds only its own sample.
+        // Ten seconds apart, so that no rate or average reaches across.
         private ResourceReading Next(string id, ResourceSample sample)
         {
             _now += 10000;
@@ -33,7 +33,19 @@ namespace Hud.Tests
 
         private ResourceReading Cpu(float? percent)
         {
-            return Next(ResourceCatalog.Cpu, new ResourceSample { CpuPercent = percent });
+            // Held for five seconds, so that the average is this value.
+            _now += 10000;
+            return Hold(_now, percent);
+        }
+
+        private ResourceReading Hold(long fromMs, float? cpu)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                At(fromMs + i * 1000, cpu);
+            }
+
+            return At(fromMs + 4000, cpu);
         }
 
         private ResourceReading Ram(long? used, long? total)
@@ -105,7 +117,7 @@ namespace Hud.Tests
             Assert.That(cpu.Level, Is.EqualTo(ResourceLevel.Normal));
             Assert.That(gpu.Value, Is.EqualTo(100f));
             Assert.That(gpu.Fraction, Is.EqualTo(1f));
-            Assert.That(gpu.Level, Is.EqualTo(ResourceLevel.High));
+            Assert.That(gpu.Level, Is.EqualTo(ResourceLevel.Normal), "One sample is not an average yet.");
         }
 
         [TestCase(-1f)]
@@ -145,22 +157,40 @@ namespace Hud.Tests
             Assert.That(spike.Level, Is.EqualTo(ResourceLevel.Normal));
         }
 
-        [TestCase(4999, ResourceLevel.Normal)]
-        [TestCase(5000, ResourceLevel.High)]
-        public void Load_ForgetsSamplesFiveSecondsOld(int later, ResourceLevel expected)
+        [Test]
+        public void Load_ForgetsSamplesFiveSecondsOld()
         {
             At(1000, 0f);
+            for (int second = 2; second < 6; second++)
+            {
+                Assert.That(At(second * 1000, 90f).Level, Is.EqualTo(ResourceLevel.Normal));
+            }
 
-            Assert.That(At(1000 + later, 90f).Level, Is.EqualTo(expected));
+            Assert.That(At(6000, 90f).Level, Is.EqualTo(ResourceLevel.High));
+        }
+
+        [Test]
+        public void Load_IsNotHighUntilFiveSecondsAreIn_AtTheStartAndAfterSleep()
+        {
+            foreach (long start in new long[] { 1000, 3600000 })
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    Assert.That(At(start + i * 1000, 100f).Level, Is.EqualTo(ResourceLevel.Normal));
+                }
+
+                Assert.That(At(start + 4000, 100f).Level, Is.EqualTo(ResourceLevel.High));
+                Hold(start + 5000, 10f);
+            }
         }
 
         [Test]
         public void Load_GoingUnknownForgetsHighAndTheAverage()
         {
-            At(1000, 100f);
-            At(2000, null);
+            Assert.That(Hold(1000, 100f).Level, Is.EqualTo(ResourceLevel.High));
+            At(6000, null);
 
-            Assert.That(At(3000, 87f).Level, Is.EqualTo(ResourceLevel.Normal));
+            Assert.That(At(7000, 87f).Level, Is.EqualTo(ResourceLevel.Normal));
         }
 
         [Test]

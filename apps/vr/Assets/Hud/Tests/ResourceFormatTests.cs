@@ -38,23 +38,14 @@ namespace Hud.Tests
         public void Unknown_IsDashes(string unit)
         {
             Assert.That(ResourceFormat.Value(Reading(unit, null)), Is.EqualTo("--"));
-            Assert.That(ResourceFormat.Detail(Reading(unit, null)), Is.EqualTo(""));
         }
 
         [Test]
-        public void MemoryAndStorage_ShowPercent_WithAmountsAsDetail()
+        public void MemoryAndStorage_ShowPercent()
         {
             var reading = Reading("gigabytes", 5.1f, 7.6f, 0.671f);
 
             Assert.That(ResourceFormat.Value(reading), Is.EqualTo("67%"));
-            Assert.That(ResourceFormat.Detail(reading), Is.EqualTo("5.1 / 7.6 GB"));
-            Assert.That(ResourceFormat.Detail(Reading("gigabytes", 64f, 128f, 0.5f)), Is.EqualTo("64.0 / 128 GB"));
-        }
-
-        [Test]
-        public void OtherReadings_HaveNoDetail()
-        {
-            Assert.That(ResourceFormat.Detail(Reading("percent", 42f, 100f, 0.42f)), Is.EqualTo(""));
         }
 
         [Test]
@@ -65,7 +56,7 @@ namespace Hud.Tests
             try
             {
                 Assert.That(ResourceFormat.Value(Reading("bytesPerSecond", 2100000f)), Is.EqualTo("2.1 MB/s"));
-                Assert.That(ResourceFormat.Detail(Reading("gigabytes", 5.1f, 7.6f)), Is.EqualTo("5.1 / 7.6 GB"));
+                Assert.That(ResourceFormat.Value(Reading("gigabytes", 5.1f, 7.6f)), Is.EqualTo("5.1 GB"));
             }
             finally
             {

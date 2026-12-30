@@ -1,13 +1,12 @@
 using System;
-using UnityEngine;
 
-namespace Hud
+namespace Hud.Core
 {
     /// <summary>
     /// One reading of a resource source: taken no more often than its period, failing on its own, and
     /// complaining to the log once at most.
     /// </summary>
-    sealed class ResourcePoll
+    public sealed class ResourcePoll
     {
         /// <summary>A reading that threw is left alone this long.</summary>
         const long RetryMs = 60 * 1000;
@@ -18,6 +17,7 @@ namespace Hud
         readonly long everyMs;
         readonly Func<bool> read;
         readonly Action clear;
+        readonly Action<string> warn;
         long lastMs;
         int misses;
         bool ran, threw, warned;
@@ -25,12 +25,14 @@ namespace Hud
         /// <param name="everyMs">0 to read every time asked.</param>
         /// <param name="read">Stores the value; false if the device did not give one.</param>
         /// <param name="clear">Forgets the value after <paramref name="read"/> threw.</param>
-        public ResourcePoll(string name, long everyMs, Func<bool> read, Action clear)
+        /// <param name="warn">Takes a line for the log.</param>
+        public ResourcePoll(string name, long everyMs, Func<bool> read, Action clear, Action<string> warn)
         {
             this.name = name;
             this.everyMs = everyMs;
             this.read = read;
             this.clear = clear;
+            this.warn = warn;
         }
 
         public void Run(long utcMs)
@@ -62,7 +64,7 @@ namespace Hud
         {
             if (warned) return;
             warned = true;
-            Debug.LogWarning("[HUD] Resource monitor cannot read " + name + ": " + reason);
+            warn("Resource monitor cannot read " + name + ": " + reason);
         }
     }
 }

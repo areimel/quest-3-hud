@@ -24,6 +24,14 @@ namespace Hud.PlayTests
             LogAssert.ignoreFailingMessages = false;
         }
 
+        /// <summary>The app outlives a test, and later ones should not see a fake's readings.</summary>
+        [TearDown]
+        public void RestoreSource()
+        {
+            var app = HudApp.Instance;
+            if (app != null) app.Services.Get<ResourceService>().UseSource(ResourceSources.Create());
+        }
+
         [UnityTest]
         public IEnumerator TheAppPublishesWhatTheSourceReads()
         {

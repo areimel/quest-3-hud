@@ -53,10 +53,7 @@ namespace Hud.Core
             new ResourceDefinition(Upload, "Up", BytesPerSecond, null, null)
         };
 
-        public static IReadOnlyList<string> Ids { get; } = new[]
-        {
-            Cpu, Gpu, Ram, Temperature, Storage, Download, Upload
-        };
+        public static IReadOnlyList<string> Ids { get; } = new List<ResourceDefinition>(All).ConvertAll(definition => definition.Id);
 
         /// <summary>The definition with this id, or null.</summary>
         public static ResourceDefinition Find(string id)
