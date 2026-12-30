@@ -166,4 +166,18 @@ describe("setWidgetOption", () => {
     expect(set("zz", 0, "list", "x")).toEqual(refusal(reasons.NoSuchGroup));
     expect(set("a", 9, "list", "x")).toEqual(refusal(reasons.NoSuchWidget));
   });
+
+  it("takes some of the values of a multiple choice, comma-separated", () => {
+    const monitor = sample(group("r", "Right", "resources"));
+    const show = (value: string) => editor.setWidgetOption(monitor, { groupId: "r", index: 0, key: "show", value });
+    for (const value of ["cpu", "ram,cpu", "cpu,gpu,ram,temperature,storage,download,upload"]) {
+      expect(options(made(show(value)), "r")).toEqual({ show: value });
+    }
+    for (const value of ["cpu,cpu", "cpu, gpu", "cpu,", ",", "fan", "cpu,fan", "CPU"]) {
+      expect(show(value)).toEqual(refusal(editor.OPTION_VALUE_NOT_ALLOWED));
+    }
+    const shown = made(show("cpu"));
+    const cleared = editor.setWidgetOption(shown, { groupId: "r", index: 0, key: "show", value: "" });
+    expect(options(made(cleared), "r")).toEqual({});
+  });
 });

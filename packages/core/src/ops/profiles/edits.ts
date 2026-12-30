@@ -167,13 +167,17 @@ export const layoutOps = defineOps(
 
   layoutOp({
     name: "profiles.setWidgetOption",
-    summary: "Set which list a notes widget shows, or the mode a timers widget starts in.",
+    summary: "Set an option of a placed widget: a notes widget's list, a timers widget's starting mode, or a resources widget's skin and readings.",
     input: z.object({
       profileId,
       groupId,
       index: widgetIndex,
       key: z.string().min(1).describe("The option's key, as profiles.listWidgets gives it"),
-      value: z.string().describe("The new value; empty removes the option"),
+      value: z
+        .string()
+        .describe(
+          "The new value; empty removes the option. An option marked multiple takes some of its values, comma-separated with no spaces, in the order to show them",
+        ),
     }),
     edit: (profile, input, ctx) => setOption(ctx.store, profile, input),
   }),

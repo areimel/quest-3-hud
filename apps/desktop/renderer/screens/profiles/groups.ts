@@ -55,10 +55,10 @@ export const widgetAt = (groups: readonly GroupView[], groupId: string, index: n
 
 /**
  * What tells a widget from its neighbours; the layout gives it no id, so it is the type and the
- * options. `without` leaves out an option that is being edited.
+ * options. `without` leaves out options that are being edited.
  */
-export const identityOf = (view: { widget: string; options: Record<string, string> }, without?: string): string =>
-  JSON.stringify([view.widget, Object.entries(view.options).filter(([key]) => key !== without).sort()]);
+export const identityOf = (view: { widget: string; options: Record<string, string> }, without: readonly string[] = []): string =>
+  JSON.stringify([view.widget, Object.entries(view.options).filter(([key]) => !without.includes(key)).sort()]);
 
 /** False once a sync has put something else where `view` was. */
 export function stillThere(

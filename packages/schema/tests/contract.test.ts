@@ -39,6 +39,9 @@ describe("contract lists written in TypeScript", () => {
   it("use only known forms, flows and anchors", () => {
     for (const widget of c.widgets) {
       for (const form of widget.forms) expect(widget.minSizes[form]).toBeDefined();
+      for (const option of Object.values(widget.options)) {
+        if (option.labels) expect(Object.keys(option.labels)).toEqual(option.values);
+      }
     }
     for (const section of c.sections) {
       expect(c.SLOT_FORMS).toContain(section.form);

@@ -235,6 +235,11 @@ export function canHoldGroup(profile: Profile, section: SectionId, groupId: stri
 function optionValue(option: WidgetOption, value: string): string | null {
   if (value === "") return "";
   if (option.type === "enum") return option.values?.includes(value) ? value : null;
+  if (option.type === "enumList") {
+    const ids = value.split(",");
+    const allowed = ids.every((id) => option.values?.includes(id));
+    return allowed && new Set(ids).size === ids.length ? value : null;
+  }
   if (option.type === "noteListName") return joined(value, limits.notes.maxNameLength) === value ? value : null;
   return null;
 }

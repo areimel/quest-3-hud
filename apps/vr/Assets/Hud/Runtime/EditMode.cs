@@ -8,8 +8,8 @@ namespace Hud
     /// <summary>
     /// Rearranging the HUD with the controller ray (PRD sections 6.5 and 6.6). Every section gets a
     /// light <see cref="SectionOverlay"/>, and the settings panel appears in the centre. The wearer
-    /// selects a group, then moves, reorders, splits or removes it. <see cref="ProfileEditor"/> decides
-    /// what is allowed; every change is saved at once. The overlays and the tests use the same actions.
+    /// selects a group, then moves, reorders, splits or removes it, or changes its widgets' options.
+    /// <see cref="ProfileEditor"/> decides what is allowed; every change is saved at once. The overlays and the tests use the same actions.
     /// </summary>
     public sealed class EditMode
     {
@@ -30,6 +30,12 @@ namespace Hud
 
         /// <summary>Whether the wearer is picking where the selected group should go.</summary>
         public bool IsMoving { get; private set; }
+
+        /// <summary>Whether the selected group's options are showing.</summary>
+        public bool IsChoosingOptions { get; private set; }
+
+        /// <summary>Whether the selected group has a widget with options.</summary>
+        public bool CanChooseOptions { get { return HasOptions(Selected); } }
 
         /// <summary>The section showing its list of widgets to add.</summary>
         public SectionId? AddingTo { get; private set; }
@@ -105,6 +111,8 @@ namespace Hud
         {
             if (!IsActive) return;
             if (selectedId != null && Selected == null) ResetSelection();
+            // The group may have changed under the options view.
+            if (IsChoosingOptions && !CanChooseOptions) IsChoosingOptions = false;
             foreach (var overlay in overlays.Values) overlay.Draw();
         }
 
@@ -112,6 +120,7 @@ namespace Hud
         {
             selectedId = null;
             IsMoving = false;
+            IsChoosingOptions = false;
             AddingTo = null;
         }
 
@@ -131,6 +140,23 @@ namespace Hud
         {
             if (Selected == null) return;
             IsMoving = true;
+            IsChoosingOptions = false;
+            Refresh();
+        }
+
+        /// <summary>Shows the options of the selected group's widgets.</summary>
+        public void StartOptions()
+        {
+            if (!CanChooseOptions) return;
+            IsMoving = false;
+            IsChoosingOptions = true;
+            Refresh();
+        }
+
+        /// <summary>Goes back from the options to the selected group's actions.</summary>
+        public void CloseOptions()
+        {
+            IsChoosingOptions = false;
             Refresh();
         }
 
@@ -189,6 +215,15 @@ namespace Hud
         }
 
         /// <summary>
+        /// Chooses a value of an option of a widget in the selected group, given by its place there.
+        /// A multiple option switches that value on or off. The options stay showing.
+        /// </summary>
+        public EditResult SetOption(int index, string key, string value)
+        {
+            return Commit(profile => ChangeOption(Selected, index, key, value), true);
+        }
+
+        /// <summary>
         /// Makes a change, saves and rebuilds; <see cref="OnRebuilt"/> then redraws the overlays. A
         /// refused change says why and leaves everything as it was, so another choice can be made.
         /// </summary>
@@ -227,6 +262,29 @@ namespace Hud
             foreach (var widget in WidgetRegistry.All)
                 if (AddGroup(app.Active.CopyForTrial(), section, widget.Id).Ok) choices.Add(widget);
             return choices;
+        }
+
+        // ---- Options ---------------------------------------------------------------------
+
+        static bool HasOptions(WidgetGroup group)
+        {
+            return group != null && group.Widgets.Exists(widget =>
+            {
+                var definition = WidgetRegistry.Find(widget.Widget);
+                return definition != null && definition.Options.Count > 0;
+            });
+        }
+
+        static EditResult ChangeOption(WidgetGroup group, int index, string key, string value)
+        {
+            if (group == null) return EditResult.Refused(ProfileEditor.NoSuchGroup);
+            if (index < 0 || index >= group.Widgets.Count) return EditResult.Refused(ProfileEditor.NoSuchWidget);
+            var placement = group.Widgets[index];
+            var definition = WidgetRegistry.Find(placement.Widget);
+            if (definition != null)
+                foreach (var option in definition.Options)
+                    if (option.Key == key && option.Choose(placement, value)) return EditResult.Success();
+            return EditResult.Refused(ProfileEditor.NoSuchWidget);
         }
 
         // ---- Edits made of editor operations ---------------------------------------------

@@ -127,6 +127,15 @@ export const shippedProfilesRaw: ShippedProfileRaw[] = [
         ],
       },
       {
+        id: "g-right",
+        section: "Right",
+        widgets: [
+          {
+            widget: "resources",
+          },
+        ],
+      },
+      {
         id: "g-bottomcenter",
         section: "BottomCenter",
         widgets: [
