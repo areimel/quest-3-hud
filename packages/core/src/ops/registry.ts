@@ -31,6 +31,7 @@ export const surfaceExceptions: readonly SurfaceException[] = [
   { surface: "chat", match: "pair.start", reason: "returns the pairing secret and code" },
   { surface: "chat", match: "ai.setKey", reason: "takes an API key" },
   { surface: "chat", match: "chat.*", reason: "would drive the assistant itself" },
+  { surface: "chat", match: "catalog.export", reason: "writes files to a folder the caller names" },
 ];
 
 export interface InvokeResult<T = unknown> {

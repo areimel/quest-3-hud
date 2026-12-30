@@ -105,20 +105,22 @@ const setKey = defineOp({
   destructive: false,
   async run(ctx, { provider, key, baseUrl }) {
     const definition: ProviderDefinition = providers[provider];
-    if (baseUrl !== undefined) {
-      if (!definition.needsBaseUrl) {
-        throw new OpError("invalid", `${definition.label} does not take a server address.`);
-      }
-      const url = cleanBaseUrl(baseUrl);
-      if (!url) throw new OpError("invalid", "That server address cannot be used.");
-      // A key belongs to the server it was typed for.
-      const moved = url !== (await ctx.settings.get<string>(AI_SETTINGS.localBaseUrl));
-      if (moved && !key && (await ctx.secrets.has(provider))) await ctx.secrets.delete(provider);
-      await ctx.settings.set(AI_SETTINGS.localBaseUrl, url);
-    } else if (!key) {
-      throw new OpError("invalid", "Give the API key to store.");
+    if (baseUrl === undefined) {
+      if (!key) throw new OpError("invalid", "Give the API key to store.");
+      await ctx.secrets.set(provider, key);
+      return { ok: true };
     }
+    if (!definition.needsBaseUrl) {
+      throw new OpError("invalid", `${definition.label} does not take a server address.`);
+    }
+    const url = cleanBaseUrl(baseUrl);
+    if (!url) throw new OpError("invalid", "That server address cannot be used.");
+    // A key belongs to the server it was typed for. The old key goes first and the new address is
+    // saved last, so a failure part way can never leave an old key paired with a new server.
+    const moved = url !== (await ctx.settings.get<string>(AI_SETTINGS.localBaseUrl));
+    if (moved && (await ctx.secrets.has(provider))) await ctx.secrets.delete(provider);
     if (key) await ctx.secrets.set(provider, key);
+    await ctx.settings.set(AI_SETTINGS.localBaseUrl, url);
     return { ok: true };
   },
 });

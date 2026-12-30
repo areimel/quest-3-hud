@@ -140,10 +140,11 @@ describe("lines", () => {
     });
   });
 
-  it("removes a line set to blank text", async () => {
+  it("refuses blank text, so a line is only ever removed by removeLine", async () => {
     const { run } = setup();
-    const list = await run("notes.setLine", { ...todo, index: 1, text: "  " });
-    expect(texts(list)).toEqual(["Reply to messages", "Top task first"]);
+    await expect(run("notes.setLine", { ...todo, index: 1, text: "  " })).rejects.toMatchObject({
+      code: "invalid",
+    });
   });
 
   it("toggles tick-box lines only", async () => {

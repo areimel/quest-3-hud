@@ -174,14 +174,14 @@ export const notesOps = defineOps(
 
   defineOp({
     name: "notes.setLine",
-    summary: "Change the text, tick box or done state of one line; blank text removes the line.",
+    summary: "Change the text, tick box or done state of one line.",
     input: z.object({
       listId,
       index: lineIndex,
       text: z
         .string()
         .optional()
-        .describe(`New text, cut to ${maxLineLength} characters; blank removes the line`),
+        .describe(`New text, cut to ${maxLineLength} characters; cannot be blank`),
       isCheckbox: z.boolean().optional().describe("Whether the line has a tick box"),
       done: z.boolean().optional().describe("Whether it is ticked; only for tick-box lines"),
     }),
@@ -192,9 +192,8 @@ export const notesOps = defineOps(
       const list = resolveList(await readLists(ctx.store), input.listId);
       const current = lineAt(list, input.index);
       const text = input.text === undefined ? current.text : cleanLineText(input.text);
-      if (!text) {
-        return saveList(ctx.store, { ...list, lines: list.lines.toSpliced(input.index, 1) });
-      }
+      // Removing a line is notes.removeLine, which asks first where a surface confirms.
+      if (!text) throw new OpError("invalid", "A line cannot be blank. Remove it instead.");
       const line = {
         text,
         isCheckbox: input.isCheckbox ?? current.isCheckbox,

@@ -147,7 +147,7 @@ describe("surface exceptions", () => {
   });
 
   it("gives a reason for each", () => {
-    expect(surfaceExceptions.map((e) => e.match)).toEqual(["pair.start", "ai.setKey", "chat.*"]);
+    expect(surfaceExceptions.map((e) => e.match)).toEqual(["pair.start", "ai.setKey", "chat.*", "catalog.export"]);
     expect(surfaceExceptions.every((e) => e.reason)).toBe(true);
   });
 });

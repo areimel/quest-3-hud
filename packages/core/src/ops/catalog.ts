@@ -242,7 +242,7 @@ const deleteScan = defineOp({
 async function prepareFolder(directory: string): Promise<void> {
   const existing = await stat(directory).catch(() => null);
   if (!existing) {
-    await mkdir(directory, { recursive: true });
+    await mkdir(directory, { recursive: true, mode: 0o700 });
     return;
   }
   if (!existing.isDirectory() || (await readdir(directory)).length > 0) {
@@ -274,8 +274,8 @@ const exportScans = defineOp({
     await prepareFolder(root);
     const scansPath = join(root, "scans.json");
     const picturesPath = join(root, "pictures");
-    await writeFile(scansPath, JSON.stringify({ scans }, null, 2));
-    await mkdir(picturesPath);
+    await writeFile(scansPath, JSON.stringify({ scans }, null, 2), { mode: 0o600 });
+    await mkdir(picturesPath, { mode: 0o700 });
     let pictureCount = 0;
     for (const scan of scans) {
       const source = await ctx.pictures.path(scan.id);
