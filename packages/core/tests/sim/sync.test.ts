@@ -178,6 +178,24 @@ describe("the wearer's edits", () => {
   });
 });
 
+describe("a revision stamped while the headset's clock was far ahead", () => {
+  it("is replaced when the PC's manifest shows the PC would refuse it", async () => {
+    let jump = 0;
+    h = new SimulatedHeadset({ deviceId: HS, now: () => Date.now() + jump });
+    await paired();
+    await h.disconnect();
+    jump = 3_600_000;
+    h.addNoteLine("bench", "Stamped in the future");
+    jump = 0;
+    pc.received.length = 0;
+    await h.connect();
+    await h.waitForIdle();
+    const sent = pc.sentDocs().find((d) => d.id === "notes/bench")!;
+    expect(Math.abs(sent.rev.t - Date.now())).toBeLessThan(5000);
+    expect(h.get("notes/bench")!.rev).toEqual(sent.rev);
+  });
+});
+
 describe("a headset clock that is an hour behind", () => {
   const HOUR = 3_600_000;
 

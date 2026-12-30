@@ -35,7 +35,8 @@ export function usePairing() {
       setOffer(next);
     },
     async cancel() {
-      await cancelOp.run();
+      // A failed cancel leaves the code live: keep showing it, so that it can be tried again.
+      if ((await cancelOp.run()) === undefined) return;
       open.current = false;
       setOffer(null);
     },

@@ -4,13 +4,14 @@ import { limits } from "@quest3hud/schema/contract";
 
 export type FollowKey = keyof typeof limits.follow;
 
-export const followFields: { key: FollowKey; label: string; unit: string }[] = [
-  { key: "distance", label: "Distance", unit: " m" },
-  { key: "scale", label: "Size", unit: "×" },
+/** `unit` is what is shown, `spoken` what a screen reader says: one and many. */
+export const followFields: { key: FollowKey; label: string; unit: string; spoken?: [string, string] }[] = [
+  { key: "distance", label: "Distance", unit: " m", spoken: ["metre", "metres"] },
+  { key: "scale", label: "Size", unit: "×", spoken: ["times", "times"] },
   { key: "swayStrength", label: "Sway strength", unit: "" },
-  { key: "deadZoneDegrees", label: "Head turn ignored", unit: "°" },
-  { key: "pitchDeadZoneDegrees", label: "Head tilt ignored", unit: "°" },
-  { key: "easeSeconds", label: "Catch-up time", unit: " s" },
+  { key: "deadZoneDegrees", label: "Head turn ignored", unit: "°", spoken: ["degree", "degrees"] },
+  { key: "pitchDeadZoneDegrees", label: "Head tilt ignored", unit: "°", spoken: ["degree", "degrees"] },
+  { key: "easeSeconds", label: "Catch-up time", unit: " s", spoken: ["second", "seconds"] },
 ];
 
 export function sliderRange(key: FollowKey): { min: number; max: number; step: number } {
@@ -20,6 +21,12 @@ export function sliderRange(key: FollowKey): { min: number; max: number; step: n
 
 /** Without the tail that stepping in fractions leaves. */
 export const tidy = (value: number): number => Math.round(value * 100) / 100;
+
+export function valueText(key: FollowKey, value: number): string {
+  const spoken = followFields.find((f) => f.key === key)?.spoken;
+  const shown = tidy(value);
+  return spoken ? `${shown} ${spoken[shown === 1 ? 0 : 1]}` : `${shown}`;
+}
 
 export const modeName = (mode: string): string =>
   mode.replace(/(?<=[a-z])([A-Z])/g, (letter) => ` ${letter.toLowerCase()}`);

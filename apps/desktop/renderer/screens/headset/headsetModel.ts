@@ -1,5 +1,6 @@
 // Pure logic of the Headset screen: what to show, and how to word it.
 import type { OpOutput } from "@quest3hud/core/ops/registry";
+import type { LinkStatus } from "../../data/linkModel";
 
 export type LinkInfo = OpOutput<"link.status">;
 export type PairStatus = OpOutput<"pair.status">;
@@ -11,12 +12,19 @@ export type LinkView =
 const OFFLINE =
   "Check that the headset is on, the HUD is running and both are on the same Wi-Fi network.";
 
-export function viewOfLink(link: LinkInfo): LinkView {
+/**
+ * `live` is the pushed status the sidebar shows. It wins over `link`, which may be cached from
+ * before a refresh that failed.
+ */
+export function viewOfLink(link: LinkInfo, live: LinkStatus = { state: "unknown" }): LinkView {
   const problem = link.problem ?? null;
-  if (!link.headset) return { kind: "unpaired", problem };
-  const { name } = link.headset;
+  const headset = live.state === "unknown" ? link.headset && { name: link.headset.name, connected: link.connected }
+    : live.state === "unpaired" ? null
+    : { name: live.deviceName, connected: live.state === "connected" };
+  if (!headset) return { kind: "unpaired", problem };
+  const { name, connected } = headset;
   // A problem stops new connections, so it is worth showing even while connected.
-  return { kind: "paired", name, connected: link.connected, reason: problem ?? (link.connected ? null : OFFLINE) };
+  return { kind: "paired", name, connected, reason: problem ?? (connected ? null : OFFLINE) };
 }
 
 export type OfferPhase = "open" | "locked" | "expired" | "paired" | "ended";
@@ -55,6 +63,10 @@ export function relativeTime(thenMs: number, nowMs: number): string {
   if (seconds < 86_400) return ago(Math.floor(seconds / 3600), "hour");
   return ago(Math.floor(seconds / 86_400), "day");
 }
+
+/** The time is kept with the device record, so none means it has not synced yet. */
+export const lastSyncText = (thenMs: number | null, nowMs: number): string =>
+  thenMs === null ? "not yet" : relativeTime(thenMs, nowMs);
 
 /** Names of the items the PC knows, by id. */
 export interface DocumentNames {

@@ -163,7 +163,9 @@ export class LinkSession {
         return;
       }
       case "sync.manifest": {
-        const { send } = diffManifests(state.manifest(), manifestFromWire(message.docs));
+        const theirs = manifestFromWire(message.docs);
+        state.repairRevisions(theirs);
+        const { send } = diffManifests(state.manifest(), theirs);
         this.#sendDocs(send);
         this.#send({ type: "sync.done", count: send.length });
         this.#doneSent = true;

@@ -16,9 +16,9 @@ interface Props {
 }
 
 export function WidgetCard({ view, box, name, selected, onSelect, menu }: Props) {
-  const { groupId, index, section, widget } = view;
+  const { groupId, index, section, widget, options } = view;
   const id = `${groupId}:${index}`;
-  const source: DragSource = { kind: "widget", widget, groupId, index, section };
+  const source: DragSource = { kind: "widget", widget, options, groupId, index, section };
   const target: DropTarget = { kind: "card", section, groupId, index };
   const drag = useDraggable({ id: `widget:${id}`, data: source });
   const drop = useDroppable({ id: `card:${id}`, data: target });
@@ -38,6 +38,7 @@ export function WidgetCard({ view, box, name, selected, onSelect, menu }: Props)
     >
       <button
         type="button"
+        data-focus={`card:${id}`}
         {...drag.listeners}
         onClick={onSelect}
         aria-pressed={selected}

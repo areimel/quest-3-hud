@@ -27,7 +27,7 @@ namespace Hud
         /// <summary>Runs only forward, unlike the wall clock.</summary>
         readonly System.Diagnostics.Stopwatch forward = System.Diagnostics.Stopwatch.StartNew();
 
-        bool paused, disposed;
+        bool paused, disposed, scanDeleted;
         long saveAtMs;
         LinkStatus shownState;
         string shownReason, shownName;
@@ -46,9 +46,10 @@ namespace Hud
             // A new index comes with a new device id, but the PC knows this headset by the old one.
             if (stored != StoredIndex.Read && record != null) index.DeviceId = record.DeviceId;
             ShippedProfiles shipped = HudStorage.LoadShippedProfiles();
-            edits = new LinkEdits(index, stored, files.StateWasLost, shipped, () => content.Content, HudTime.Now.UtcMs);
+            edits = new LinkEdits(index, stored, files.StateWasLost, shipped, () => content.Content);
             sync = new LinkSync(edits, content, shipped, text => Debug.Log("[HUD] Link: " + text));
             pictureQueue = new PictureQueue(files.LoadLacking());
+            content.Lacking = pictureQueue.Lacking;
             pictures = new LinkPictures(catalog, pictureQueue, id => sync.PictureStored(id, HudTime.Now.UtcMs));
             connection = new LinkConnection(parts, record, index.DeviceId,
                 new LinkScanServer(app, services.Get<DescriberService>()));
@@ -187,6 +188,8 @@ namespace Hud
         {
             content.ForgetPicture(scanId);
             edits.MarkScan(scanId);
+            // Taken on the next tick, not from here: this may be raised while the PC's documents are applied.
+            if (deleted && !remote) scanDeleted = true;
         }
 
         public void Tick(HudTime now)
@@ -196,6 +199,17 @@ namespace Hud
             connection.Tick(nowMs, now.UtcMs);
             if (!sync.Tick(nowMs, now.UtcMs)) connection.Fail(LinkErrors.Timeout);
             pictures.Tick(edits.LinkTime(now.UtcMs));
+            if (scanDeleted)
+            {
+                scanDeleted = false;
+                sync.TakeEdits(now.UtcMs);
+            }
+            // A kill before the index holds a delete would have the PC send the document back.
+            if (edits.TombstoneUnsaved && !app.HasUnsavedChanges)
+            {
+                edits.TombstoneUnsaved = false;     // once: a failed save is retried like any other
+                saveAtMs = nowMs;
+            }
             if (nowMs >= saveAtMs) saveAtMs = nowMs + (Save() ? SaveIntervalMs : SaveRetryMs);
             ShowChanges();
         }

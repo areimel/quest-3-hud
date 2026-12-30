@@ -36,7 +36,7 @@ namespace Hud.Tests
             Assert.AreEqual(new Revision(50, Pc), index.Find("Notes/BENCH").Rev);
             Assert.IsFalse(index.ShouldApply("notes/bench", new Revision(50, Pc), 900));
             Assert.IsTrue(index.ShouldApply("notes/bench", new Revision(51, Pc), 900));
-            Assert.IsTrue(index.ShouldApply("notes/other", new Revision(0, ""), 900));
+            Assert.IsTrue(index.ShouldApply("notes/other", new Revision(0, Pc), 900));
         }
 
         [Test]
@@ -53,6 +53,52 @@ namespace Hud.Tests
             index.Accept("timer", new Revision(5, Pc), false, "a");
             Assert.AreEqual(IncomingDecision.Ignore, index.Classify("timer", new Revision(5, Pc), now));
             Assert.IsNull(index.Find("chat/1"));
+        }
+
+        [TestCase("")]
+        [TestCase("nobody")]
+        [TestCase("pc_FFEEDDCCBBAA9988")]
+        [TestCase("hs_0011")]
+        public void ARevisionThatNamesNoDeviceIsInvalid(string device)
+        {
+            Assert.AreEqual(IncomingDecision.Invalid,
+                NewIndex().Classify("timer", new Revision(1, device), 900));
+        }
+
+        [Test]
+        public void AKeyTakesTheSpellingOfTheDocumentStoredLast()
+        {
+            SyncIndex index = NewIndex();
+            index.Accept("profile/Foo", new Revision(5, Pc), true, "");
+            Assert.IsTrue(index.Observe("profile/foo", "a", 10, Headset));
+            CollectionAssert.AreEqual(new[] { "profile/foo" }, index.Docs.Keys);
+            index.Accept("profile/FOO", new Revision(20, Pc), false, "a");
+            CollectionAssert.AreEqual(new[] { "profile/FOO" }, index.Manifest(30).Keys);
+        }
+
+        [Test]
+        public void OnlyFutureRevisionsThePcWouldRefuseAreReplaced()
+        {
+            SyncIndex index = NewIndex();
+            const long now = 1798675200000, far = now + 3600000;
+            index.Accept("notes/lacking", new Revision(far, Headset), false, "a");
+            index.Accept("notes/shared", new Revision(far, Headset), false, "b");
+            index.Accept("notes/gone", new Revision(far, Headset), true, "");
+            index.Accept("timer", Revision.Untouched(Headset), false, "c");
+            var remote = new Dictionary<string, Revision>
+            {
+                { "notes/SHARED", new Revision(far, Headset) },
+                { "notes/gone", new Revision(now + 5, Pc) }
+            };
+
+            Assert.AreEqual(2, index.RepairFuture(remote, now, Headset));
+            Assert.AreEqual(new Revision(now, Headset), index.Find("notes/lacking").Rev);
+            Assert.AreEqual("a", index.Find("notes/lacking").Hash);
+            Assert.AreEqual(new Revision(far, Headset), index.Find("notes/shared").Rev);
+            Assert.AreEqual(new Revision(now + 6, Headset), index.Find("notes/gone").Rev);
+            Assert.IsTrue(index.Find("notes/gone").Deleted);
+            Assert.IsTrue(index.Find("timer").Rev.IsUntouched);
+            CollectionAssert.AreEqual(new[] { "notes/lacking", "timer", "notes/gone" }, index.Missing(remote));
         }
 
         [Test]

@@ -8,8 +8,8 @@ export interface InvokeOptions {
   /** Progress of a streaming operation, in order, all before the promise settles. */
   onEvent?(event: OpEvent): void;
   /**
-   * Stops waiting and delivering events. The operation itself runs on; a chat reply is
-   * stopped with `chat.stop`.
+   * Stops waiting and delivering events. The operation itself runs on, except a chat reply sent
+   * over the socket, which the host stops, as it does for a client that disconnects.
    */
   signal?: AbortSignal;
 }

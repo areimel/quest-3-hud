@@ -92,6 +92,59 @@ describe("manifest and sending", () => {
   });
 });
 
+describe("a manifest against the headset's", () => {
+  const HOUR = 3_600_000;
+  const held = (t: number, d: string) => ({ revision: { t, d }, deleted: false });
+
+  it("stamps future revisions the headset would refuse again, tombstones included", async () => {
+    const { documents, events } = await setUp();
+    await documents.commit([{ id: "notes/own", body: list("own") }]);
+    temporary.clock.time = START + HOUR;
+    await documents.commit([
+      { id: "notes/a", body: list("a") },
+      { id: "notes/b", body: list("b") },
+      { id: "notes/bench", deleted: true },
+    ]);
+    temporary.clock.time = START;
+    events.length = 0;
+
+    const manifest = await documents.manifest({ "notes/b": held(START + 3, HS), "notes/bench": held(0, HS) });
+    expect(manifest).toEqual({
+      "notes/own": { revision: { t: START, d: PC }, deleted: false },
+      "notes/a": { revision: { t: START, d: PC }, deleted: false },
+      "notes/b": { revision: { t: START + 4, d: PC }, deleted: false },
+      "notes/bench": { revision: { t: START, d: PC }, deleted: true },
+    });
+    expect(await documents.get("notes/b")).toMatchObject({ rev: { t: START + 4, d: PC }, body: list("b") });
+    expect(await documents.readForSend(["notes/bench"])).toEqual([
+      { id: "notes/bench", rev: { t: START, d: PC }, deleted: true },
+    ]);
+    expect(events).toEqual([]);
+  });
+
+  it("leaves a future revision the headset holds or has gone past", async () => {
+    const { documents } = await setUp();
+    temporary.clock.time = START + HOUR;
+    await documents.commit([
+      { id: "notes/a", body: list("a") },
+      { id: "notes/b", body: list("b") },
+    ]);
+    temporary.clock.time = START;
+    const manifest = await documents.manifest({
+      "notes/a": held(START + HOUR, PC),
+      "notes/b": held(START + HOUR + 1, HS),
+    });
+    expect(manifest["notes/a"]?.revision).toEqual({ t: START + HOUR, d: PC });
+    expect(manifest["notes/b"]?.revision).toEqual({ t: START + HOUR, d: PC });
+
+    // The next edit from either side still gets through.
+    const [result] = await documents.applyRemote([
+      { id: "notes/b", rev: rev(START + HOUR + 1), body: list("b", "newer") },
+    ]);
+    expect(result?.outcome).toBe("applied");
+  });
+});
+
 describe("applyRemote", () => {
   it("stores the revision as received and emits one remote event", async () => {
     const { documents, events } = await setUp();
@@ -182,6 +235,41 @@ describe("applyRemote", () => {
     ]);
     expect((await documents.list("notes")).map((doc) => doc.id)).toEqual(["notes/a"]);
     expect(Object.keys(await documents.manifest())).toEqual(["notes/a"]);
+  });
+
+  it("keeps the picture of a scan whose older tombstone in the same message was ignored", async () => {
+    const { store, documents } = await setUp();
+    await documents.applyRemote([{ id: "scan/one", rev: rev(5), body: scan("one") }]);
+    await store.pictures.write("one", jpeg());
+    const results = await documents.applyRemote([
+      { id: "scan/one", rev: rev(12), body: scan("one") },
+      { id: "scan/one", rev: rev(11), deleted: true },
+    ]);
+    expect(results.map((r) => r.outcome)).toEqual(["applied", "ignored"]);
+    expect(await store.pictures.path("one")).not.toBeNull();
+  });
+
+  it("keeps a scan's picture metadata when a winning edit arrives without it", async () => {
+    const { documents } = await setUp();
+    const picture = { sha256: "a".repeat(64), bytes: 10 };
+    await documents.applyRemote([{ id: "scan/one", rev: rev(5), body: { ...scan("one"), picture } }]);
+    const [result] = await documents.applyRemote([
+      { id: "scan/one", rev: rev(6), body: { ...scan("one"), notes: "Drawer" } },
+    ]);
+    expect(result?.outcome).toBe("applied");
+    expect(await documents.get("scan/one")).toMatchObject({
+      rev: rev(6),
+      body: { notes: "Drawer", picture },
+    });
+  });
+
+  it("brings no picture metadata back from a deleted scan", async () => {
+    const { documents } = await setUp();
+    const picture = { sha256: "a".repeat(64), bytes: 10 };
+    await documents.applyRemote([{ id: "scan/one", rev: rev(5), body: { ...scan("one"), picture } }]);
+    await documents.applyRemote([{ id: "scan/one", rev: rev(6), deleted: true }]);
+    await documents.applyRemote([{ id: "scan/one", rev: rev(7), body: scan("one") }]);
+    expect((await documents.get("scan/one"))?.body).not.toHaveProperty("picture");
   });
 
   it("removes a deleted scan's picture, for a local and a remote delete", async () => {

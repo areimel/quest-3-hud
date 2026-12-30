@@ -259,6 +259,33 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void FutureRevisions()
+        {
+            var decisions = new Dictionary<string, IncomingDecision>
+            {
+                { "apply", IncomingDecision.Apply },
+                { "ignore", IncomingDecision.Ignore },
+                { "invalid", IncomingDecision.Invalid }
+            };
+            foreach (JToken c in Cases(Load("revisions.json"), "skew"))
+            {
+                var index = new SyncIndex();
+                if (c["local"].Type != JTokenType.Null)
+                    index.Accept("notes/bench", Rev(c["local"]["rev"]), (bool)c["local"]["deleted"], "");
+                Assert.AreEqual(decisions[(string)c["expected"]],
+                    index.Classify("notes/bench", Rev(c["incoming"]["rev"]), (long)c["nowMs"]), (string)c["name"]);
+            }
+        }
+
+        [Test]
+        public void RepairedRevisions()
+        {
+            foreach (JToken c in Cases(Load("revisions.json"), "repair"))
+                Assert.AreEqual(Rev(c["expected"]), Revision.Repaired(Rev(c["mine"]), Rev(c["theirs"]),
+                    (long)c["nowMs"], (string)c["device"]), (string)c["name"]);
+        }
+
+        [Test]
         public void TombstoneExpiry()
         {
             foreach (JToken c in Cases(Load("revisions.json"), "tombstoneExpiry"))

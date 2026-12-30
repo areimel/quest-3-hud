@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { useDraft } from "../../data/useDraft";
 import { useMutation } from "../../data/ops";
-import { followFields, modeName, sliderRange, tidy, type FollowKey } from "./followModel";
+import { followFields, modeName, sliderRange, tidy, valueText, type FollowKey } from "./followModel";
 import type { ProfileData } from "./types";
 
 export function FollowSettings({ profile }: { profile: ProfileData["profile"] }) {
@@ -53,6 +53,7 @@ function Setting({ name, label, unit, value, save }: SettingProps) {
       </div>
       <Slider
         aria-label={label}
+        aria-valuetext={valueText(name, draft.value)}
         {...sliderRange(name)}
         value={[draft.value]}
         onValueChange={([next]) => next !== undefined && draft.set(tidy(next))}

@@ -3,15 +3,15 @@ import { useAppEvent } from "../hooks/useAppEvent";
 import { useSetting } from "../hooks/useSettings";
 import { SCREENS } from "../screens/registry";
 import { fire } from "./ipcSafe";
-import { actionFor, nextMode, resolveRoute, type Route } from "./shellModel";
+import { actionFor, nextMode, nextRoute } from "./shellModel";
 
 /** Route and palette state, wired to the three inputs: clicks, native menu commands and deep links. */
 export function useShell() {
-  const [route, setRoute] = useState<Route>({ screen: SCREENS[0].id, itemId: null });
+  const [route, setRoute] = useState({ screen: SCREENS[0].id, itemId: null as string | null, seq: 0 });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mode, setMode] = useSetting("mode");
 
-  const navigate = useCallback((screen: string, itemId?: string) => setRoute(resolveRoute(screen, itemId, SCREENS)), []);
+  const navigate = useCallback((screen: string, itemId?: string) => setRoute((previous) => nextRoute(previous, screen, itemId, SCREENS)), []);
 
   const run = useCallback((commandId: string) => {
     const action = actionFor(commandId);

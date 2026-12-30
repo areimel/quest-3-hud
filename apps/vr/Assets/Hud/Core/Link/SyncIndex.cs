@@ -64,7 +64,10 @@ namespace Hud.Core
                     if (entry.Hash == null) entry.Hash = "";
                     SyncEntry other;
                     if (!kept.TryGetValue(pair.Key, out other) || Revision.Compare(entry.Rev, other.Rev) > 0)
+                    {
+                        kept.Remove(pair.Key);      // the newer entry's spelling too
                         kept[pair.Key] = entry;
+                    }
                 }
             Docs = kept;
         }
@@ -125,19 +128,24 @@ namespace Hud.Core
 
         void Store(string id, Revision revision, bool deleted, string hash)
         {
+            // Ids ignore case, but the PC is sent the key: it takes the spelling of the newest document.
+            Docs.Remove(id);
             Docs[id] = new SyncEntry { Rev = revision, Deleted = deleted, Hash = hash ?? "" };
         }
 
         /// <summary>
-        /// Invalid for an id that does not parse and for a revision that is out of range or more than
-        /// 10 minutes ahead of <paramref name="linkNow"/>; otherwise Apply only when it is newer than what
+        /// Invalid for an id that does not parse and for a revision that is out of range, names no device
+        /// or is too far ahead (<see cref="Revision.IsTooFarAhead"/>); otherwise Apply only when it is newer than what
         /// is held. Whether a tombstone may be carried out is <c>HudDocuments</c>' business.
         /// </summary>
         public IncomingDecision Classify(string id, Revision incoming, long linkNow)
         {
             if (!DocumentIds.IsValid(id) || incoming == null || !incoming.IsValid) return IncomingDecision.Invalid;
-            if (incoming.T > linkNow + Revision.MaxFutureSkewMs) return IncomingDecision.Invalid;
-            return Revision.Compare(incoming, Find(id)?.Rev) > 0 ? IncomingDecision.Apply : IncomingDecision.Ignore;
+            if (!LinkProof.IsDeviceId(incoming.D, LinkProof.HeadsetPrefix)
+                && !LinkProof.IsDeviceId(incoming.D, LinkProof.PcPrefix)) return IncomingDecision.Invalid;
+            Revision held = Find(id)?.Rev;
+            if (Revision.IsTooFarAhead(incoming, held, linkNow)) return IncomingDecision.Invalid;
+            return Revision.Compare(incoming, held) > 0 ? IncomingDecision.Apply : IncomingDecision.Ignore;
         }
 
         /// <summary>True when <see cref="Classify"/> says to apply.</summary>
@@ -158,13 +166,39 @@ namespace Hud.Core
             return manifest;
         }
 
+        static Dictionary<string, Revision> IgnoringCase(IDictionary<string, Revision> manifest)
+        {
+            var copy = new Dictionary<string, Revision>(StringComparer.OrdinalIgnoreCase);
+            if (manifest != null)
+                foreach (var pair in manifest) copy[pair.Key] = pair.Value;
+            return copy;
+        }
+
+        /// <summary>
+        /// Replaces revisions that the peer would refuse as too far ahead, tombstones included, so that they
+        /// can be sent (protocol 6.5). Call with the peer's manifest, before <see cref="Missing"/>.
+        /// Returns how many were replaced.
+        /// </summary>
+        public int RepairFuture(IDictionary<string, Revision> remoteManifest, long linkNow, string device)
+        {
+            Dictionary<string, Revision> remote = IgnoringCase(remoteManifest);
+            int count = 0;
+            foreach (var pair in Docs)
+            {
+                Revision theirs;
+                remote.TryGetValue(pair.Key, out theirs);
+                Revision repaired = Revision.Repaired(pair.Value.Rev, theirs, linkNow, device);
+                if (repaired == null) continue;
+                pair.Value.Rev = repaired;
+                count++;
+            }
+            return count;
+        }
+
         /// <summary>The ids the peer lacks or has older, in sending order.</summary>
         public List<string> Missing(IDictionary<string, Revision> remoteManifest)
         {
-            var remote = new Dictionary<string, Revision>(StringComparer.OrdinalIgnoreCase);
-            if (remoteManifest != null)
-                foreach (var pair in remoteManifest) remote[pair.Key] = pair.Value;
-
+            Dictionary<string, Revision> remote = IgnoringCase(remoteManifest);
             var ids = new List<string>();
             foreach (var pair in Docs)
             {

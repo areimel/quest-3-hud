@@ -29,7 +29,7 @@ export type IncomingDoc = { id: string; rev: Revision; deleted: boolean };
 export type Decision = "apply" | "ignore" | "invalid";
 
 export const MAX_REVISION_TIME = protocol.maxRevisionMs; // section 6.1
-/** How far ahead of link time an incoming revision may be before it is refused. */
+/** How far ahead of link time, or of the revision already held, an incoming one may be (section 6.5). */
 export const MAX_FUTURE_SKEW_MS = protocol.maxFutureSkewMs;
 export const TOMBSTONE_TTL_MS = protocol.tombstoneLifetimeMs; // section 6.4
 export const TOMBSTONE_LIMIT = protocol.maxTombstones;
@@ -56,6 +56,28 @@ export function compareRevisions(a: Revision, b: Revision): number {
 export function nextRevision(now: number, device: string, previous?: Revision | null): Revision {
   const t = previous == null ? now : Math.max(now, previous.t + 1);
   return { t: Math.min(t, MAX_REVISION_TIME), d: device };
+}
+
+/**
+ * True when a side holding `held` refuses `incoming` (6.5): it is more than 10 minutes ahead of both link
+ * time and `held`. A held revision that is itself in the future therefore still accepts the next edit.
+ */
+export function isTooFarAhead(incoming: Revision, held: Revision | null | undefined, linkNow: number): boolean {
+  return incoming.t > Math.max(linkNow, held?.t ?? 0) + MAX_FUTURE_SKEW_MS;
+}
+
+/**
+ * The revision to store in place of `mine` when the peer, which holds `theirs`, would refuse it (6.5);
+ * null when it can stay. Whoever made `mine`, the new one is this device's. Never lowers a revision
+ * that the peer holds too or has gone past, and never applies on both sides at once.
+ */
+export function repairedRevision(
+  mine: Revision,
+  theirs: Revision | null | undefined,
+  linkNow: number,
+  device: string,
+): Revision | null {
+  return isTooFarAhead(mine, theirs, linkNow) ? nextRevision(linkNow, device, theirs) : null;
 }
 
 /** Content as the app first creates it: any real edit beats it (6.3). */
@@ -97,8 +119,7 @@ export function classifyIncoming(
   if (parseDocumentId(incoming.id) === null) return "invalid";
   if (incoming.deleted && !isDeletableId(incoming.id)) return "invalid";
   if (!isValidRevision(incoming.rev)) return "invalid";
-  // A revision far ahead of link time would win every later comparison and lock the document (section 11).
-  if (nowMs !== undefined && incoming.rev.t > nowMs + MAX_FUTURE_SKEW_MS) return "invalid";
+  if (nowMs !== undefined && isTooFarAhead(incoming.rev, local?.rev, nowMs)) return "invalid";
   if (local == null) return "apply";
   return compareRevisions(incoming.rev, local.rev) > 0 ? "apply" : "ignore";
 }

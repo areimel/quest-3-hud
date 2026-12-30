@@ -5,7 +5,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { createChatControl } from "../../src/ai/chat.ts";
+import { CHAT_IDLE_TIMEOUT_MS, createChatControl } from "../../src/ai/chat.ts";
 import type { ChatControlDeps } from "../../src/ai/chat.ts";
 import { createMemoryChatPersistence } from "../../src/ai/chatPersistence.ts";
 import type { ToolRegistry } from "../../src/ai/chatTools.ts";
@@ -229,6 +229,54 @@ describe("chat", () => {
     await expect(chat.send(ctx, thread.id, "Again")).rejects.toMatchObject({ code: "conflict" });
     await chat.stop(thread.id);
     await expect(sending).resolves.toMatchObject({ text: "Half" });
+  });
+
+  it.each([
+    ["never answers", [] as Part[], ""],
+    ["goes quiet", [{ type: "text-start", id: "1" }, { type: "text-delta", id: "1", delta: "Half" }] as Part[], "Half"],
+  ])("gives up on a provider that %s", async (_, parts, partial) => {
+    const model = new MockLanguageModelV4({
+      doStream: async ({ abortSignal }) => ({
+        stream: new ReadableStream<Part>({
+          start(controller) {
+            for (const part of parts) controller.enqueue(part);
+            abortSignal?.addEventListener("abort", () => controller.error(abortSignal.reason));
+          },
+        }),
+      }),
+    });
+    const { chat, ctx, thread } = await setup(model);
+    vi.useFakeTimers();
+    try {
+      const sending = chat.send(ctx, thread.id, "Go").catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(CHAT_IDLE_TIMEOUT_MS + 1000);
+      expect(await sending).toMatchObject({
+        code: "unavailable",
+        message: "The AI provider did not answer in time.",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    const saved = await chat.get(thread.id);
+    expect(saved.messages.map((m) => m.text)).toEqual(partial ? ["Go", partial] : ["Go"]);
+  });
+
+  it("does not count the wait for a confirmation as silence from the provider", async () => {
+    const model = scripted(calls("things_remove", { id: "a" }), says("Ok."));
+    const { chat, ctx, thread, events } = await setup(model, {
+      confirmTimeoutMs: 3 * CHAT_IDLE_TIMEOUT_MS,
+    });
+    vi.useFakeTimers();
+    try {
+      const sending = chat.send(ctx, thread.id, "Remove a");
+      await vi.advanceTimersByTimeAsync(2 * CHAT_IDLE_TIMEOUT_MS);
+      expect(events.map((e) => e.type)).toContain("chat.confirm");
+      await chat.confirmTool(thread.id, "call-1", true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(await sending).toMatchObject({ text: "Ok." });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops while a confirmation is open", async () => {

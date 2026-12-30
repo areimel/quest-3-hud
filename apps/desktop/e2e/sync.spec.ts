@@ -126,3 +126,23 @@ test("a timer set and started on the PC runs on the headset despite its clock", 
   expect(remaining).toBeLessThanOrEqual(301_000);
   await expect(page.getByRole("timer")).toHaveText(/^0?[45]:\d\d$/);
 });
+
+test("a note edited on the PC while the headset was away reaches it on reconnect", async ({ bench }) => {
+  const { page } = bench;
+  const sim = await paired(bench);
+  const count = lineTexts(sim).length;
+  const line = await openBench(page, sim);
+  await expect(line(count)).toHaveValue("Label the spare leads");
+
+  await sim.disconnect();
+  await expect.poll(async () => (await op(page, "link.status")).connected).toBe(false);
+  await line(count).fill("Label every lead");
+  const stored = async () => (await op<NoteList>(page, "notes.get", { listId: "bench" })).lines.map((l) => l.text);
+  await expect.poll(stored).toContain("Label every lead");
+  expect(lineTexts(sim)).not.toContain("Label every lead");
+
+  await sim.connect();
+  await expect.poll(() => lineTexts(sim)).toContain("Label every lead");
+  expect(lineTexts(sim)).toHaveLength(count);
+  await expect(line(count)).toHaveValue("Label every lead");
+});

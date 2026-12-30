@@ -23,6 +23,8 @@ namespace Hud.Core
         bool gotManifest, answering, sentDone, gotDone, gathering;
         int sentBefore;
         long gatherUntilMs;
+        /// <summary>The clock offset the timer's times last went out under, or would have.</summary>
+        long timerOffsetMs;
 
         /// <param name="log">Given document ids, codes and counts only.</param>
         public LinkSync(LinkEdits edits, ILinkContent content, ShippedProfiles shipped, Action<string> log)
@@ -31,6 +33,7 @@ namespace Hud.Core
             this.content = content;
             this.log = log;
             incoming = new LinkIncoming(edits, content, shipped);
+            timerOffsetMs = edits.Index.ClockOffsetMs;
         }
 
         /// <summary>When both sides last agreed, by the headset's clock; 0 if not since the app started.</summary>
@@ -49,9 +52,12 @@ namespace Hud.Core
         {
             Stop();
             send = sendMessage;
+            bool first = !edits.Built;
             edits.Index.ClockOffsetMs = offsetMs;
             edits.Build(utcMs);
             TakeEdits(utcMs);       // before the outbox exists, as the manifest covers them
+            if (first) timerOffsetMs = offsetMs;    // the first revisions are made under this one
+            else MoveTimer(offsetMs);
             outbox = new LinkOutbox(send, log);
             send(new ManifestMessage { Docs = edits.Index.Manifest(edits.LinkTime(utcMs)) });
             edits.Unsaved = true;
@@ -61,6 +67,25 @@ namespace Hud.Core
         {
             edits.Index.ClockOffsetMs = offsetMs;
             edits.Unsaved = edits.Built;
+            if (MoveTimer(offsetMs) && outbox != null) outbox.AddTogether(new List<string> { DocumentIds.Timer });
+        }
+
+        /// <summary>
+        /// The timer's times go out in the PC's clock but are hashed in the headset's, so a moved offset
+        /// is not seen as an edit and the PC would keep them in the old one. Restamps a timer that is
+        /// counting or has an alert, as an automatic change: an edit made on the PC meanwhile still wins.
+        /// </summary>
+        bool MoveTimer(long offsetMs)
+        {
+            if (Math.Abs(offsetMs - timerOffsetMs) <= TimerEdits.AlertJitterMs) return false;
+            timerOffsetMs = offsetMs;
+            if (!edits.Built || !TimerEdits.HoldsTime(content.Content.State.Timer)) return false;
+            SyncEntry entry = edits.Index.Find(DocumentIds.Timer);
+            if (entry == null || entry.Deleted) return false;
+            // The stored hash is kept, so that an edit still waiting is found as one.
+            edits.Index.Restamp(DocumentIds.Timer, null, 0, edits.Index.DeviceId, entry.Hash);
+            edits.Unsaved = true;
+            return true;
         }
 
         /// <summary>The link is gone.</summary>
@@ -109,6 +134,7 @@ namespace Hud.Core
         {
             gathering = false;
             List<string> changed = edits.Take(utcMs);
+            if (changed.Contains(DocumentIds.Timer)) timerOffsetMs = edits.Index.ClockOffsetMs;
             if (outbox != null && changed.Count > 0) outbox.AddTogether(changed);
         }
 
@@ -122,6 +148,8 @@ namespace Hud.Core
                     if (gotManifest) return;
                     gotManifest = true;
                     TakeEdits(utcMs);
+                    if (edits.Index.RepairFuture(manifest.Docs, edits.LinkTime(utcMs), edits.Index.DeviceId) > 0)
+                        edits.Unsaved = true;
                     sentBefore = outbox.SentCount;
                     outbox.AddEach(edits.Index.Missing(manifest.Docs));
                     answering = true;       // Tick sends them, then sync.done

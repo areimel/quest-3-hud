@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { keyVariable, localServerInput, missing, pickProvider, shownChoice } from "../../../renderer/screens/settings/aiModel";
+import {
+  addressNote, createRequestGate, hasUnsaved, keepIfEdited, keyVariable, localServerInput, missing, pendingAfterSave, pickProvider, shownChoice,
+} from "../../../renderer/screens/settings/aiModel";
 
 const base = { needsKey: true, hasKey: false, needsBaseUrl: false, baseUrl: null };
 const providers = [
@@ -30,5 +32,45 @@ describe("model choice", () => {
     expect(localServerInput("http://a/v1", "http://a/v1", "")).toBeNull();
     expect(localServerInput("http://a/v1", "http://a/v1", " k ")).toEqual({ provider: "local", key: "k" });
     expect(localServerInput(null, "http://b", "")).toEqual({ provider: "local", baseUrl: "http://b" });
+  });
+});
+
+describe("provider form", () => {
+  it("knows when the form holds something not saved", () => {
+    expect(hasUnsaved("http://a/v1", null, "")).toBe(false);
+    expect(hasUnsaved("http://a/v1", "http://a/v1 ", "  ")).toBe(false);
+    expect(hasUnsaved(null, null, "k")).toBe(true);
+    expect(hasUnsaved("http://a/v1", "http://b", "")).toBe(true);
+    expect(hasUnsaved("http://a/v1", "", "")).toBe(true);
+  });
+  it("drops the answer to a request started before the configuration changed", () => {
+    const gate = createRequestGate();
+    const first = gate.begin();
+    expect(first()).toBe(true);
+    gate.invalidate();
+    expect(first()).toBe(false);
+    expect(gate.begin()()).toBe(true);
+  });
+  it("clears a field after a save only if it still holds what was sent", () => {
+    expect(keepIfEdited("abc", "abc", "")).toBe("");
+    expect(keepIfEdited("abcd", "abc", "")).toBe("abcd");
+    expect(keepIfEdited("x", null, null)).toBe("x");
+  });
+  it("says that a saved address cannot be removed", () => {
+    expect(addressNote("http://a/v1", "  ")).toMatch(/cannot be removed/);
+    expect(addressNote("http://a/v1", "http://b")).toBeNull();
+    expect(addressNote(null, "")).toBeNull();
+  });
+});
+
+describe("pending model choice", () => {
+  const pick = { provider: "anthropic", model: "v" };
+  it("is dropped when its save fails, and kept otherwise", () => {
+    expect(pendingAfterSave(pick, pick, false)).toBeNull();
+    expect(pendingAfterSave(pick, pick, true)).toBe(pick);
+  });
+  it("is not dropped by the failure of an earlier pick", () => {
+    const later = { provider: "local", model: "" };
+    expect(pendingAfterSave(later, pick, false)).toBe(later);
   });
 });

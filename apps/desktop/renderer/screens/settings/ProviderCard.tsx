@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import type { OpInput } from "@quest3hud/core/ops/registry";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMutation } from "../../data/ops";
-import { keyVariable, localServerInput, missing, type Provider } from "./aiModel";
+import { addressNote, createRequestGate, hasUnsaved, keepIfEdited, keyVariable, localServerInput, missing, type Provider } from "./aiModel";
 
 /** One provider: its key (never shown), the local server's address and a test. */
 export function ProviderCard({ provider, canStoreKeys }: { provider: Provider; canStoreKeys: boolean }) {
@@ -17,17 +17,36 @@ export function ProviderCard({ provider, canStoreKeys }: { provider: Provider; c
   const [key, setKey] = useState("");
   const [address, setAddress] = useState<string | null>(null);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [gate] = useState(createRequestGate);
   const local = provider.needsBaseUrl;
   const shownAddress = address ?? provider.baseUrl ?? "";
   const input = local ? localServerInput(provider.baseUrl, shownAddress, key) : key.trim() ? { provider: id, key: key.trim() } : null;
   const why = missing(provider);
+  const unsaved = hasUnsaved(provider.baseUrl, address, key);
+  const note = local ? addressNote(provider.baseUrl, shownAddress) : null;
+
+  /** A test of what was configured before is no longer an answer. */
+  function outdate() {
+    gate.invalidate();
+    setResult(null);
+  }
 
   async function submit() {
     if (!input) return;
+    const sent = { key, address };
+    outdate();
+    const saved = await save.run(input);
+    outdate();
+    if (!saved) return;
+    setKey((current) => keepIfEdited(current, sent.key, ""));
+    setAddress((current) => keepIfEdited(current, sent.address, null));
+  }
+
+  async function runTest() {
     setResult(null);
-    if (!(await save.run(input))) return;
-    setKey("");
-    setAddress(null);
+    const current = gate.begin();
+    const answer = await test.run({ provider: id });
+    if (current()) setResult(answer ?? null);
   }
 
   return (
@@ -44,11 +63,11 @@ export function ProviderCard({ provider, canStoreKeys }: { provider: Provider; c
               confirmLabel="Remove key"
               destructive
               pending={remove.pending}
-              onConfirm={() => { setResult(null); void remove.run({ provider: id }); }}
+              onConfirm={() => { outdate(); void remove.run({ provider: id }).then(outdate); }}
             />
           )}
-          <Button type="button" size="sm" variant="outline" disabled={!!why || test.pending} title={why ?? undefined}
-            onClick={async () => { setResult(null); setResult((await test.run({ provider: id })) ?? null); }}>
+          <Button type="button" size="sm" variant="outline" disabled={!!why || unsaved || test.pending}
+            title={why ?? (unsaved ? "Save your changes first." : undefined)} onClick={() => void runTest()}>
             {test.pending ? "Testing…" : "Test"}
           </Button>
         </div>
@@ -58,6 +77,7 @@ export function ProviderCard({ provider, canStoreKeys }: { provider: Provider; c
           <Label htmlFor={`address-${id}`}>Server address</Label>
           <Input id={`address-${id}`} type="url" placeholder="http://localhost:11434/v1" value={shownAddress} onChange={(e) => setAddress(e.target.value)} />
           {provider.hasKey && input && "baseUrl" in input && <p className="text-xs text-muted-foreground">Changing the address removes the saved key.</p>}
+          {note && <p className="text-xs text-muted-foreground">{note}</p>}
         </div>
       )}
       {canStoreKeys && (

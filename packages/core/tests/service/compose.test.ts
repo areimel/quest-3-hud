@@ -148,6 +148,28 @@ describe("the assistant's tools", () => {
   });
 });
 
+describe("closing during a reply", () => {
+  it("stops it instead of waiting it out", async () => {
+    let asked = false;
+    const model = new MockLanguageModelV4({
+      doStream: async ({ abortSignal }) => {
+        asked = true;
+        return new Promise<never>((_resolve, reject) =>
+          abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason)),
+        );
+      },
+    });
+    const pc = await rig.pc({ env: { ANTHROPIC_API_KEY: "k" }, createModel: () => model });
+    const { thread } = (await pc.client.invoke("chat.create")).output;
+    const reply = pc.client.invoke("chat.send", { threadId: thread.id, text: "Hello" });
+    await waitFor(() => asked);
+    const started = Date.now();
+    await pc.host.close();
+    expect(Date.now() - started).toBeLessThan(3000);
+    await reply;
+  });
+});
+
 describe("handover", () => {
   const desktop = () => ({
     paths: rig.temp.paths,

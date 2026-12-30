@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace Hud.Core
@@ -57,6 +55,8 @@ namespace Hud.Core
         public void Pump(SyncIndex index, HudContent content, long nowMs)
         {
             var docs = new List<LinkDocument>();
+            // A message may hold an id once, and a document can be queued again while it waits.
+            var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int bytes = 0;
             while (groups.Count > 0)
             {
@@ -73,7 +73,8 @@ namespace Hud.Core
                     for (int i = 0; i < group.Count; i++) groups.Insert(i, new List<string> { group[i] });
                     continue;
                 }
-                docs.AddRange(made);
+                foreach (LinkDocument doc in made)
+                    if (included.Add(doc.Id)) docs.Add(doc);
                 bytes += size;
             }
             if (docs.Count == 0) return;
@@ -105,7 +106,13 @@ namespace Hud.Core
 
                 JObject body = HudDocuments.Write(id, content, index.ClockOffsetMs);
                 if (body == null) continue;     // gone a moment ago; its tombstone follows
-                int length = Encoding.UTF8.GetByteCount(body.ToString(Formatting.None));
+                if (LacksItsPicture(id, body, content))
+                {
+                    // Sent without it, the PC would never get the picture. The next manifest offers it again.
+                    log("Picture unreadable, held back: " + id);
+                    continue;
+                }
+                int length = LinkWire.BodyBytes(body);
                 if (length > LinkProtocol.MaxDocumentBytes)
                 {
                     refused[id] = entry.Rev;
@@ -119,6 +126,18 @@ namespace Hud.Core
                 size += length;
             }
             return made;
+        }
+
+        /// <summary>A scan that has a picture file, of which the body says nothing as it cannot be read.</summary>
+        static bool LacksItsPicture(string id, JObject body, HudContent content)
+        {
+            if (content.PictureOf == null || DocumentIds.KindOf(id) != DocumentIds.ScanKind || body["picture"] is JObject)
+                return false;
+            string part = DocumentIds.PartOf(id);
+            foreach (ScanEntry entry in content.Scans)
+                if (entry != null && string.Equals(entry.Id, part, StringComparison.OrdinalIgnoreCase))
+                    return !string.IsNullOrEmpty(entry.ImageFile);
+            return false;
         }
 
         public void Acknowledge(int acknowledged) { unacknowledged.Remove(acknowledged); }

@@ -1,22 +1,25 @@
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMutation } from "../../data/ops";
 import { useDraft } from "../../data/useDraft";
-import type { WidgetView } from "./groups";
+import { identityOf, type GroupView, type WidgetView } from "./groups";
 import { widgetDescription, widgetName } from "./names";
-import { optionControl, optionInput, optionLabel, type OptionInfo } from "./optionControl";
+import { canSaveOption, optionControl, optionInput, optionLabel, type OptionInfo } from "./optionControl";
 import type { Selection, WidgetInfo } from "./types";
 
 interface Props {
   profileId: string;
   view: WidgetView;
+  /** The newest layout, read when a waiting save runs. */
+  groups: { readonly current: readonly GroupView[] };
   widgets: readonly WidgetInfo[];
   onSelect(selection: Selection): void;
 }
 
-export function WidgetInspector({ profileId, view, widgets, onSelect }: Props) {
+export function WidgetInspector({ profileId, view, groups, widgets, onSelect }: Props) {
   const set = useMutation("profiles.setWidgetOption");
   const { groupId, index } = view;
   const info = widgets.find((w) => w.id === view.widget);
@@ -28,9 +31,11 @@ export function WidgetInspector({ profileId, view, widgets, onSelect }: Props) {
       </div>
       {info?.options.map((option) => (
         <Option
-          key={`${profileId}:${groupId}:${index}:${option.key}`}
+          // By widget as well as place, so a draft never carries over to another one.
+          key={`${profileId}:${groupId}:${index}:${identityOf(view, option.key)}:${option.key}`}
           option={option}
-          stored={view.options[option.key]}
+          view={view}
+          groups={groups}
           save={(value) => set.run({ profileId, groupId, index, key: option.key, value })}
         />
       ))}
@@ -39,21 +44,36 @@ export function WidgetInspector({ profileId, view, widgets, onSelect }: Props) {
   );
 }
 
-function Option({ option, stored, save }: { option: OptionInfo; stored: string | undefined; save(value: string): Promise<unknown> }) {
+interface OptionProps {
+  option: OptionInfo;
+  view: WidgetView;
+  groups: Props["groups"];
+  save(value: string): Promise<unknown>;
+}
+
+function Option({ option, view, groups, save }: OptionProps) {
+  const stored = view.options[option.key];
+  const sent = useRef<string[]>([]);
+  // A save that waited runs with the `view` it was typed on, and is dropped if that has moved.
+  const commit = (value: string) => {
+    if (!canSaveOption(view, groups.current, option.key, sent.current)) return Promise.resolve(false);
+    sent.current.push(value);
+    return save(value);
+  };
   const control = optionControl(option, stored);
   const id = `option-${option.key}`;
   return (
     <div className="flex flex-col gap-1">
       <Label htmlFor={id}>{optionLabel(option.key)}</Label>
       {control.kind === "select" ? (
-        <Select value={control.value} onValueChange={(choice) => save(optionInput(choice))}>
+        <Select value={control.value} onValueChange={(choice) => commit(optionInput(choice))}>
           <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             {control.choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
           </SelectContent>
         </Select>
       ) : (
-        <TextOption id={id} value={control.value} save={save} />
+        <TextOption id={id} value={control.value} save={commit} />
       )}
       <p className="text-xs text-muted-foreground">{option.meaning}</p>
     </div>

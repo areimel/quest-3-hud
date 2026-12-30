@@ -19,7 +19,9 @@ export default function NotesScreen({ itemId, navigate }: ScreenProps) {
   /** A list just made here, which the lists read may not hold yet. */
   const [created, setCreated] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; order: string[] } | null>(null);
-  const [deleting, setDeleting] = useState<ListSummary | null>(null);
+  // The list stays after the dialog closes, so that its words hold while it animates out.
+  const [deleting, setDeleting] = useState<{ list: ListSummary; open: boolean } | null>(null);
+  const doomed = deleting?.list;
   const newButton = useRef<HTMLButtonElement>(null);
 
   const read = data?.lists ?? [];
@@ -70,7 +72,7 @@ export default function NotesScreen({ itemId, navigate }: ScreenProps) {
                   renaming={renaming?.id === list.id}
                   onSelect={() => navigate("notes", list.id)}
                   onRename={(on) => setRenaming(on ? { id: list.id, order: lists.map((other) => other.id) } : null)}
-                  onDelete={() => setDeleting(list)}
+                  onDelete={() => setDeleting({ list, open: true })}
                 />
               ))}
             </ul>
@@ -81,17 +83,17 @@ export default function NotesScreen({ itemId, navigate }: ScreenProps) {
         </div>
       )}
       <ConfirmDialog
-        open={deleting !== null}
-        title={`Delete "${deleting?.name}"?`}
-        description={`The list and its ${deleting?.lineCount} ${deleting?.lineCount === 1 ? "line" : "lines"} are deleted, here and in the headset.`}
+        open={deleting?.open ?? false}
+        title={`Delete "${doomed?.name}"?`}
+        description={`The list and its ${doomed?.lineCount} ${doomed?.lineCount === 1 ? "line" : "lines"} are deleted, here and in the headset.`}
         confirmLabel="Delete list"
         destructive
         onConfirm={() => {
-          if (!deleting) return;
-          if (deleting.id === created) setCreated(null);
-          void remove.run({ listId: deleting.id });
+          if (!doomed) return;
+          if (doomed.id === created) setCreated(null);
+          void remove.run({ listId: doomed.id });
         }}
-        onOpenChange={(open) => { if (!open) setDeleting(null); }}
+        onOpenChange={(open) => { if (!open) setDeleting((old) => old && { ...old, open: false }); }}
       />
     </Screen>
   );

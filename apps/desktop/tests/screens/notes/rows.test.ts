@@ -33,3 +33,19 @@ it("counts stored rows and finds a line that has shifted", () => {
   expect(findLine([line("a"), line("b"), line("a")], line("a"), 2)).toBe(2);
   expect(findLine([line("a")], line("gone"), 0)).toBe(-1);
 });
+
+describe("finding a line that shares its text", () => {
+  it("never takes a line with another done state", () => {
+    expect(findLine([line("Pack", true)], line("Pack"), 0)).toBe(-1);
+    expect(findLine([line("Pack"), line("Pack", true)], line("Pack", true), 0)).toBe(1);
+  });
+  it("gives up when several match and none is where it was", () => {
+    expect(findLine([line("x"), line("a"), line("a")], line("a"), 0)).toBe(-1);
+    expect(findLine([line("a"), line("a")], line("a"), 1)).toBe(1);
+  });
+  it("follows a tick made elsewhere only for a line with no twin", () => {
+    expect(findLine([line("x"), line("a", true)], line("a"), 0, true)).toBe(1);
+    expect(findLine([line("a", true), line("a", true)], line("a"), 0, true)).toBe(-1);
+    expect(findLine([line("a", true)], line("a"), 0, false)).toBe(-1);
+  });
+});

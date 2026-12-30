@@ -1,5 +1,5 @@
 import { CircleCheck, Maximize2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { QrCode } from "../../components/QrCode";
@@ -11,7 +11,14 @@ import type { Offer, Pairing } from "./usePairing";
 const SUCCESS_MS = 4000;
 const STEPS = ["In the headset, open Settings", "Choose Pairing, then Pair with PC", "Look at this code"];
 
-export function PairingView({ offer, pairing }: { offer: Offer; pairing: Pairing }) {
+interface Props {
+  offer: Offer;
+  pairing: Pairing;
+  /** Troubleshooting, shown under the code until the headset has paired. */
+  help: ReactNode;
+}
+
+export function PairingView({ offer, pairing, help }: Props) {
   const { data, refresh } = useOp("pair.status");
   const now = useNow(1000);
   const [seenExpiry, setSeenExpiry] = useState<number | null>(null);
@@ -35,12 +42,15 @@ export function PairingView({ offer, pairing }: { offer: Offer; pairing: Pairing
 
   if (phase === "expired" || phase === "ended") {
     return (
-      <div role="status" className="flex flex-col items-start gap-3 rounded-xl border p-6">
-        <p>{phase === "expired" ? "This code has expired." : "This code is no longer open."}</p>
-        <div className="flex gap-2">
-          <Button onClick={() => void pairing.start()} disabled={pairing.starting} autoFocus>New code</Button>
-          <Button variant="outline" onClick={() => void pairing.cancel()}>Cancel</Button>
+      <div className="flex flex-col gap-6">
+        <div role="status" className="flex flex-col items-start gap-3 rounded-xl border p-6">
+          <p>{phase === "expired" ? "This code has expired." : "This code is no longer open."}</p>
+          <div className="flex gap-2">
+            <Button onClick={() => void pairing.start()} disabled={pairing.starting} autoFocus>New code</Button>
+            <Button variant="outline" onClick={() => void pairing.cancel()}>Cancel</Button>
+          </div>
         </div>
+        {help}
       </div>
     );
   }
@@ -93,19 +103,22 @@ export function PairingView({ offer, pairing }: { offer: Offer; pairing: Pairing
           <Button variant="outline" onClick={() => void pairing.cancel()}>Cancel</Button>
         </div>
       </div>
+      {help}
     </div>
   );
 }
 
 /** The code as large as the window allows, for a camera that struggles. */
 function FullSize({ uri }: { uri: string }) {
-  const size = Math.max(420, Math.min(window.innerWidth, window.innerHeight) - 140);
+  // Room for the dialog's own text and margins, and for the 44px title bar it must stay clear of.
+  const size = Math.max(300, Math.min(window.innerWidth - 100, window.innerHeight - 220));
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm"><Maximize2 aria-hidden="true" />Show larger</Button>
       </DialogTrigger>
-      <DialogContent className="flex max-h-screen w-auto max-w-none flex-col items-center overflow-auto sm:max-w-none">
+      {/* `no-drag`: near the title bar its close button would otherwise move the window. */}
+      <DialogContent className="flex max-h-[calc(100vh-6rem)] w-auto max-w-none flex-col items-center gap-2 overflow-auto p-4 [-webkit-app-region:no-drag] sm:max-w-none">
         <DialogTitle>Pairing code</DialogTitle>
         <DialogDescription>Look at this code with the headset. Press Escape to close.</DialogDescription>
         <div className="rounded-xl bg-white p-3"><QrCode text={uri} size={size} /></div>

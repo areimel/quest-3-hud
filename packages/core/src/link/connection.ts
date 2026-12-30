@@ -8,7 +8,8 @@ import type { Logger } from "../ops/context.ts";
 import { readSessionText } from "../sync/incoming.ts";
 import { createHandshake, linkError } from "./handshake.ts";
 import type { HandshakeDeps, HandshakeStep, Peer } from "./handshake.ts";
-import { createQueue } from "./queue.ts";
+import { BACKLOG_LIMITS, createBacklog, createQueue } from "./queue.ts";
+import type { BacklogLimits } from "./queue.ts";
 
 /** How long the closing handshake may take before the socket is dropped. */
 const CLOSE_GRACE_MS = 1000;
@@ -38,15 +39,19 @@ export interface ConnectionDeps extends HandshakeDeps {
   ): Promise<LinkPeerHandler>;
   /** The handshake is over, one way or the other. */
   settled(): void;
+  /** For the tests. */
+  limits?: BacklogLimits;
 }
 
 export function serveLink(socket: WebSocket, deps: ConnectionDeps): LinkConnection {
   const handshake = createHandshake(deps);
   const queue = createQueue();
+  const limits = deps.limits ?? BACKLOG_LIMITS;
+  const backlog = createBacklog(limits);
   let handler: LinkPeerHandler | null = null;
   let closing = false;
   let settled = false;
-  let waiting = 0;
+  let paused = false;
   let timer: NodeJS.Timeout | undefined;
 
   const settle = () => {
@@ -65,6 +70,11 @@ export function serveLink(socket: WebSocket, deps: ConnectionDeps): LinkConnecti
 
   const send = (message: LinkMessage) => {
     if (closing || socket.readyState !== socket.OPEN) return;
+    // A peer that does not read would let what we send pile up without end.
+    if (socket.bufferedAmount > limits.maxOutboundBytes) {
+      deps.log.warn("The link was closed, the headset was not reading");
+      return close(CLOSE_CODES.internal);
+    }
     try {
       socket.send(encodeLinkMessage(message));
     } catch {
@@ -73,11 +83,18 @@ export function serveLink(socket: WebSocket, deps: ConnectionDeps): LinkConnecti
       fail("internal");
     }
   };
+  const flow = (stop: boolean) => {
+    if (paused === stop) return;
+    paused = stop;
+    if (stop) socket.pause();
+    else socket.resume();
+  };
   const close = (code: number, reason = "") => {
     if (closing) return;
     closing = true;
     clearTimeout(timer);
     socket.close(code, Buffer.from(reason).subarray(0, 120));
+    flow(false); // the peer's closing frame has to be read
     setTimeout(() => socket.terminate(), CLOSE_GRACE_MS).unref();
   };
   const fail = (code: ErrorCode) => {
@@ -92,6 +109,7 @@ export function serveLink(socket: WebSocket, deps: ConnectionDeps): LinkConnecti
   async function apply(step: HandshakeStep): Promise<void> {
     if (closing) return;
     if (step.kind === "continue") {
+      if (socket.readyState !== socket.OPEN) return;
       send(step.send);
       arm();
       return;
@@ -108,12 +126,18 @@ export function serveLink(socket: WebSocket, deps: ConnectionDeps): LinkConnecti
     const taken = await deps.authenticated(step.peer, connection, () => send(step.send));
     settle();
     handler = taken;
-    if (socket.readyState === socket.CLOSED) handler.closed();
+    // A close of our own that the socket has already reported; a peer's is queued behind this.
+    if (closing && socket.readyState === socket.CLOSED) handler.closed();
   }
 
+  // `closing` is our own close only: what a peer sent before it closed is still handled, so that
+  // an `unpair` is not lost behind slower work (3.5). Without a handshake there is nothing to keep.
   async function onText(text: string): Promise<void> {
     if (closing) return;
-    if (!handler) return apply(await handshake.receiveText(text));
+    if (!handler) {
+      if (socket.readyState === socket.CLOSED) return;
+      return apply(await handshake.receiveText(text));
+    }
     const incoming = readSessionText(text);
     if (incoming.kind === "message") return handler.receive(incoming.message);
     if (incoming.kind === "error") fail(incoming.code);
@@ -129,20 +153,29 @@ export function serveLink(socket: WebSocket, deps: ConnectionDeps): LinkConnecti
 
   socket.on("message", (data: RawData, isBinary: boolean) => {
     if (closing) return;
-    if (!handler && waiting >= MAX_WAITING_BEFORE_AUTH) return close(CLOSE_CODES.badMessage);
-    waiting++;
+    if (!handler && backlog.messages >= MAX_WAITING_BEFORE_AUTH) {
+      return close(CLOSE_CODES.badMessage);
+    }
     // The protocol carries text frames only; an empty text reads as a bad message.
     const text = isBinary ? "" : data.toString();
+    const size = Buffer.byteLength(text);
+    backlog.add(size);
+    if (backlog.over) return fail("too-large");
+    if (backlog.high) flow(true);
     void queue(() => onText(text))
       .catch(failed)
-      .finally(() => waiting--);
+      .finally(() => {
+        backlog.done(size);
+        if (backlog.drained) flow(false);
+      });
   });
   socket.on("error", () => {}); // "close" follows
   socket.on("close", () => {
-    closing = true;
     clearTimeout(timer);
     settle();
-    handler?.closed();
+    if (closing) handler?.closed();
+    // The peer closed: the handler is told once what it sent has been handled.
+    else void queue(() => handler?.closed()).catch(failed);
   });
   arm();
   return connection;

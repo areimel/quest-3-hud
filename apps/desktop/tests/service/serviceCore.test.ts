@@ -69,6 +69,25 @@ describe("createService", () => {
   });
 });
 
+describe("createService close", () => {
+  it("cancels a connection attempt that is still waiting", async () => {
+    const state = vi.fn();
+    const connect = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<ServiceClient>((_, reject) => {
+          signal.addEventListener("abort", () => reject(new OpError("unavailable", "Cancelled.")));
+        }),
+    );
+    const service = createService({ connect, canEncrypt: () => true, sinks: { ...sinks(), state } });
+    const started = service.start();
+    await service.close();
+    await started;
+    expect(connect.mock.calls[0]![0].aborted).toBe(true);
+    // Nothing is told about the failure: the windows are going away.
+    expect(state.mock.calls.map(([s]) => s.state)).toEqual(["starting"]);
+  });
+});
+
 describe("runOpCall", () => {
   const ready = () => {
     const fake = fakeClient();

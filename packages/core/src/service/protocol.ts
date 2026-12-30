@@ -11,6 +11,11 @@ export const maxFrameBytes = 4 * 1024 * 1024;
 const id = z.number().int().nonnegative();
 const errorShape = z.object({ code: z.enum(opErrorCodes), message: z.string() });
 const hello = z.object({ type: z.literal("hello"), protocol: z.number().int() });
+/**
+ * A host says `cancel` when it reads cancel frames. One that does not would drop the connection
+ * on one, so a client sends none to it. Not a new protocol version: both ways stay readable.
+ */
+const hostHello = hello.extend({ cancel: z.boolean().optional() });
 
 export const clientFrame = z.discriminatedUnion("type", [
   hello,
@@ -18,6 +23,8 @@ export const clientFrame = z.discriminatedUnion("type", [
   z.object({ type: z.literal("describe"), id }),
   /** Asks a host that cannot encrypt to close, so that the sender can host instead. */
   z.object({ type: z.literal("handover"), id }),
+  /** The caller of the invoke with this id stopped waiting for it. It is not answered. */
+  z.object({ type: z.literal("cancel"), id }),
 ]);
 
 const opEvent = z.discriminatedUnion("type", [
@@ -49,7 +56,7 @@ const opEvent = z.discriminatedUnion("type", [
 ]);
 
 export const serverFrame = z.discriminatedUnion("type", [
-  hello,
+  hostHello,
   z.object({ type: z.literal("result"), id, ok: z.literal(true), value: z.unknown() }),
   z.object({ type: z.literal("failure"), id, error: errorShape }),
   z.object({ type: z.literal("event"), id, event: opEvent }),

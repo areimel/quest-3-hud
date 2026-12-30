@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dropCommand, needsFit } from "../../../renderer/screens/profiles/dropModel";
-import type { GroupView } from "../../../renderer/screens/profiles/groups";
+import { dropCommand, needsFit, stillHeld } from "../../../renderer/screens/profiles/dropModel";
+import type { GroupView, WidgetView } from "../../../renderer/screens/profiles/groups";
 import type { DragSource, DropTarget } from "../../../renderer/screens/profiles/types";
 
 const groups: GroupView[] = [
   { id: "a", section: "Left", widgets: [] },
   { id: "b", section: "Left", widgets: [] },
 ];
-const widget: DragSource = { kind: "widget", widget: "clock", groupId: "a", index: 0, section: "Left" };
+const widget: DragSource = { kind: "widget", widget: "clock", options: {}, groupId: "a", index: 0, section: "Left" };
 const group: DragSource = { kind: "group", groupId: "a", section: "Left" };
 const onSection = (section: "Left" | "Right"): DropTarget => ({ kind: "section", section });
 const onCard = (groupId: string, index: number, section: "Left" | "Right" = "Left"): DropTarget =>
@@ -43,5 +43,29 @@ describe("dropCommand", () => {
     expect(needsFit(widget, onSection("Left"))).toBe(false);
     expect(needsFit(widget, onSection("Right"))).toBe(true);
     expect(needsFit({ kind: "palette", widget: "clock" }, onSection("Left"))).toBe(true);
+  });
+});
+
+describe("stillHeld", () => {
+  const card = (index: number, name: string, list: string): WidgetView =>
+    ({ groupId: "a", index, widget: name, options: { list }, section: "Left", shown: "placed" });
+  const held: DragSource = { kind: "widget", widget: "notes", options: { list: "x" }, groupId: "a", index: 0, section: "Left" };
+  const holding = (...widgets: WidgetView[]): GroupView[] => [{ id: "a", section: "Left", widgets }];
+
+  it("is true while the same widget is at its place", () => {
+    expect(stillHeld(held, holding(card(0, "notes", "x")))).toBe(true);
+  });
+  it("is false once a sync put another one there", () => {
+    expect(stillHeld(held, holding(card(0, "notes", "y")))).toBe(false);
+    expect(stillHeld(held, holding(card(0, "clock", "x")))).toBe(false);
+    expect(stillHeld(held, holding())).toBe(false);
+    expect(stillHeld(held, [])).toBe(false);
+  });
+  it("checks that a held group is still in its section", () => {
+    expect(stillHeld(group, groups)).toBe(true);
+    expect(stillHeld(group, [{ id: "a", section: "Right", widgets: [] }])).toBe(false);
+  });
+  it("always holds a widget from the palette", () => {
+    expect(stillHeld({ kind: "palette", widget: "clock" }, [])).toBe(true);
   });
 });

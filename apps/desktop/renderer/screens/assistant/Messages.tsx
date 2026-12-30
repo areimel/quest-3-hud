@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import type { OpOutput } from "@quest3hud/core/ops/registry";
 import { isRunning, type Turn } from "./chatModel";
@@ -18,7 +18,8 @@ function UserMessage({ text }: { text: string }) {
   );
 }
 
-function Saved({ message, names }: { message: Message; names: ToolNames }) {
+// Memoised: a long history is not drawn again for each streamed token.
+const Saved = memo(function Saved({ message, names }: { message: Message; names: ToolNames }) {
   if (message.role === "user") return <UserMessage text={message.text} />;
   return (
     <div className="flex flex-col gap-2">
@@ -29,7 +30,7 @@ function Saved({ message, names }: { message: Message; names: ToolNames }) {
       {message.text && <SafeText text={message.text} />}
     </div>
   );
-}
+});
 
 function Live({ threadId, turn, names, onEdit }: { threadId: string; turn: Turn; names: ToolNames; onEdit(text: string): void }) {
   return (

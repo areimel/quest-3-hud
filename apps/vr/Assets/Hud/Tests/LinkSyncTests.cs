@@ -47,7 +47,7 @@ namespace Hud.Tests
             if (index == null) index = new SyncIndex();
             index.Normalise();
             var shipped = new ShippedProfiles(Shipped());
-            edits = new LinkEdits(index, stored, stateLost, shipped, () => content.Content, Utc + now);
+            edits = new LinkEdits(index, stored, stateLost, shipped, () => content.Content);
             sync = new LinkSync(edits, content, shipped, _ => { });
             sent = new List<LinkMessage>();
         }
@@ -138,6 +138,28 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void AnEditMadeWithAWrongClockGoesOutUnderAUsableRevision()
+        {
+            GoLive();
+            content.State.Use24Hour = !content.State.Use24Hour;
+            edits.MarkState();
+            sync.TakeEdits(Utc + 3600000);
+            sent.Clear();
+
+            sync.Start(Send, Offset, Utc + now);
+            Dictionary<string, Revision> held = sent.OfType<ManifestMessage>().Single().Docs;
+            Assert.AreEqual(Utc + 3600000 + Offset, held["prefs"].T);
+            held["prefs"] = new Revision(LinkNow + 5, Pc);
+            var expected = new Revision(LinkNow + 6, edits.Index.DeviceId);
+            Say(new ManifestMessage { Docs = held });
+            Run(100);
+            LinkDocument doc = SentDocs().Single();
+            Assert.AreEqual("prefs", doc.Id);
+            Assert.AreEqual(expected, doc.Rev);
+            Assert.AreEqual(expected, edits.Index.Find("prefs").Rev);
+        }
+
+        [Test]
         public void AtStartupAnAbsentDocumentIsLostNotDeleted()
         {
             GoLive();
@@ -145,17 +167,6 @@ namespace Hud.Tests
             content.State.Notes.Lists.RemoveAt(0);
             Create(edits.Index, StoredIndex.Read);
             Assert.IsNull(edits.Index.Find(id));
-        }
-
-        [Test]
-        public void AnEditMissedByTheIndexIsFoundAtStartup()
-        {
-            GoLive();
-            content.State.Use24Hour = !content.State.Use24Hour;
-            now = 60000;
-            Create(edits.Index, StoredIndex.Read);
-            Assert.AreEqual(LinkNow, edits.Index.Find("prefs").Rev.T);
-            Assert.AreEqual(0, edits.Index.Find("timer").Rev.T);
         }
 
         [Test]

@@ -11,7 +11,7 @@ import type { Prefs } from "@quest3hud/schema/documents/prefs";
 import type { Profile } from "@quest3hud/schema/documents/profile";
 import type { Timer } from "@quest3hud/schema/documents/timer";
 import { PREFS_DOC_ID, TIMER_DOC_ID, newDeviceId, parseDocumentId, profileDocId } from "@quest3hud/schema/ids";
-import { nextRevision, tombstonesToDrop, untouchedRevision } from "@quest3hud/schema/link/revisions";
+import { nextRevision, repairedRevision, tombstonesToDrop, untouchedRevision } from "@quest3hud/schema/link/revisions";
 import type { Manifest, Revision } from "@quest3hud/schema/link/revisions";
 import { shippedProfiles } from "@quest3hud/schema/shipped";
 import { foldCase } from "@quest3hud/schema/text";
@@ -161,6 +161,15 @@ export class HeadsetState {
       if (entry.deleted) continue;
       const untouched = isDeepStrictEqual(entry.body, defaults.get(key));
       entry.rev = { t: untouched ? 0 : this.linkNow(), d: this.deviceId };
+    }
+  }
+
+  /** Replaces the revisions the PC would refuse as too far ahead; content stays (6.5). */
+  repairRevisions(theirs: Manifest): void {
+    const held = new Map(Object.entries(theirs).map(([id, entry]) => [foldCase(id), entry.revision]));
+    const now = this.linkNow();
+    for (const [key, entry] of this.#documents) {
+      entry.rev = repairedRevision(entry.rev, held.get(key), now, this.deviceId) ?? entry.rev;
     }
   }
 

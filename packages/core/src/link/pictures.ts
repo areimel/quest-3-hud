@@ -6,6 +6,7 @@ import { isSafeId, scanDocId } from "@quest3hud/schema/ids";
 import { deriveHttpKey, sha256 } from "@quest3hud/schema/link/crypto";
 import { HTTP_HEADERS, verifyHttpRequest } from "@quest3hud/schema/link/httpSign";
 import type { NonceMemory } from "@quest3hud/schema/link/httpSign";
+import { withStoreLock } from "../ops/context.ts";
 import type { DocumentId, DocumentStore, Logger } from "../ops/context.ts";
 import type { DeviceStore } from "../store/devices.ts";
 import { readBody, send, sendError } from "./http.ts";
@@ -62,25 +63,34 @@ export async function servePicture(
 
   const notFound = () => sendError(response, 404, "not-found", "No such picture.");
   if (!isSafeId(scanId)) return notFound();
+  const liveScan = () => deps.documents.get<Scan>(scanDocId(scanId) as DocumentId);
 
   if (method === "GET") {
-    const picture = await deps.pictures.read(scanId);
+    const picture = (await liveScan()) && (await deps.pictures.read(scanId));
     if (!picture) return notFound();
     return send(response, 200, picture, { "content-type": "image/jpeg" });
   }
 
-  const document = await deps.documents.get<Scan>(scanDocId(scanId) as DocumentId);
-  if (!document) return notFound();
-  if (body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) {
+  // Under the store lock, as deletes are: the scan cannot go between this check and the write.
+  const outcome = await withStoreLock(deps.documents, async () => {
+    const document = await liveScan();
+    if (!document) return "no-scan";
+    if (body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return "not-jpeg";
+    const hash = sha256(body).toString("hex");
+    const expected = document.body.picture?.sha256;
+    if (expected !== undefined && expected !== hash) return "mismatch";
+    if ((await deps.pictures.info(scanId))?.sha256 === hash) return "had";
+    await deps.pictures.write(scanId, body);
+    return "stored";
+  });
+  if (outcome === "no-scan") return notFound();
+  if (outcome === "not-jpeg") {
     return sendError(response, 415, "not-jpeg", "The picture is not a JPEG.");
   }
-  const hash = sha256(body).toString("hex");
-  const expected = document.body.picture?.sha256;
-  if (expected !== undefined && expected !== hash) {
+  if (outcome === "mismatch") {
     return sendError(response, 409, "conflict", "The picture does not match the scan.");
   }
-  if ((await deps.pictures.info(scanId))?.sha256 !== hash) {
-    await deps.pictures.write(scanId, body);
+  if (outcome === "stored") {
     deps.log.info("A scan picture arrived", { scanId, bytes: body.length });
     deps.onPictureStored?.(scanId);
   }

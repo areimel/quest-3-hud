@@ -132,6 +132,18 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void Normalise_KeepsANewGroupIdWithinTheContractsLength()
+        {
+            var widgets = new List<WidgetPlacement> { new WidgetPlacement { Widget = "notes" } };
+            var profile = new Profile { Id = "p" };
+            for (int i = 0; i < 2; i++)
+                profile.Groups.Add(new WidgetGroup { Section = new string('X', 80), Widgets = widgets });
+            profile.Normalise();
+            Assert.AreEqual("g-" + new string('x', 58), profile.Unplaced[0].Id);
+            Assert.AreEqual("g-" + new string('x', 58) + "-2", profile.Unplaced[1].Id);
+        }
+
+        [Test]
         public void Normalise_RemovesEmptyPlacementsAndRepairsOptions()
         {
             var p = With("TopLeft", "clock", "Left", "", "Right", null);

@@ -1,5 +1,6 @@
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from "@/components/ui/sidebar";
 import { StatusPill } from "../components/StatusPill";
+import { useIsAsking } from "../screens/assistant/liveStore";
 import { useLinkStatus } from "../hooks/useLinkStatus";
 import { SCREENS, type ScreenDefinition } from "../screens/registry";
 
@@ -8,6 +9,7 @@ interface Props { current: string; onNavigate(screen: string): void }
 /** The screens from the registry; those placed in the footer sit under the headset status. */
 export function AppSidebar({ current, onNavigate }: Props) {
   const status = useLinkStatus();
+  const asking = useIsAsking();
   const item = (s: ScreenDefinition) => (
     <SidebarMenuItem key={s.id}>
       <SidebarMenuButton
@@ -16,6 +18,9 @@ export function AppSidebar({ current, onNavigate }: Props) {
         onClick={() => onNavigate(s.id)}>
         <s.icon />
         <span>{s.label}</span>
+        {s.id === "assistant" && asking && (
+          <span className="ml-auto size-2 rounded-full bg-live"><span className="sr-only">Needs your answer</span></span>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

@@ -1,31 +1,30 @@
 import { Bot } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useReducer } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Screen } from "../../components/Screen";
 import { useOp } from "../../data/ops";
+import { useNavigationSeq } from "../../shell/navigation";
 import type { ScreenProps } from "../types";
 import { Conversation } from "./Conversation";
 import { chatReadiness } from "./readiness";
+import { reduceSelection } from "./selectionModel";
 import { ThreadList } from "./ThreadList";
 
 export default function AssistantScreen({ itemId, navigate }: ScreenProps) {
   const providers = useOp("ai.providers");
   const threads = useOp("chat.threads");
-  // undefined until the newest chat is known; null is a chat not started yet.
-  const [selected, setSelected] = useState<string | null | undefined>(itemId ?? undefined);
-  // Keeps a half-typed message when the new chat gets its id.
-  const [view, setView] = useState(0);
+  const [{ selected, view }, dispatch] = useReducer(reduceSelection, { selected: itemId ?? undefined, view: 0 });
   const newest = threads.data ? threads.data.threads[0]?.id ?? null : undefined;
+  const visit = useNavigationSeq();
 
-  useEffect(() => { if (itemId) select(itemId); }, [itemId]);
-  useEffect(() => { if (selected === undefined && newest !== undefined) setSelected(newest); }, [selected, newest]);
+  useEffect(() => { if (itemId) select(itemId); }, [itemId, visit]);
+  useEffect(() => { if (selected === undefined && newest !== undefined) dispatch({ type: "newest", threadId: newest }); }, [selected, newest]);
 
   function select(threadId: string | null) {
-    setSelected(threadId);
-    setView((n) => n + 1);
+    dispatch({ type: "select", threadId });
   }
 
   const readiness = providers.data && chatReadiness(providers.data);
@@ -51,7 +50,7 @@ export default function AssistantScreen({ itemId, navigate }: ScreenProps) {
           <ThreadList threads={threads} selected={selected ?? null} onSelect={select} />
           {selected === undefined && !threads.error
             ? <Skeleton className="flex-1" />
-            : <Conversation key={view} threadId={selected ?? null} provider={readiness.provider} onCreated={setSelected} onNew={() => select(null)} />}
+            : <Conversation key={view} threadId={selected ?? null} provider={readiness.provider} onCreated={(threadId) => dispatch({ type: "created", threadId, view })} onNew={() => select(null)} />}
         </div>
       </div>
     );

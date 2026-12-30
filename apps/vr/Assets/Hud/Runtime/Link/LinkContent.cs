@@ -34,9 +34,16 @@ namespace Hud
             }
         }
 
+        /// <summary>By scan id, the pictures still to be downloaded (<see cref="PictureQueue.Lacking"/>).</summary>
+        public IReadOnlyDictionary<string, ScanPictureInfo> Lacking { get; set; }
+
         public ScanPictureInfo PictureOf(ScanEntry entry)
         {
-            if (string.IsNullOrEmpty(entry.ImageFile)) return null;
+            return HudDocuments.PictureToSend(entry, FromFile, Lacking);
+        }
+
+        ScanPictureInfo FromFile(ScanEntry entry)
+        {
             ScanPictureInfo info;
             if (pictures.TryGetValue(entry.Id, out info)) return info;
             info = ScanPictureInfo.Of(catalog.ReadPicture(entry.Id));
@@ -101,7 +108,7 @@ namespace Hud
 
         public NoteList ApplyNotes(NoteList list)
         {
-            NoteList applied = app.State.Notes.Apply(list.Id, list.Name, list.Lines);
+            NoteList applied = app.State.Notes.Put(list.Id, list.Name, list.Lines);
             app.MarkStateDirty();
             return applied;
         }

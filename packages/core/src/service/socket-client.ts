@@ -9,7 +9,6 @@ import type { OpDescription } from "../ops/types.ts";
 import { createListeners } from "./client.ts";
 import type { InvokeOptions, ResultOf, ServiceClient } from "./client.ts";
 import { isPrivateDir } from "./lock.ts";
-import { abortable } from "./local.ts";
 import {
   createFrameReader,
   describeValue,
@@ -26,18 +25,30 @@ interface Pending {
   onEvent?: InvokeOptions["onEvent"];
 }
 
-export interface SocketClient extends ServiceClient {
-  /** True when the host agreed and is closing. */
-  requestHandover(): Promise<boolean>;
+export interface WaitOptions {
+  /** A host that has not answered by then is dropped, and the connection with it. */
+  timeoutMs?: number;
+  signal?: AbortSignal | undefined;
 }
 
+export interface SocketClient extends ServiceClient {
+  /** True when the host agreed and is closing. */
+  requestHandover(options?: WaitOptions): Promise<boolean>;
+}
+
+const cancelled = () => new OpError("unavailable", "Cancelled.");
 const gone = () => new OpError("unavailable", "The HUD service went away.");
 
 /**
- * Connects to a host. Resolves null when none is listening there. Throws when there is one that
- * cannot be used: another protocol version, or a socket folder that is not private.
+ * Connects to a host. Resolves null when none is listening there, or none says hello in time.
+ * Throws when there is one that cannot be used: another protocol version, or a socket folder
+ * that is not private; and when the signal aborts.
  */
-export function connectSocket(socketPath: string, helloMs = 5000): Promise<SocketClient | null> {
+export function connectSocket(
+  socketPath: string,
+  { timeoutMs: helloMs = 5000, signal: cancel }: WaitOptions = {},
+): Promise<SocketClient | null> {
+  if (cancel?.aborted) return Promise.reject(cancelled());
   if (!isPrivateDir(dirname(socketPath))) return Promise.resolve(null);
 
   const changes = createListeners<ChangeEvent>();
@@ -50,6 +61,12 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Socke
   let open = false;
   let closing = false;
   let reason: OpError | undefined;
+  let canCancel = false;
+  /** Ends the connection, failing whatever waits on it with `error`. */
+  const fail = (error: OpError) => {
+    reason = error;
+    socket.destroy();
+  };
 
   const request = (frame: object, id: number, onEvent?: InvokeOptions["onEvent"]) =>
     new Promise<unknown>((resolve, reject) => {
@@ -68,12 +85,21 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Socke
       options: InvokeOptions = {},
     ): Promise<ResultOf<N>> {
       const { onEvent, signal } = options;
-      if (signal?.aborted) throw new OpError("unavailable", "Cancelled.");
+      if (signal?.aborted) throw cancelled();
       const id = nextId++;
       const reply = request({ type: "invoke", id, name, input }, id, (event) => {
         if (!signal?.aborted) onEvent?.(event);
       }).then((value) => invokeValue.parse(value) as ResultOf<N>);
-      return signal ? abortable(reply, signal) : reply;
+      if (!signal) return reply;
+      const abort = () => {
+        const waiting = pending.get(id);
+        if (!waiting) return;
+        pending.delete(id);
+        waiting.reject(cancelled());
+        if (open && canCancel) socket.write(encodeFrame({ type: "cancel", id })!);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      return reply.finally(() => signal.removeEventListener("abort", abort));
     },
     async describeOps() {
       const id = nextId++;
@@ -81,10 +107,25 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Socke
       return describeValue.parse(value) as unknown as OpDescription[];
     },
     onChange: changes.add,
-    async requestHandover() {
+    async requestHandover({ timeoutMs, signal }: WaitOptions = {}) {
       const id = nextId++;
-      const value = await request({ type: "handover", id }, id);
-      return handoverValue.parse(value).accepted;
+      const reply = request({ type: "handover", id }, id);
+      const abort = () => fail(cancelled());
+      const timer =
+        timeoutMs === undefined
+          ? undefined
+          : setTimeout(
+              () => fail(new OpError("unavailable", "The HUD service did not answer in time.")),
+              timeoutMs,
+            );
+      signal?.addEventListener("abort", abort, { once: true });
+      if (signal?.aborted) abort();
+      try {
+        return handoverValue.parse(await reply).accepted;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+      }
     },
     onMutation: mutations.add,
     onLinkStatus: link.add,
@@ -101,9 +142,12 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Socke
 
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => socket.destroy(), helloMs);
-    const fail = (error: OpError) => {
-      reason = error;
-      socket.destroy();
+    const abandon = () => fail(cancelled());
+    cancel?.addEventListener("abort", abandon, { once: true });
+    /** The signal covers joining only; a connected client is closed with `close()`. */
+    const joined = () => {
+      clearTimeout(timer);
+      cancel?.removeEventListener("abort", abandon);
     };
 
     const onFrame = createFrameReader(
@@ -120,7 +164,8 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Socke
                 ),
               );
             }
-            clearTimeout(timer);
+            joined();
+            canCancel = frame.cancel === true;
             open = true;
             return resolve(client);
           }
@@ -162,7 +207,7 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Socke
     // "close" follows every error.
     socket.on("error", () => {});
     socket.on("close", () => {
-      clearTimeout(timer);
+      joined();
       const wasOpen = open;
       open = false;
       for (const waiting of pending.values()) waiting.reject(reason ?? gone());

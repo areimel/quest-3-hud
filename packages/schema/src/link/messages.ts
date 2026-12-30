@@ -8,6 +8,7 @@ import {
 import type { ErrorCode } from "../contract.ts";
 import { isDeviceId } from "../ids.ts";
 import { safeIdSchema } from "../documents/shared.ts";
+import { foldCase } from "../text.ts";
 import { isValidRevision } from "./revisions.ts";
 
 const SHA256_BYTES = 32; // HMAC-SHA256 proofs (4.3)
@@ -112,7 +113,11 @@ export const syncManifestSchema = z.object({
 export const syncDocsSchema = z.object({
   type: z.literal("sync.docs"),
   seq,
-  docs: z.array(syncDocSchema),
+  docs: z
+    .array(syncDocSchema)
+    .max(protocol.maxDocumentsPerMessage)
+    // Ids compare ignoring case (5.1).
+    .refine((docs) => new Set(docs.map((doc) => foldCase(doc.id))).size === docs.length, "a repeated document id"),
 });
 
 export const syncDoneSchema = z.object({

@@ -1,4 +1,5 @@
 // How a widget option from `profiles.listWidgets` is edited.
+import { identityOf, widgetAt, type GroupView, type WidgetView } from "./groups";
 import type { WidgetInfo } from "./types";
 
 export type OptionInfo = WidgetInfo["options"][number];
@@ -25,3 +26,14 @@ export function optionControl(option: OptionInfo, stored: string | undefined): O
 export const optionInput = (choice: string): string => (choice === UNSET ? "" : choice);
 
 export const optionLabel = (key: string): string => key.charAt(0).toUpperCase() + key.slice(1);
+
+/**
+ * Whether a value typed for `started` may still be saved: the widget at its place must be the
+ * same one. `sent` holds what was saved already, which the widget may show by now.
+ */
+export function canSaveOption(started: WidgetView, groups: readonly GroupView[], key: string, sent: readonly string[]): boolean {
+  const now = widgetAt(groups, started.groupId, started.index);
+  if (!now || identityOf(now, key) !== identityOf(started, key)) return false;
+  const value = now.options[key] ?? "";
+  return value === (started.options[key] ?? "") || sent.includes(value);
+}

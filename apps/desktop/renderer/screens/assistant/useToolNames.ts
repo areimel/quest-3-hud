@@ -1,5 +1,5 @@
 // The words for tool calls: operation summaries, and the names behind the ids in their input.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useOp } from "../../data/ops";
 import type { Lookups } from "./toolText";
 
@@ -19,5 +19,6 @@ export function useToolNames(): ToolNames {
   const lists = useOp("notes.lists").data?.lists;
   const profiles = useOp("profiles.list").data?.profiles;
   const scans = useOp("catalog.list", {}).data?.scans;
-  return { summaries, lookups: { lists, profiles, scans } };
+  // One object until something in it changes, so saved messages are not drawn again.
+  return useMemo(() => ({ summaries, lookups: { lists, profiles, scans } }), [summaries, lists, profiles, scans]);
 }

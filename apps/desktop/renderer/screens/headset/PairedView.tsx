@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMutation } from "../../data/ops";
-import { relativeTime, type LinkInfo, type LinkView } from "./headsetModel";
+import { lastSyncText, type LinkInfo, type LinkView } from "./headsetModel";
 import { useNow } from "./useNow";
 import type { Pairing } from "./usePairing";
 
@@ -30,7 +30,7 @@ export function PairedView({ view, lastSyncMs, pairing }: Props) {
           </p>
           {reason && <p className="mt-1 text-live">{reason}</p>}
           <p className="mt-1 text-muted-foreground">
-            Last sync: {lastSyncMs === null ? "none since the app started" : relativeTime(lastSyncMs, now)}
+            Last sync: {lastSyncText(lastSyncMs, now)}
           </p>
           {!connected && <p className="text-muted-foreground">You can keep editing. Changes sync when it connects.</p>}
         </div>

@@ -59,13 +59,17 @@ namespace Hud.Core
         {
             // Keys are content, so no path goes past "options".
             JObject options = check.Child(widget, "options", path);
-            if (options.Count > LinkLimits.MaxOptions) check.TooMany(path, LinkLimits.MaxOptions);
-            foreach (var pair in options)
+            // A property that is null counts as absent (protocol 1).
+            var given = new List<JProperty>();
+            foreach (JProperty property in options.Properties())
+                if (property.Value.Type != JTokenType.Null) given.Add(property);
+            if (given.Count > LinkLimits.MaxOptions) check.TooMany(path, LinkLimits.MaxOptions);
+            foreach (JProperty pair in given)
             {
-                if (pair.Key.Length == 0) check.Invalid(path, "an option key is empty");
-                else if (pair.Key.Length > LinkLimits.MaxOptionKeyLength) check.TooLong(path, LinkLimits.MaxOptionKeyLength);
+                if (pair.Name.Length == 0) check.Invalid(path, "an option key is empty");
+                else if (pair.Name.Length > LinkLimits.MaxOptionKeyLength) check.TooLong(path, LinkLimits.MaxOptionKeyLength);
                 string value = check.TextOf(pair.Value, path, LinkLimits.MaxOptionValueLength);
-                if (placement.Widget != NotesWidget || pair.Key != PageOption) placement.Options[pair.Key] = value;
+                if (placement.Widget != NotesWidget || pair.Name != PageOption) placement.Options[pair.Name] = value;
             }
         }
 

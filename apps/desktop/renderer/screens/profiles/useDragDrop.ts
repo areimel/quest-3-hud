@@ -7,7 +7,8 @@ import {
 import { SECTION_IDS } from "@quest3hud/schema/contract";
 import { toast } from "sonner";
 import { invokeOp } from "../../data/ops";
-import { dropCommand, fitSubject, needsFit } from "./dropModel";
+import { useLatest } from "../../hooks/useLatest";
+import { dropCommand, fitSubject, needsFit, stillHeld } from "./dropModel";
 import { createFitCache, type Fit } from "./fitCache";
 import { pickTarget } from "./geometry";
 import type { GroupView } from "./groups";
@@ -46,6 +47,7 @@ export function useDragDrop(
   const [cache] = useState(() => createFitCache((question) => invokeOp("profiles.checkFit", question)));
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const seen = useRef(layout);
+  const shown = useLatest(groups);
 
   useEffect(() => {
     if (seen.current !== layout) {
@@ -71,8 +73,6 @@ export function useDragDrop(
   }, [source, layout, profileId, cache]);
 
   async function drop(held: DragSource, target: DropTarget): Promise<void> {
-    const command = dropCommand(profileId, held, target, groups);
-    if (!command) return;
     if (needsFit(held, target)) {
       try {
         const fit = await cache.get({ profileId, section: target.section, ...fitSubject(held) });
@@ -84,7 +84,13 @@ export function useDragDrop(
         // The operation checks again and says why.
       }
     }
-    await apply(command);
+    // The headset may have changed the layout since the drag began.
+    if (!stillHeld(held, shown.current)) {
+      toast.error("The layout changed, so nothing was moved.", { id: "layout-changed" });
+      return;
+    }
+    const command = dropCommand(profileId, held, target, shown.current);
+    if (command) await apply(command);
   }
 
   const end = () => {

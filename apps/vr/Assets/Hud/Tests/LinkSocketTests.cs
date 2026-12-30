@@ -83,6 +83,21 @@ namespace Hud.Tests
 
         [TestCase(true)]
         [TestCase(false)]
+        public void Frame_lengths_of_every_size_can_follow_each_other(bool managed)
+        {
+            Open(LinkTransports.Create(managed));
+
+            // Long, then short: nothing of an earlier header may count towards a later one.
+            foreach (var size in new[] { 70000, 200, 5, 300, 0, 1 })
+            {
+                var message = new string('x', size);
+                WriteFrame(Text, true, Encoding.UTF8.GetBytes(message));
+                Assert.AreEqual(message, Next().Text);
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
         public void An_oversized_message_closes_the_link(bool managed)
         {
             Open(managed ? (ILinkTransport)new LinkSocket(maxMessageBytes: 4096)

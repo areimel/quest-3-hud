@@ -253,6 +253,10 @@ describe("who may connect", () => {
     expect(localAddresses({ lo: interfaces["lo"], usb0: interfaces["usb0"] }, undefined)).toEqual([
       "169.254.3.3",
     ]);
-    expect(localAddresses({ lo: interfaces["lo"] }, undefined)).toEqual(["127.0.0.1"]);
+    // Loopback is not an address a headset can reach: offline means none, unless asked for.
+    expect(localAddresses({ lo: interfaces["lo"] }, undefined)).toEqual([]);
+    expect(localAddresses({ lo: interfaces["lo"] }, undefined, { includeInternal: true })).toEqual([
+      "127.0.0.1",
+    ]);
   });
 });

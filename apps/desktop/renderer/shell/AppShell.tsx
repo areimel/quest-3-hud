@@ -7,7 +7,9 @@ import { useTheme } from "../hooks/useTheme";
 import { SCREENS } from "../screens/registry";
 import { AppSidebar } from "./AppSidebar";
 import { CommandPalette } from "./CommandPalette";
+import { ConfirmNotices } from "./ConfirmNotices";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { NavigationSeq } from "./navigation";
 import { ServiceBanner } from "./ServiceBanner";
 import { TitleBar } from "./TitleBar";
 import { useShell } from "./useShell";
@@ -31,12 +33,15 @@ export function AppShell() {
           <main className="min-w-0 flex-1 overflow-y-auto">
             <ErrorBoundary resetKey={screen.id} onHome={() => navigate(SCREENS[0].id)}>
               <Suspense fallback={<Skeleton className="m-8 h-40" />}>
-                <Component itemId={route.itemId} navigate={navigate} />
+                <NavigationSeq value={route.seq}>
+                  <Component itemId={route.itemId} navigate={navigate} />
+                </NavigationSeq>
               </Suspense>
             </ErrorBoundary>
           </main>
         </div>
       </div>
+      <ConfirmNotices navigate={navigate} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onRun={run} />
       <Toaster theme={resolved} position="bottom-right" />
     </TooltipProvider>

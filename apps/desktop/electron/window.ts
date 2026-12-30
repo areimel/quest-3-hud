@@ -1,11 +1,13 @@
-import { BrowserWindow, app, nativeTheme, screen, session } from "electron";
+import { BrowserWindow, app, dialog, nativeTheme, screen, session } from "electron";
 import { join } from "node:path";
 import { brand } from "../shared/brand";
 import { WINDOW_BG, resolveMode } from "../shared/settings";
 import { appUrl } from "./features/appProtocol";
 import type { WindowFrameState } from "../shared/ipc/app";
+import { devServerUrl } from "./devServer";
 import { emit } from "./ipc/handle";
 import { log } from "./features/logger";
+import { createRendererRecovery } from "./rendererRecovery";
 import { getSettings, onSettingsChanged } from "./store/settings";
 import { fitToDisplays, loadWindowState, trackWindowState, type WindowState } from "./store/windowState";
 
@@ -15,6 +17,13 @@ const DEFAULT_SIZE = { width: 1200, height: 780 };
 let win: BrowserWindow | null = null;
 let quitting = false;                 // the app is going down; let close through
 let opener: (() => void) | null = null;   // set by main.ts: opens the main window again after it was closed
+const recovery = createRendererRecovery();
+
+export interface WindowOptions {
+  canHideToTray: () => boolean;
+  /** The page is gone (window closed or its process died); the next one announces itself again. */
+  onRendererGone?: () => void;
+}
 
 export function getWindow(): BrowserWindow | null {
   return win && !win.isDestroyed() ? win : null;
@@ -64,7 +73,42 @@ function followTheme(w: BrowserWindow): void {
   w.once("closed", () => { offSettings(); nativeTheme.removeListener("updated", paint); });
 }
 
-export function createWindow(opts: { canHideToTray: () => boolean; onClosed?: () => void }): BrowserWindow {
+function loadPage(w: BrowserWindow): void {
+  // The built renderer is served from the app scheme (registerAppProtocol), never from file://.
+  void w.loadURL(devServerUrl(app.isPackaged) ?? appUrl());
+}
+
+/** The window is frameless and the page draws its controls, so a dead page must be replaced. */
+function recoverRenderer(w: BrowserWindow, reason: string, opts: WindowOptions): void {
+  if (quitting || w.isDestroyed()) return;
+  const action = recovery.next(reason, Date.now());
+  if (action === "ignore") return;
+  opts.onRendererGone?.();
+  if (action === "reload") {
+    loadPage(w);
+  } else if (action === "recreate") {
+    replaceWindow(w, opts);
+  } else {
+    void dialog.showMessageBox({
+      type: "error", buttons: ["Try again", "Quit"], defaultId: 0, cancelId: 1,
+      message: `${brand.name} keeps crashing`,
+      detail: `The window's process stopped repeatedly (${reason}). The log has the details.`,
+    }).then(({ response }) => {
+      if (response === 1) { app.quit(); return; }
+      recovery.reset();
+      if (!w.isDestroyed()) replaceWindow(w, opts);
+    });
+  }
+}
+
+/** The new window first: destroying the only one would quit the app. */
+function replaceWindow(old: BrowserWindow, opts: WindowOptions): void {
+  createWindow(opts, !old.isVisible());
+  old.destroy();
+}
+
+/** `hidden`: the window it replaces was in the tray, so this one stays there. */
+export function createWindow(opts: WindowOptions, hidden = false): BrowserWindow {
   nativeTheme.themeSource = getSettings().mode;
 
   const override = boundsOverride();
@@ -98,9 +142,12 @@ export function createWindow(opts: { canHideToTray: () => boolean; onClosed?: ()
   if (state.maximized && !override) w.maximize();
   if (!override) trackWindowState(w);
 
-  w.once("ready-to-show", () => w.show());
+  w.once("ready-to-show", () => { if (!hidden) w.show(); });
   w.webContents.once("did-fail-load", (_e, code, desc) => { log.error("window", `Renderer failed to load: ${desc} (${code})`); w.show(); });
-  w.webContents.on("render-process-gone", (_e, d) => { log.error("window", `Renderer process gone: ${d.reason}`); });
+  w.webContents.on("render-process-gone", (_e, d) => {
+    log.error("window", `Renderer process gone: ${d.reason}`);
+    setImmediate(() => recoverRenderer(w, d.reason, opts));   // not from inside the event
+  });
 
   followTheme(w);
 
@@ -110,11 +157,10 @@ export function createWindow(opts: { canHideToTray: () => boolean; onClosed?: ()
   });
   w.on("closed", () => {
     if (win === w) win = null;
-    opts.onClosed?.();
+    if (!win) opts.onRendererGone?.();   // not when a replacement is already open
   });
 
-  // The built renderer is served from the app scheme (registerAppProtocol), never from file://.
-  void w.loadURL(process.env.VITE_DEV_SERVER_URL ?? appUrl());
+  loadPage(w);
   return w;
 }
 

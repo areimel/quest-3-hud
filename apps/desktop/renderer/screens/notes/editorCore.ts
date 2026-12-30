@@ -3,7 +3,7 @@
 // Stored lines are taken back in once nothing is waiting. Pure: the operations are passed in.
 import type { NoteLine } from "@quest3hud/schema/documents/notes";
 import { joined } from "@quest3hud/schema/text";
-import { findLine, reconcile, storedIndex, toRow, type NewKey, type Row } from "./rows.ts";
+import { alike, findLine, reconcile, storedIndex, toRow, type NewKey, type Row } from "./rows.ts";
 
 /** Each resolves undefined (or false) when it could not be done; the message is already shown. */
 export interface LineApi {
@@ -61,11 +61,15 @@ export function createEditor({ lines, api, maxLines, maxLength, newKey }: Editor
   const replace = (key: string, patch: Partial<Row>): void =>
     show(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
-  /** Sends a change to a stored line, found again by what it held before the change. */
+  /** Whether no other stored row reads the same as this one. */
+  const unique = (line: Row): boolean => !rows.some((row) => row.saved && row.key !== line.key && alike(row, line));
+
+  /** Sends a change to a stored line, found again by what it held before; skipped if that is unsure. */
   function sendFor(before: Row, job: (index: number, fresh: readonly NoteLine[]) => Promise<unknown> | undefined): void {
     const hint = storedIndex(rows, before.key);
+    const only = unique(before);
     send((fresh) => {
-      const index = findLine(fresh, before, hint);
+      const index = findLine(fresh, before, hint, only);
       return index < 0 ? undefined : job(index, fresh);
     });
   }
@@ -75,8 +79,9 @@ export function createEditor({ lines, api, maxLines, maxLength, newKey }: Editor
     const row = rows[at]!;
     const previous = rows.slice(0, at).findLast((other) => other.saved);
     const hint = storedIndex(rows, key);
+    const only = previous !== undefined && unique(previous);
     send((fresh) => {
-      const found = previous ? findLine(fresh, previous, hint - 1) : -1;
+      const found = previous ? findLine(fresh, previous, hint - 1, only) : -1;
       return api.add(found >= 0 ? found + 1 : Math.min(hint, fresh.length), row.text, row.isCheckbox);
     });
   }

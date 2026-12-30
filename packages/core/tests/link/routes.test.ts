@@ -1,4 +1,5 @@
 import { request as httpRequest } from "node:http";
+import { setTimeout as sleep } from "node:timers/promises";
 import { protocol } from "@quest3hud/schema/contract";
 import {
   deriveDescriberKey,
@@ -8,6 +9,7 @@ import {
 } from "@quest3hud/schema/link/crypto";
 import { signHttpRequest } from "@quest3hud/schema/link/httpSign";
 import { afterEach, describe, expect, it } from "vitest";
+import { withStoreLock } from "../../src/ops/context.ts";
 import { jpeg, scan } from "../store/fixtures.ts";
 import { HS, linkFixtures } from "./fixtures.ts";
 
@@ -146,6 +148,51 @@ describe("picture routes", () => {
     const reply = await get();
     expect(reply.status).toBe(200);
     expect(new Uint8Array(reply.body)).toEqual(picture);
+  });
+
+  it("serves no picture of a scan that is not live", async () => {
+    const { put, get, store } = await withScan();
+    await store.pictures.write("ghost", picture);
+    expect((await get("/v1/scans/ghost/picture")).status).toBe(404);
+    expect((await put(picture)).status).toBe(204);
+    // A file that outlived its scan, as an upload racing a delete used to leave it.
+    await store.documents.commit([{ id: "scan/abc", deleted: true }]);
+    await store.pictures.write("abc", picture);
+    expect((await get()).status).toBe(404);
+  });
+
+  it("keeps no picture of a scan deleted while its upload was being stored", async () => {
+    const { put, store, stored } = await withScan();
+    const write = store.pictures.write;
+    let deleted: Promise<unknown> = Promise.resolve();
+    store.pictures.write = async (scanId, data) => {
+      // As the delete operation does it: under the store lock.
+      deleted = withStoreLock(store.documents, () =>
+        store.documents.commit([{ id: "scan/abc", deleted: true }]),
+      );
+      await sleep(50);
+      return write(scanId, data);
+    };
+    await put(picture);
+    await deleted;
+    expect(stored.length).toBeLessThanOrEqual(1);
+    expect(await store.pictures.info("abc")).toBeNull();
+  });
+
+  it("refuses an upload whose scan is deleted before it is stored", async () => {
+    const { put, store, stored } = await withScan();
+    let release = () => {};
+    const held = withStoreLock(store.documents, async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await store.documents.commit([{ id: "scan/abc", deleted: true }]);
+    });
+    const reply = put(picture);
+    await sleep(50);
+    release();
+    await held;
+    expect((await reply).status).toBe(404);
+    expect(stored).toEqual([]);
+    expect(await store.pictures.info("abc")).toBeNull();
   });
 
   it("refuses bad signatures, replays, a wrong clock and strangers", async () => {

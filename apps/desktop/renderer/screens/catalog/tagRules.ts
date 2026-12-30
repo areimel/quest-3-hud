@@ -35,3 +35,7 @@ export function suggestTags(typed: string, inUse: readonly string[], current: re
   const needle = lowerInvariant(typed.trim());
   return inUse.filter((tag) => !current.includes(tag) && tag.includes(needle)).slice(0, max);
 }
+
+/** Leaving the field keeps a half-typed tag, unless a suggestion is being picked or only the window lost focus. */
+export const commitsOnBlur = ({ toSuggestion, stillActive }: { toSuggestion: boolean; stillActive: boolean }): boolean =>
+  !toSuggestion && !stillActive;

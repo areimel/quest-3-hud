@@ -72,6 +72,12 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
     changed();
   }
 
+  /** Whether the stored pairing is still the one this peer proved. */
+  async function samePairing({ deviceId, deviceSecret }: Peer): Promise<boolean> {
+    const stored = await devices.revealDeviceSecret(deviceId);
+    return stored !== null && constantTimeEqual(stored, deviceSecret);
+  }
+
   function unpairLive(): void {
     live?.connection.send({ type: "unpair" });
     drop(live, CLOSE_CODES.unpaired);
@@ -103,13 +109,10 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
       const name = flat(peer.deviceName, limits.deviceNameMaxLength) || "Headset";
       // The proof was checked before this turn in the queue. If the headset was forgotten or paired
       // again in between, the secret it proved is no longer the stored one, and it must not get in.
-      if (mode === "resume") {
-        const stored = await devices.revealDeviceSecret(deviceId);
-        if (!stored || !constantTimeEqual(stored, peer.deviceSecret)) {
-          connection.fail("unknown-device");
-          const refused: LinkPeerHandler = { receive: async () => {}, closed: () => {} };
-          return refused;
-        }
+      if (mode === "resume" && !(await samePairing(peer))) {
+        connection.fail("unknown-device");
+        const refused: LinkPeerHandler = { receive: async () => {}, closed: () => {} };
+        return refused;
       }
       if (live && live.deviceId !== deviceId) unpairLive();
       else drop(live, CLOSE_CODES.replaced);
@@ -138,10 +141,14 @@ export function createHub<D extends DocumentStore, P extends ScanPictureFiles>(d
         log,
         headsetId: deviceId,
         onStatus: (report) => onSyncStatus(link, report),
-        // Forget on this side too (3.5).
+        // Forget on this side too (3.5), also when this link has ended in the meantime; a link
+        // of an earlier pairing leaves the newer one alone.
         onUnpair: () =>
           changes(async () => {
-            if (live === link) await devices.remove();
+            if (!(await samePairing(peer))) return;
+            await devices.remove();
+            rejected = [];
+            changed();
           }),
       });
       link.session.start();

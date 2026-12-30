@@ -4,16 +4,23 @@ import { toast } from "sonner";
 import type { OpError } from "@quest3hud/core/ops/errors";
 import { invokeOp } from "../../data/ops";
 import { isRunning, newTurn, reduceTurn, type Turn, type TurnAction } from "./chatModel";
+import { pendingConfirms } from "./confirmModel";
 
 let turns: ReadonlyMap<string, Turn> = new Map();
+/** The chat on screen now; null when none is. */
+let shown: string | null = null;
 const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of [...listeners]) listener();
+}
 
 function set(threadId: string, turn: Turn | null): void {
   const next = new Map(turns);
   if (turn) next.set(threadId, turn);
   else next.delete(threadId);
   turns = next;
-  for (const listener of [...listeners]) listener();
+  notify();
 }
 
 function dispatch(threadId: string, action: TurnAction): void {
@@ -27,6 +34,17 @@ const subscribe = (listener: () => void): (() => void) => {
 };
 
 export const useTurns = (): ReadonlyMap<string, Turn> => useSyncExternalStore(subscribe, () => turns);
+
+/** Changes only when the answer does, not with each streamed token. */
+export const useIsAsking = (): boolean => useSyncExternalStore(subscribe, () => pendingConfirms(turns).length > 0);
+
+export const useShownThread = (): string | null => useSyncExternalStore(subscribe, () => shown);
+
+export function setShownThread(threadId: string | null): void {
+  if (shown === threadId) return;
+  shown = threadId;
+  notify();
+}
 
 export async function sendMessage(threadId: string, text: string): Promise<void> {
   if (isRunning(turns.get(threadId))) return;

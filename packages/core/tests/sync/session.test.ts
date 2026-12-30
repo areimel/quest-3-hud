@@ -45,6 +45,22 @@ describe("connecting", () => {
     expect(hud.of("sync.docs")).toHaveLength(1);
   });
 
+  it("sends an edit made with a wrong clock under a revision the headset accepts", async () => {
+    const hud = await link();
+    stores.clock.time = START + 3_600_000;
+    await hud.store.documents.commit([
+      { id: "notes/refused", body: list("refused") },
+      { id: "notes/shared", body: list("shared") },
+    ]);
+    const shared = (await hud.store.documents.get("notes/shared"))!.rev;
+    stores.clock.time = START;
+    await hud.connect({ "notes/refused": rev(START - 1), "notes/shared": shared });
+
+    expect(hud.sentDocs().map((doc) => [doc.id, doc.rev.t])).toEqual([["notes/refused", START]]);
+    expect(hud.of("sync.manifest")[0]!.docs["notes/refused"]!.t).toBe(START);
+    expect(hud.of("sync.manifest")[0]!.docs["notes/shared"]).toEqual(shared);
+  });
+
   it("drops the placeholder lists once, after the first complete sync", async () => {
     const hud = await link();
     const placeholders = await listIds(hud);
@@ -190,6 +206,26 @@ describe("live changes", () => {
 
     await hud.store.documents.commit([{ id: "notes/a", body: list("a", "fixed") }]);
     await vi.advanceTimersByTimeAsync(COALESCE_MS);
+    expect(hud.statuses.at(-1)!.rejected).toEqual([]);
+  });
+
+  it("forgets a refusal once a newer version from the headset is applied", async () => {
+    const hud = await link();
+    await hud.connect();
+    await hud.store.documents.commit([{ id: "notes/a", body: list("a") }]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS);
+    const [sent] = hud.sentDocs();
+    await hud.receive({
+      type: "sync.reject",
+      seq: 1,
+      docs: [{ id: sent!.id, rev: sent!.rev, code: "limit", message: "lines: more than 30" }],
+    });
+    await hud.receive({ type: "sync.ack", seq: 1 });
+    expect(hud.statuses.at(-1)!.rejected).toHaveLength(1);
+
+    await hud.docs([listDoc("a", START - 10)]);
+    expect(hud.statuses.at(-1)!.rejected).toHaveLength(1);
+    await hud.docs([listDoc("a", START + 10)]);
     expect(hud.statuses.at(-1)!.rejected).toEqual([]);
   });
 
