@@ -43,6 +43,9 @@ namespace Hud.Core
             if (order.Count == 0) Add(new Profile { Id = "default", Name = "Default" });
         }
 
+        /// <summary>A profile was saved, reset or deleted, whoever did it.</summary>
+        public event Action Changed;
+
         public IReadOnlyList<string> Ids { get { return order; } }
 
         /// <summary>What could not be read while loading. Those files are left where they are.</summary>
@@ -70,9 +73,9 @@ namespace Hud.Core
             if (p == null || !IsSafeId(p.Id)) return false;
             p.Normalise();
             Add(p);
-            if (userDir == null) return true;
-            string path = PathFor(p.Id);
-            return KeepOriginal(path) && HudJson.TryWriteFile(path, p);
+            bool written = userDir == null || (KeepOriginal(PathFor(p.Id)) && HudJson.TryWriteFile(PathFor(p.Id), p));
+            Changed?.Invoke();
+            return written;
         }
 
         /// <summary>Restores a shipped profile's original arrangement. False for wearer-made profiles.</summary>
@@ -84,6 +87,7 @@ namespace Hud.Core
             p.Normalise();
             profiles[p.Id] = p;
             DeleteFile(p.Id);
+            Changed?.Invoke();
             return true;
         }
 
@@ -97,6 +101,7 @@ namespace Hud.Core
             // Not on disk, so it must not stay in the list either.
             profiles.Remove(copy.Id);
             order.Remove(copy.Id);
+            Changed?.Invoke();
             return null;
         }
 
@@ -116,6 +121,7 @@ namespace Hud.Core
             profiles.Remove(key);
             order.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
             DeleteFile(key);
+            Changed?.Invoke();
             return true;
         }
 

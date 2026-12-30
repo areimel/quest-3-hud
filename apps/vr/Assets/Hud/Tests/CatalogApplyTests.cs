@@ -149,10 +149,29 @@ namespace Hud.Tests
             Assert.IsEmpty(catalog.Entries);
         }
 
+        // The smallest bytes that declare a size: start of image, an application segment to skip, a frame header.
+        private static byte[] Jpeg(int width, int height)
+        {
+            return new byte[]
+            {
+                0xFF, 0xD8,
+                0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00,
+                0xFF, 0xC0, 0x00, 0x0B, 0x08,
+                (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width,
+                0x01, 0x01, 0x11, 0x00,
+                0xFF, 0xD9,
+            };
+        }
+
         [Test]
         public void IsPicture_WantsAJpegOfAllowedSize()
         {
-            Assert.IsTrue(ScanCatalogStore.IsPicture(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }));
+            Assert.IsTrue(ScanCatalogStore.IsPicture(Jpeg(640, 480)));
+            Assert.IsTrue(ScanCatalogStore.IsPicture(Jpeg(ScanCatalogStore.MaxPictureSide, 1)));
+            Assert.IsFalse(ScanCatalogStore.IsPicture(Jpeg(ScanCatalogStore.MaxPictureSide + 1, 480)), "too wide");
+            Assert.IsFalse(ScanCatalogStore.IsPicture(Jpeg(640, 60000)), "too tall");
+            Assert.IsFalse(ScanCatalogStore.IsPicture(Jpeg(0, 480)), "no width");
+            Assert.IsFalse(ScanCatalogStore.IsPicture(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }), "no frame header");
             Assert.IsFalse(ScanCatalogStore.IsPicture(null));
             Assert.IsFalse(ScanCatalogStore.IsPicture(new byte[] { 0x89, 0x50, 0x4E, 0x47 }));
             var large = new byte[LinkProtocol.MaxPictureBytes + 1];

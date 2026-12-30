@@ -27,6 +27,9 @@ namespace Hud
             get { return Overflowed ? "" : Encoding.UTF8.GetString(received.GetBuffer(), 0, (int)received.Length); }
         }
 
+        /// <summary>A copy of the reply; null when it was too large.</summary>
+        public byte[] Bytes { get { return Overflowed ? null : received.ToArray(); } }
+
         // Returning false aborts the request.
         protected override bool ReceiveData(byte[] data, int dataLength)
         {

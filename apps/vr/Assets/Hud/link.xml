@@ -1,4 +1,9 @@
 <linker>
   <!-- Hud.Core types are created by Newtonsoft JSON through reflection; keep them from being stripped. -->
   <assembly fullname="Hud.Core" preserve="all"/>
+  <!-- Rfc2898DeriveBytes, which makes the key of a typed pairing code, may look its hash up by name. -->
+  <assembly fullname="mscorlib">
+    <type fullname="System.Security.Cryptography.HMACSHA256" preserve="all"/>
+    <type fullname="System.Security.Cryptography.SHA256Managed" preserve="all"/>
+  </assembly>
 </linker>

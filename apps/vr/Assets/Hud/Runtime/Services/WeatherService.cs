@@ -77,6 +77,22 @@ namespace Hud
             Invalidate();
         }
 
+        /// <summary>Takes the place and unit from the paired PC. The forecast is kept if neither changed.</summary>
+        public void Apply(WeatherSettings incoming)
+        {
+            if (incoming == null) return;
+            var settings = app.State.Weather;
+            bool same = settings.Unit == incoming.Unit && settings.HasLocation == incoming.HasLocation
+                && settings.Latitude == incoming.Latitude && settings.Longitude == incoming.Longitude;
+            settings.PlaceName = incoming.PlaceName;
+            settings.Latitude = incoming.Latitude;
+            settings.Longitude = incoming.Longitude;
+            settings.HasLocation = incoming.HasLocation;
+            settings.Unit = incoming.Unit;
+            if (same) app.MarkStateDirty();
+            else Invalidate();
+        }
+
         /// <summary>Opens the keyboard; what is typed starts a search.</summary>
         public void AskForPlace()
         {

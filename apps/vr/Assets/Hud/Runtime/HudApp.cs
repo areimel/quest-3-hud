@@ -35,6 +35,18 @@ namespace Hud
         /// <summary>Raised after the widgets have been rebuilt.</summary>
         public event Action Rebuilt;
 
+        /// <summary>Raised when shared content was changed and will be saved.</summary>
+        public event Action StateMarked;
+
+        /// <summary>Raised after saving when the app is paused (true), and when it resumes (false).</summary>
+        public event Action<bool> PauseChanged;
+
+        /// <summary>The link to the PC.</summary>
+        public LinkService Link { get { return Services != null ? Services.Get<LinkService>() : null; } }
+
+        /// <summary>Shared content or a layout is newer in memory than on disk.</summary>
+        public bool HasUnsavedChanges { get { return stateDirty || unsavedProfile != null; } }
+
         /// <summary>How many widgets are currently on screen.</summary>
         public int WidgetCount { get { return widgets != null ? widgets.Count : 0; } }
 
@@ -98,7 +110,7 @@ namespace Hud
             }
 
             if (stateDirty && Time.unscaledTime >= saveAt) Flush();
-            if (unsavedProfile != null && Time.unscaledTime >= profileSaveAt) SaveProfile(unsavedProfile);
+            if (unsavedProfile != null && Time.unscaledTime >= profileSaveAt) RetryProfile();
         }
 
         void OnApplicationPause(bool paused)
@@ -106,9 +118,10 @@ namespace Hud
             if (paused)
             {
                 Flush();
-                if (unsavedProfile != null) SaveProfile(unsavedProfile);
+                if (unsavedProfile != null) RetryProfile();
             }
             else nextTick = 0f;
+            PauseChanged?.Invoke(paused);
         }
 
         void OnApplicationQuit() { Flush(); }
@@ -120,6 +133,7 @@ namespace Hud
         {
             if (!stateDirty) saveAt = Time.unscaledTime + SaveDelaySeconds;
             stateDirty = true;
+            StateMarked?.Invoke();
         }
 
         /// <summary>Saves the layout now. A failed save is reported once and retried, like shared content.</summary>
@@ -139,6 +153,13 @@ namespace Hud
             }
             unsavedProfile = profile;
             profileSaveAt = Time.unscaledTime + SaveRetrySeconds;
+        }
+
+        void RetryProfile()
+        {
+            // Reset, deleted or replaced from the PC since: writing the old layout would undo that.
+            if (!ReferenceEquals(Profiles.Get(unsavedProfile.Id), unsavedProfile)) unsavedProfile = null;
+            else SaveProfile(unsavedProfile);
         }
 
         void Flush()
@@ -163,6 +184,15 @@ namespace Hud
             Rig.Apply(Active.Follow);
             Rebuild(true);
             if (Edit == null || !Edit.IsActive) Alerts.Notify(Active.Name);
+        }
+
+        /// <summary>Shows the active profile again after the store was given another version of it.</summary>
+        public void ReloadActiveProfile()
+        {
+            Active = Profiles.Get(State.ActiveProfileId);
+            State.ActiveProfileId = Active.Id;
+            Rig.Apply(Active.Follow);
+            Rebuild();
         }
 
         public void SetTheme(string themeId)

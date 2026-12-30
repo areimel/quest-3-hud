@@ -209,8 +209,12 @@ namespace Hud.Core
         public static bool IsPicture(byte[] jpeg)
         {
             return jpeg != null && jpeg.Length >= 3 && jpeg.Length <= LinkProtocol.MaxPictureBytes
-                && jpeg[0] == 0xFF && jpeg[1] == 0xD8 && jpeg[2] == 0xFF;
+                && jpeg[0] == 0xFF && jpeg[1] == 0xD8 && jpeg[2] == 0xFF
+                && JpegSize.Fits(jpeg, MaxPictureSide);
         }
+
+        /// <summary>The longest side, in pixels, of a picture taken from the PC. Scan crops are far smaller.</summary>
+        public const int MaxPictureSide = 2048;
 
         /// <summary>The entry's picture file, or null if there is none or it cannot be read.</summary>
         public byte[] ReadImage(ScanEntry entry)

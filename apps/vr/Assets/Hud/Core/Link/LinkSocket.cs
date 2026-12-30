@@ -237,7 +237,8 @@ namespace Hud.Core
                 }
 
                 message.SetLength(0);
-                while (Volatile.Read(ref unreadChars) > MaxUnreadChars)
+                // Counted as well as measured, so a flood of tiny messages cannot grow the queue unbounded.
+                while (Volatile.Read(ref unreadChars) > MaxUnreadChars || inbox.Count >= MaxQueuedMessages)
                     await Task.Delay(10, token).ConfigureAwait(false);
                 Interlocked.Add(ref unreadChars, text.Length);
                 inbox.Enqueue(TransportEvent.Message(text));

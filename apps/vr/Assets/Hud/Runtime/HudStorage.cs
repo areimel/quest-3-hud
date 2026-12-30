@@ -14,6 +14,13 @@ namespace Hud
         /// <summary>The description server's API key, kept apart from state.json, in <see cref="PrivateDir"/>.</summary>
         public static string SecretsPath { get { return Path.Combine(PrivateDir, "scan-secrets.json"); } }
 
+        /// <summary>The paired PC and the secret shared with it.</summary>
+        static string PairingPath { get { return Path.Combine(PrivateDir, "pairing.json"); } }
+        /// <summary>The revision of every synced document.</summary>
+        static string SyncIndexPath { get { return Path.Combine(PrivateDir, "sync.json"); } }
+        /// <summary>Scan pictures still to be fetched from the PC.</summary>
+        static string LackingPicturesPath { get { return Path.Combine(PrivateDir, "sync-pictures.json"); } }
+
         static string privateDir;
 
         /// <summary>
@@ -53,11 +60,23 @@ namespace Hud
             return new ProfileStore(ShippedJson("hud/profiles"), ProfilesDir, message => Debug.LogWarning("[HUD] " + message));
         }
 
+        /// <summary>
+        /// The shipped arrangements, by which the link tells an untouched profile from an edited one.
+        /// </summary>
+        public static ShippedProfiles LoadShippedProfiles() { return new ShippedProfiles(ShippedJson("hud/profiles")); }
+
+        /// <summary>
+        /// True when the last <see cref="LoadState"/> found no readable file, so its content is new rather
+        /// than the wearer's.
+        /// </summary>
+        public static bool StateWasLost { get; private set; }
+
         public static AppState LoadState()
         {
             AppState state;
             string error;
-            if (!HudJson.TryReadFile(StatePath, out state, out error))
+            StateWasLost = !HudJson.TryReadFile(StatePath, out state, out error);
+            if (StateWasLost)
             {
                 KeepUnreadableState(error);
                 state = new AppState();
@@ -100,6 +119,64 @@ namespace Hud
         }
 
         public static bool SaveSecrets(ScanSecrets secrets) { return HudJson.TryWriteFile(SecretsPath, secrets); }
+
+        /// <summary>Null when this headset is not paired. Never logs why reading failed, like the key.</summary>
+        public static PairingRecord LoadPairing()
+        {
+            PairingRecord record;
+            if (HudJson.TryReadFile(PairingPath, out record))
+            {
+                record.Normalise();
+                if (record.IsValid) return record;
+            }
+            if (File.Exists(PairingPath)) Debug.LogWarning("[HUD] pairing.json holds no usable pairing.");
+            return null;
+        }
+
+        public static bool SavePairing(PairingRecord record) { return HudJson.TryWriteFile(PairingPath, record); }
+
+        public static bool DeletePairing()
+        {
+            try
+            {
+                // The temporary file first, or an interrupted delete could bring the pairing back.
+                File.Delete(PairingPath + HudJson.TempSuffix);
+                File.Delete(PairingPath);
+                return true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            // At least the secret must go.
+            return SavePairing(new PairingRecord());
+        }
+
+        /// <param name="index">Never null; a new one unless the file could be read.</param>
+        public static StoredIndex LoadSyncIndex(out SyncIndex index)
+        {
+            var found = StoredIndex.Read;
+            if (!HudJson.TryReadFile(SyncIndexPath, out index))
+            {
+                bool exists = File.Exists(SyncIndexPath) || File.Exists(SyncIndexPath + HudJson.TempSuffix);
+                found = exists ? StoredIndex.Unreadable : StoredIndex.Missing;
+                if (exists) Debug.LogWarning("[HUD] Could not read sync.json.");
+                index = new SyncIndex();
+            }
+            index.Normalise();
+            return found;
+        }
+
+        public static bool SaveSyncIndex(SyncIndex index) { return HudJson.TryWriteFile(SyncIndexPath, index); }
+
+        public static Dictionary<string, ScanPictureInfo> LoadLackingPictures()
+        {
+            Dictionary<string, ScanPictureInfo> lacking;
+            return HudJson.TryReadFile(LackingPicturesPath, out lacking) ? lacking : null;
+        }
+
+        public static bool SaveLackingPictures(Dictionary<string, ScanPictureInfo> lacking)
+        {
+            return HudJson.TryWriteFile(LackingPicturesPath, lacking);
+        }
 
         /// <summary>Shipped JSON files in name order; a numeric prefix on the file name sets the order.</summary>
         static IEnumerable<string> ShippedJson(string folder)
