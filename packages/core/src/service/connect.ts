@@ -10,6 +10,7 @@ import { readHostFile } from "./lock.ts";
 import { resolvePaths } from "./paths.ts";
 import type { ServicePaths } from "./paths.ts";
 import { connectSocket } from "./socket-client.ts";
+import type { SocketClient } from "./socket-client.ts";
 
 /** How to start a headless host, e.g. `hud service`. It inherits this environment. */
 export interface SpawnCommand {
@@ -20,15 +21,19 @@ export interface SpawnCommand {
 
 export type ConnectOptions = { paths?: ServicePaths; timeoutMs?: number } & (
   | /** Host in this process when nothing else does: the desktop app and `hud service`. */
-  (Omit<StartHostOptions, "paths"> & { spawn?: never })
+  (Omit<StartHostOptions, "paths"> & {
+      spawn?: never;
+      /** Ask a running host that cannot encrypt to close, and host in its place. */
+      preferHost?: boolean;
+    })
   | /** Never host here; start a detached host: the CLI and the MCP server. */
-  { spawn: SpawnCommand; createContext?: never }
+  { spawn: SpawnCommand; createContext?: never; preferHost?: never }
 );
 
 /** A client of the running host, or null when none answers. */
 export async function connectToHost(
   paths: ServicePaths = resolvePaths(),
-): Promise<ServiceClient | null> {
+): Promise<SocketClient | null> {
   // The host may have been started with another XDG_RUNTIME_DIR, or none.
   const recorded = readHostFile(paths.hostFile);
   for (const socket of new Set([paths.socket, ...(recorded ? [recorded] : [])])) {
@@ -62,7 +67,13 @@ export async function connectOrHost(options: ConnectOptions): Promise<ServiceCli
 
   for (;;) {
     const client = await connectToHost(paths);
-    if (client) return client;
+    if (client) {
+      if (!options.preferHost) return client;
+      // A host that went away while being asked counts as agreeing: look again.
+      const leaving = await client.requestHandover().catch(() => true);
+      if (!leaving) return client;
+      await client.close();
+    }
     if (options.spawn) {
       child ??= startDetached(options.spawn);
       if (child.error) {

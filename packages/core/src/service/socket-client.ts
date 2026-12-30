@@ -14,6 +14,7 @@ import {
   createFrameReader,
   describeValue,
   encodeFrame,
+  handoverValue,
   invokeValue,
   protocolVersion,
   serverFrame,
@@ -25,13 +26,18 @@ interface Pending {
   onEvent?: InvokeOptions["onEvent"];
 }
 
+export interface SocketClient extends ServiceClient {
+  /** True when the host agreed and is closing. */
+  requestHandover(): Promise<boolean>;
+}
+
 const gone = () => new OpError("unavailable", "The HUD service went away.");
 
 /**
  * Connects to a host. Resolves null when none is listening there. Throws when there is one that
  * cannot be used: another protocol version, or a socket folder that is not private.
  */
-export function connectSocket(socketPath: string, helloMs = 5000): Promise<ServiceClient | null> {
+export function connectSocket(socketPath: string, helloMs = 5000): Promise<SocketClient | null> {
   if (!isPrivateDir(dirname(socketPath))) return Promise.resolve(null);
 
   const changes = createListeners<ChangeEvent>();
@@ -54,7 +60,7 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Servi
       socket.write(line);
     });
 
-  const client: ServiceClient = {
+  const client: SocketClient = {
     role: "client",
     async invoke<N extends string>(
       name: N,
@@ -75,6 +81,11 @@ export function connectSocket(socketPath: string, helloMs = 5000): Promise<Servi
       return describeValue.parse(value) as unknown as OpDescription[];
     },
     onChange: changes.add,
+    async requestHandover() {
+      const id = nextId++;
+      const value = await request({ type: "handover", id }, id);
+      return handoverValue.parse(value).accepted;
+    },
     onMutation: mutations.add,
     onLinkStatus: link.add,
     onClose: closes.add,

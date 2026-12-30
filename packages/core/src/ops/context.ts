@@ -86,6 +86,8 @@ export interface LinkStatus {
   lastSyncMs: number | null;
   /** Documents the headset refused to apply (protocol 7.5). */
   rejected: RejectedDocument[];
+  /** Why the headset cannot connect, as a sentence ready to show. */
+  problem?: string;
 }
 
 export interface LinkControl {

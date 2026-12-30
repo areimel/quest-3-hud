@@ -18,7 +18,15 @@ import type { ClientFrame, ServerFrame } from "./protocol.ts";
 /** A client that stops reading is dropped rather than buffered without end. */
 const maxUnsentBytes = 4 * maxFrameBytes;
 
-function serve(socket: Socket, service: ServiceClient, running: Set<Promise<void>>): void {
+/** Set on a host that lets another program take over: starts closing it. */
+export type Handover = (() => void) | undefined;
+
+function serve(
+  socket: Socket,
+  service: ServiceClient,
+  running: Set<Promise<void>>,
+  handover: Handover,
+): void {
   let greeted = false;
   const unsubscribe: (() => void)[] = [];
 
@@ -38,7 +46,7 @@ function serve(socket: Socket, service: ServiceClient, running: Set<Promise<void
     setTimeout(() => socket.destroy(), 500).unref();
   };
 
-  const answer = async (frame: Extract<ClientFrame, { id: number }>) => {
+  const answer = async (frame: Extract<ClientFrame, { type: "invoke" | "describe" }>) => {
     const { id } = frame;
     try {
       const value =
@@ -78,6 +86,11 @@ function serve(socket: Socket, service: ServiceClient, running: Set<Promise<void
       return;
     }
     if (!greeted) return drop({ code: "invalid", message: "Say hello first." });
+    if (frame.type === "handover") {
+      send({ type: "result", id: frame.id, ok: true, value: { accepted: !!handover } });
+      // At once, so that the sender does not connect to this host again.
+      return handover?.();
+    }
     const work = answer(frame);
     running.add(work);
     void work.finally(() => running.delete(work));
@@ -94,13 +107,13 @@ function serve(socket: Socket, service: ServiceClient, running: Set<Promise<void
   });
 }
 
-export async function listen(socketPath: string, service: ServiceClient) {
+export async function listen(socketPath: string, service: ServiceClient, handover?: Handover) {
   const sockets = new Set<Socket>();
   const running = new Set<Promise<void>>();
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    serve(socket, service, running);
+    serve(socket, service, running, handover);
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);

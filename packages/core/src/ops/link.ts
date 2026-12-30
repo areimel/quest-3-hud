@@ -1,6 +1,5 @@
 // State of the link to the headset and its port.
 import { z } from "zod";
-import type { ServerLinkStatus } from "../link/control.ts";
 import type { OpContext } from "./context.ts";
 import { headsetSchema } from "./pair.ts";
 import { defineOp, defineOps } from "./types.ts";
@@ -23,7 +22,7 @@ const linkStatusSchema = z.object({
 });
 
 const status = async (ctx: OpContext) => {
-  const current: ServerLinkStatus = await ctx.link.status();
+  const current = await ctx.link.status();
   return {
     ...current,
     rejected: current.rejected.map(({ id, code, message }) => ({ id, code, message })),

@@ -16,6 +16,8 @@ export const clientFrame = z.discriminatedUnion("type", [
   hello,
   z.object({ type: z.literal("invoke"), id, name: z.string(), input: z.unknown().optional() }),
   z.object({ type: z.literal("describe"), id }),
+  /** Asks a host that cannot encrypt to close, so that the sender can host instead. */
+  z.object({ type: z.literal("handover"), id }),
 ]);
 
 const opEvent = z.discriminatedUnion("type", [
@@ -60,6 +62,8 @@ export const serverFrame = z.discriminatedUnion("type", [
 ]);
 
 export const invokeValue = z.object({ output: z.unknown(), mutated: z.boolean() });
+
+export const handoverValue = z.object({ accepted: z.boolean() });
 
 export const describeValue = z.array(
   z.looseObject({ name: z.string(), toolName: z.string(), surfaces: z.array(z.string()) }),

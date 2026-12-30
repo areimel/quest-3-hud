@@ -6,18 +6,22 @@ import type { Duplex } from "node:stream";
 import { CLOSE_CODES, DEFAULT_PORT, limits, protocol } from "@quest3hud/schema/contract";
 import { NonceMemory } from "@quest3hud/schema/link/httpSign";
 import { WebSocketServer } from "ws";
-import type { DocumentStore, Logger, SettingsStore } from "../ops/context.ts";
+import type {
+  DocumentStore,
+  LinkControl,
+  LinkStatus,
+  Logger,
+  SettingsStore,
+} from "../ops/context.ts";
 import { readPcSettings } from "../ops/settings.ts";
 import type { DeviceStore } from "../store/devices.ts";
 import { localAddresses } from "./addresses.ts";
 import { serveLink } from "./connection.ts";
 import type { ConnectionDeps } from "./connection.ts";
 import { createLinkControl } from "./control.ts";
-import type { ServerLinkControl } from "./control.ts";
 import { serveDescriber } from "./describer.ts";
 import { isAllowedRemote, isForbiddenRequest, sendError } from "./http.ts";
 import { createHub } from "./hub.ts";
-import type { ServerLinkStatus } from "./hub.ts";
 import { createOfferBook } from "./offers.ts";
 import { servePicture } from "./pictures.ts";
 import { createQueue } from "./queue.ts";
@@ -57,8 +61,8 @@ export interface LinkServer {
   /** The port listened on, or the one wanted when not listening. */
   port(): number;
   addresses(): string[];
-  control: ServerLinkControl;
-  onStatus(listener: (status: ServerLinkStatus) => void): () => void;
+  control: LinkControl;
+  onStatus(listener: (status: LinkStatus) => void): () => void;
 }
 
 function listenProblem(error: NodeJS.ErrnoException, port: number): string {
@@ -83,6 +87,7 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
   const lifecycle = createQueue();
   let server: Server | null = null;
   let wantedPort = DEFAULT_PORT;
+  let listenAsked = false;
   let problem: string | null = null;
   let unauthenticated = 0;
 
@@ -174,6 +179,7 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
   }
 
   function listen(wanted: number): Promise<void> {
+    listenAsked = true;
     wantedPort = wanted;
     problem = null;
     const next = createServer({ maxHeaderSize: 8192 }, (request, response) => {
@@ -226,6 +232,13 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
     hub.changed();
   }
 
+  // Until the server first listens, status should still name the port the user chose.
+  void configuredPort()
+    .then((stored) => {
+      if (!listenAsked) wantedPort = stored;
+    })
+    .catch(() => {});
+
   const start = (wanted?: number) =>
     lifecycle(async () => {
       await close();
@@ -258,7 +271,10 @@ export function createLinkServer<D extends DocumentStore, P extends ScanPictureF
           await settings.set(PORT_SETTING, wanted);
           // A server that was never started stays off.
           if (server || problem) await start(wanted);
-          else wantedPort = wanted;
+          else {
+            listenAsked = true;
+            wantedPort = wanted;
+          }
         },
       },
     }),

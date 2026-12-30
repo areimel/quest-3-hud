@@ -12,6 +12,8 @@ export interface LocalSources {
   context: OpContext;
   registry: Registry;
   onLinkStatus?(listener: (status: LinkStatus) => void): () => void;
+  /** Changes made other than through `invoke`, by operation name. */
+  onMutation?(listener: (name: string) => void): () => void;
   close(): Promise<void>;
 }
 
@@ -24,6 +26,7 @@ export function createLocalClient(sources: LocalSources): ServiceClient & { disp
   const unsubscribe = [
     context.store.onChange(changes.send),
     sources.onLinkStatus?.(link.send),
+    sources.onMutation?.(mutations.send),
   ];
 
   return {

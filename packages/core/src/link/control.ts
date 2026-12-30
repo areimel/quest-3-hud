@@ -3,10 +3,8 @@ import { buildPairUri, formatCode } from "@quest3hud/schema/link/pairUri";
 import { limits } from "@quest3hud/schema/contract";
 import type { LinkControl } from "../ops/context.ts";
 import { OpError } from "../ops/errors.ts";
-import type { Hub, ServerLinkStatus } from "./hub.ts";
+import type { Hub } from "./hub.ts";
 import type { OfferBook } from "./offers.ts";
-
-export type { ServerLinkStatus } from "./hub.ts";
 
 export interface ControlDeps {
   offers: OfferBook;
@@ -23,11 +21,7 @@ export interface ControlDeps {
   };
 }
 
-export interface ServerLinkControl extends LinkControl {
-  status(): Promise<ServerLinkStatus>;
-}
-
-export function createLinkControl(deps: ControlDeps): ServerLinkControl {
+export function createLinkControl(deps: ControlDeps): LinkControl {
   const { offers, hub, listener } = deps;
   return {
     async startPairing() {

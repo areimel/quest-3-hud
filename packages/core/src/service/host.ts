@@ -17,6 +17,10 @@ export interface HostParts {
   context: OpContext;
   /** Pushes link status to every client. */
   onLinkStatus?(listener: (status: LinkStatus) => void): () => void;
+  /** Changing operations the context ran by itself (the assistant's tools). */
+  onMutation?(listener: (name: string) => void): () => void;
+  /** This host may be asked to close so that another program can host. */
+  canHandOver?: boolean;
   /** Closes the link server, the store and the rest. */
   dispose(): Promise<void> | void;
 }
@@ -86,9 +90,11 @@ export async function startHost(options: StartHostOptions): Promise<Host> {
       context: parts.context,
       registry: options.registry,
       onLinkStatus: parts.onLinkStatus?.bind(parts),
+      onMutation: parts.onMutation?.bind(parts),
       close,
     });
-    const listening = (server = await listen(paths.socket, local));
+    const handover = parts.canHandOver ? () => void close().catch(() => {}) : undefined;
+    const listening = (server = await listen(paths.socket, local, handover));
     writeHostFile(paths.hostFile, paths.socket);
 
     const signals = options.handleSignals === false ? [] : (["SIGINT", "SIGTERM"] as const);
