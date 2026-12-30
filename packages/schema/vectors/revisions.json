@@ -1,0 +1,600 @@
+{
+  "description": "Revision vectors for docs/companion/protocol.md section 6. 'winner' is 'incoming' (apply it and store its revision as received), 'local' (ignore the incoming document) or 'same' (nothing to do). null means the receiver has no entry for that id.",
+  "order": "Compare t as integers, then d by UTF-16 code unit (C# string.CompareOrdinal, JavaScript < and >). deleted never takes part.",
+  "compare": [
+    {
+      "name": "nothing stored",
+      "local": null,
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "nothing stored, a tombstone arrives",
+      "local": null,
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": true
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "incoming is newer",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200001,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "incoming is older",
+      "local": {
+        "rev": {
+          "t": 1798675200001,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "local"
+    },
+    {
+      "name": "identical",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "same"
+    },
+    {
+      "name": "same time, the PC id is greater, incoming from the PC",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "same time, the PC id is greater, incoming from the headset",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "local"
+    },
+    {
+      "name": "same time, two headsets, greater id incoming",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0123456789abcdef"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "newer edit beats an older tombstone",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200005,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "newer tombstone beats an older edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200005,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "older tombstone loses to a newer edit",
+      "local": {
+        "rev": {
+          "t": 1798675200005,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "winner": "local"
+    },
+    {
+      "name": "older edit does not revive a deleted document",
+      "local": {
+        "rev": {
+          "t": 1798675200005,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": true
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "local"
+    },
+    {
+      "name": "tie in time, tombstone from the headset loses to the PC edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": true
+      },
+      "winner": "local"
+    },
+    {
+      "name": "tie in time, tombstone from the PC beats the headset edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "identical tombstones",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": true
+      },
+      "winner": "same"
+    },
+    {
+      "name": "t is compared as a number, not as text",
+      "local": {
+        "rev": {
+          "t": 999,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "untouched PC default (d is empty) loses to the untouched headset default",
+      "local": {
+        "rev": {
+          "t": 0,
+          "d": ""
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "a real PC edit beats an untouched headset default",
+      "local": {
+        "rev": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "an untouched headset default never beats a real PC edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "local"
+    },
+    {
+      "name": "largest accepted time",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 4102444800000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    }
+  ],
+  "next": [
+    {
+      "name": "first edit",
+      "previous": null,
+      "nowMs": 1798675200000,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200000,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "ordinary edit",
+      "previous": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200500,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200500,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "edit while the stored revision is in the future",
+      "previous": {
+        "t": 1798675209000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200000,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675209001,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "edit in the same millisecond",
+      "previous": {
+        "t": 1798675200000,
+        "d": "hs_0011223344556677"
+      },
+      "nowMs": 1798675200000,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200001,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "first edit of an untouched default",
+      "previous": {
+        "t": 0,
+        "d": ""
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    },
+    {
+      "name": "automatic timer change: called with now = 0",
+      "previous": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 0,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200001,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "refused delete: previous is the revision of the tombstone",
+      "previous": {
+        "t": 1798675200040,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200010,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200041,
+        "d": "hs_0011223344556677"
+      }
+    },
+    {
+      "name": "a deleted note list is created again: previous is the tombstone",
+      "previous": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200700,
+      "device": "hs_0011223344556677",
+      "expected": {
+        "t": 1798675200700,
+        "d": "hs_0011223344556677"
+      }
+    }
+  ],
+  "sequences": [
+    {
+      "name": "a timer reset on the PC while the headset slept is not undone when it wakes",
+      "steps": [
+        "the headset starts a countdown: A",
+        "the PC resets it 60 s later: B",
+        "the headset wakes 300 s after A and, before reconnecting, its engine finishes the countdown (automatic change): C",
+        "they connect"
+      ],
+      "A": {
+        "t": 1798675200000,
+        "d": "hs_0011223344556677"
+      },
+      "B": {
+        "t": 1798675260000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "C": {
+        "t": 1798675200001,
+        "d": "hs_0011223344556677"
+      },
+      "expectedWinner": "B"
+    }
+  ],
+  "manifestDiff": [
+    {
+      "name": "each side sends what the other lacks or has older. Listed in sending order: profile, notes, timer, weather, prefs, scan, then by id",
+      "mine": {
+        "timer": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "prefs": {
+          "t": 1798675200010,
+          "d": "hs_0011223344556677"
+        },
+        "notes/bench": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "scan/a1": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "profile/old": {
+          "t": 1798675200003,
+          "d": "hs_0011223344556677"
+        }
+      },
+      "theirs": {
+        "timer": {
+          "t": 1798675200001,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "prefs": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "notes/bench": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "notes/x9": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "profile/old": {
+          "t": 1798675200002,
+          "d": "pc_ffeeddccbbaa9988"
+        }
+      },
+      "iSend": [
+        "profile/old",
+        "prefs",
+        "scan/a1"
+      ],
+      "theySend": [
+        "notes/x9",
+        "timer"
+      ]
+    },
+    {
+      "name": "an empty peer gets everything",
+      "mine": {
+        "prefs": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "weather": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "timer": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "notes/to-do": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        },
+        "notes/bench": {
+          "t": 0,
+          "d": "hs_0011223344556677"
+        }
+      },
+      "theirs": {},
+      "iSend": [
+        "notes/bench",
+        "notes/to-do",
+        "timer",
+        "weather",
+        "prefs"
+      ],
+      "theySend": []
+    },
+    {
+      "name": "both empty",
+      "mine": {},
+      "theirs": {},
+      "iSend": [],
+      "theySend": []
+    }
+  ],
+  "tombstoneExpiry": [
+    {
+      "name": "kept at exactly 90 days",
+      "t": 1798675200000,
+      "nowMs": 1806451200000,
+      "expected": "keep"
+    },
+    {
+      "name": "dropped one millisecond later",
+      "t": 1798675200000,
+      "nowMs": 1806451200001,
+      "expected": "drop"
+    },
+    {
+      "name": "kept when its time is in the future",
+      "t": 1798675205000,
+      "nowMs": 1798675200000,
+      "expected": "keep"
+    }
+  ]
+}

@@ -1,0 +1,529 @@
+{
+  "description": "Handshake vectors for docs/companion/protocol.md sections 2 to 4. Values equal to TO_BE_COMPUTED are filled in by the TypeScript implementation; the C# tests then assert the same values. Do not change an input after that.",
+  "notation": {
+    "LP": "LP(x) = uint16 big-endian byte length of x, then the bytes of x. Strings are UTF-8; integers are first written as ASCII decimal.",
+    "HMAC": "HMAC(key, message) = HMAC-SHA256, 32 bytes.",
+    "DERIVE": "DERIVE(ikm, salt, info) = HMAC(HMAC(salt, ikm), ASCII(info) || 0x01). Equal to RFC 5869 HKDF-SHA256 with a 32-byte output.",
+    "ZERO32": "32 zero bytes"
+  },
+  "construction": {
+    "ikm": {
+      "pair-qr": "pairingSecret, 16 raw bytes",
+      "pair-code": "PBKDF2-HMAC-SHA256(password = ASCII(code), salt = codeSalt 16 raw bytes, iterations = 100000, output 32 bytes)",
+      "resume": "deviceSecret, 32 raw bytes"
+    },
+    "transcript": "LP('q3hud-link/1') || LP(protocolMin) || LP(protocolMax) || LP(protocol) || LP(mode) || LP(deviceId) || LP(pcId) || LP(headsetNonce, 32 raw bytes) || LP(pcNonce, 32 raw bytes) || LP(codeSalt, 16 raw bytes; zero bytes long unless mode is pair-code)",
+    "nonceSalt": "headsetNonce || pcNonce, 64 raw bytes",
+    "proofKey": "DERIVE(ikm, nonceSalt, 'q3hud/1 proof')",
+    "headsetProof": "base64url(HMAC(proofKey, LP('headset') || transcript))",
+    "pcProof": "base64url(HMAC(proofKey, LP('pc') || transcript))",
+    "deviceSecret": "pair-qr and pair-code: DERIVE(ikm, nonceSalt, 'q3hud/1 device-secret'). resume: the existing device secret, unchanged.",
+    "describerKey": "'q3h_' + base64url(DERIVE(deviceSecret, ZERO32, 'q3hud/1 describer-key'))",
+    "httpKey": "DERIVE(deviceSecret, ZERO32, 'q3hud/1 http-auth')",
+    "httpMessage": "LP('q3hud-http/1') || LP(method) || LP(path) || LP(deviceId) || LP(timeMs) || LP(nonce, 16 raw bytes) || LP(SHA-256 of the body, 32 raw bytes)",
+    "httpSignature": "base64url(HMAC(httpKey, httpMessage))"
+  },
+  "knownAnswers": [
+    {
+      "name": "RFC 5869 test case 1, first 32 bytes. Published values; not to be recomputed.",
+      "ikmHex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "saltHex": "000102030405060708090a0b0c",
+      "infoHex": "f0f1f2f3f4f5f6f7f8f9",
+      "prkHex": "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+      "okm32Hex": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf"
+    }
+  ],
+  "handshakes": [
+    {
+      "name": "pair by QR code",
+      "input": {
+        "mode": "pair-qr",
+        "protocolMin": 1,
+        "protocolMax": 1,
+        "protocol": 1,
+        "deviceId": "hs_0011223344556677",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "pairingSecret": {
+          "hex": "000102030405060708090a0b0c0d0e0f",
+          "base64url": "AAECAwQFBgcICQoLDA0ODw"
+        },
+        "headsetNonce": {
+          "hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+          "base64url": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+        },
+        "pcNonce": {
+          "hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+          "base64url": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001310001310007706169722d7172001368735f30303131323233333434353536363737001370635f666665656464636362626161393938380020202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0020404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f0000",
+        "ikmHex": "000102030405060708090a0b0c0d0e0f",
+        "proofKeyHex": "b8afffed38f081f38ff42db728fd5fd8c6889304f76c00ee255ef4d5e0dd3a97",
+        "headsetProof": "met9eeWCXPUQXFRgZ-kO7C1--JMLeK3JL0VggjiVBJM",
+        "pcProof": "PoI4dVKtHkPr8Xy70Wc7jnwe-8ANSezB_7nQIGXtoGM",
+        "deviceSecretHex": "5c07c08de1e8cb67e203a20aa770c67c4124a14922a12537e83601b682ea8743",
+        "describerKey": "q3h_CrY8MJ6b9hVbN7rxw5nEZ6CiX3210ZWGlUnU7AA67Zk",
+        "httpKeyHex": "2c5fc420439b6ead43ed7e8ff3d278e393d4faa593a3cbcebbd2ccdc29ea226a"
+      }
+    },
+    {
+      "name": "pair by QR code, headset offers versions 1 to 3 and the PC picks 1",
+      "input": {
+        "mode": "pair-qr",
+        "protocolMin": 1,
+        "protocolMax": 3,
+        "protocol": 1,
+        "deviceId": "hs_0123456789abcdef",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "pairingSecret": {
+          "hex": "ffeeddccbbaa99887766554433221100",
+          "base64url": "_-7dzLuqmYh3ZlVEMyIRAA"
+        },
+        "headsetNonce": {
+          "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+          "base64url": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8"
+        },
+        "pcNonce": {
+          "hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+          "base64url": "wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001330001310007706169722d7172001368735f30313233343536373839616263646566001370635f666665656464636362626161393938380020808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f0020c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf0000",
+        "ikmHex": "ffeeddccbbaa99887766554433221100",
+        "proofKeyHex": "1337aaa597217c21359c00d7cefd88827e4a88026b559086c8218107949b1e29",
+        "headsetProof": "6g4hPTtWFphw5wd0td31iW_Q7cYg_z-x5ckAczUpaQ4",
+        "pcProof": "Lfnnir9GnbLcEDUsATUNzme_wGP99MdyyYtbbAKeVb4",
+        "deviceSecretHex": "2f57a026a1d2b86af1b0e6f2033c02fb25a865a1a890a23b95bd82340f647e88",
+        "describerKey": "q3h_47s0e915yGcTCGmrqO2YSiwhdqwErXo_qjuFlAzBuuw",
+        "httpKeyHex": "c54f777315c6a822c0d001394db337e4e612f5f53f989ff6f599f913cb27b570"
+      }
+    },
+    {
+      "name": "pair by typed code",
+      "input": {
+        "mode": "pair-code",
+        "protocolMin": 1,
+        "protocolMax": 1,
+        "protocol": 1,
+        "deviceId": "hs_0011223344556677",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "code": "7K3M9QXT",
+        "codeSalt": {
+          "hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+          "base64url": "oKGio6SlpqeoqaqrrK2urw"
+        },
+        "pbkdf2Iterations": 100000,
+        "headsetNonce": {
+          "hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+          "base64url": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+        },
+        "pcNonce": {
+          "hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+          "base64url": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001310001310009706169722d636f6465001368735f30303131323233333434353536363737001370635f666665656464636362626161393938380020202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0020404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f0010a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "ikmHex": "14a3a35301c64b2629dafbd84f9a7324c0ee7c118fe343224275dcba526c7173",
+        "proofKeyHex": "38e07f881a62fbe64d0a34c841dbaf6ea9d13202cbd60205f695adde8e297a87",
+        "headsetProof": "3dXlX-gwg2blYX6w4d9b0fcd6eMsIqL2634aHQZyuoQ",
+        "pcProof": "tt77YpFMFBpHwHqLraY73FZVoNRmni3j4lSzH9vWxVE",
+        "deviceSecretHex": "d273c6071b22fbbf6116bd54b64a226476148730d85c1a30ba8294b00c0dd221",
+        "describerKey": "q3h_Qr4XyuLAw9xrm52J44UrLu_yKK_usg6ePYaYF-FqoQI",
+        "httpKeyHex": "464aa4edeaec7079ee839a5ae77a70bcc0c9012de7eb142c5bb84b771047e3ea"
+      }
+    },
+    {
+      "name": "pair by typed code of digits only, high-bit nonces",
+      "input": {
+        "mode": "pair-code",
+        "protocolMin": 1,
+        "protocolMax": 1,
+        "protocol": 1,
+        "deviceId": "hs_0123456789abcdef",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "code": "01234567",
+        "codeSalt": {
+          "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+          "base64url": "8PHy8_T19vf4-fr7_P3-_w"
+        },
+        "pbkdf2Iterations": 100000,
+        "headsetNonce": {
+          "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "base64url": "__________________________________________8"
+        },
+        "pcNonce": {
+          "hex": "8080808080808080808080808080808080808080808080808080808080808080",
+          "base64url": "gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001310001310009706169722d636f6465001368735f30313233343536373839616263646566001370635f666665656464636362626161393938380020ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff002080808080808080808080808080808080808080808080808080808080808080800010f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "ikmHex": "b5fa9ec0a90ea3a84dd9b5ddbbd0d4c077b8da782962ec1ab058481d9885748f",
+        "proofKeyHex": "a10a546d94a266810e686ba0d5ba2e2385638facada3f51bff6a74419e4b901b",
+        "headsetProof": "WyYAjyPXG7v0snxrvcXkTxkUorgv7Ybl8gir5iwjsyI",
+        "pcProof": "MSWVyTjgTDPWiYPa7qRX0UjjU8HDkxI8_OhmErbtBW4",
+        "deviceSecretHex": "86033a3d0c4dbc6d64ead837c73bf013b9325c2897b90a41c5ae397662e79496",
+        "describerKey": "q3h_2jfYTk60_4mWNnMiputcD9RS0K097p_jJuRs7ARvMy0",
+        "httpKeyHex": "5daea9665aa7fe21c93d044bc3e4feb84859d36897b403241c76060fbf21d98e"
+      }
+    },
+    {
+      "name": "reconnect with a fixed device secret",
+      "input": {
+        "mode": "resume",
+        "protocolMin": 1,
+        "protocolMax": 1,
+        "protocol": 1,
+        "deviceId": "hs_0011223344556677",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "deviceSecret": {
+          "hex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+          "base64url": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8"
+        },
+        "headsetNonce": {
+          "hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+          "base64url": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        },
+        "pcNonce": {
+          "hex": "9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0",
+          "base64url": "kZKTlJWWl5iZmpucnZ6foKGio6SlpqeoqaqrrK2ur7A"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001310001310006726573756d65001368735f30303131323233333434353536363737001370635f6666656564646363626261613939383800200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2000209192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb00000",
+        "ikmHex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "proofKeyHex": "407c782b8925b2b23debb7438932773738e43dbe80883a75391372a034025b43",
+        "headsetProof": "z32rZdU1nGOjnrWBhlySn9Wqn1zQf9bnWz17SbUlVDE",
+        "pcProof": "TClwf7RKTuc1pjyOfvEFlDqiOw1YAq0n0VkStA8SMNw",
+        "deviceSecretHex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "describerKey": "q3h_kX6-WdmNfv-lIJpTR3MZr7zRVbpdaEh5oOSS4SRT3ew",
+        "httpKeyHex": "ea8fdf762715453a481fdb8fa97361d44b3ef8448d675f87116adc768be3a907"
+      }
+    },
+    {
+      "name": "reconnect with an all-zero nonce from the headset",
+      "input": {
+        "mode": "resume",
+        "protocolMin": 1,
+        "protocolMax": 1,
+        "protocol": 1,
+        "deviceId": "hs_0123456789abcdef",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "deviceSecret": {
+          "hex": "abababababababababababababababababababababababababababababababab",
+          "base64url": "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s"
+        },
+        "headsetNonce": {
+          "hex": "0000000000000000000000000000000000000000000000000000000000000000",
+          "base64url": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "pcNonce": {
+          "hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+          "base64url": "EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001310001310006726573756d65001368735f30313233343536373839616263646566001370635f66666565646463636262616139393838002000000000000000000000000000000000000000000000000000000000000000000020101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f0000",
+        "ikmHex": "abababababababababababababababababababababababababababababababab",
+        "proofKeyHex": "00901367e240c260805dea604f3491c939988854cdc2eb91a39d2bfca96319d7",
+        "headsetProof": "pUBpwT3twk_UAlv5ZvviAevia5igEg0UjR70ca-PNwc",
+        "pcProof": "4dMxmcImcy7rhXACHQXAyvOR7lwhCQam2gqTdh0LYE8",
+        "deviceSecretHex": "abababababababababababababababababababababababababababababababab",
+        "describerKey": "q3h_vtWQpuGkmCSdXXTlvfyVU9bWi2c8_s_KEMWX-AK20A4",
+        "httpKeyHex": "55eb5ffe7b8643fdc3c93ef3fc5ea2b550a306b43d5ad9cf58a2f1d4cc107ff9"
+      }
+    }
+  ],
+  "mustFail": [
+    {
+      "name": "the PC proof is not accepted as the headset proof",
+      "useCase": "pair by QR code",
+      "presentAsHeadsetProof": "pcProof"
+    },
+    {
+      "name": "a proof made for another PC id",
+      "useCase": "reconnect with a fixed device secret",
+      "verifierChanges": {
+        "pcId": "pc_0000000000000000"
+      }
+    },
+    {
+      "name": "a proof made for another mode",
+      "useCase": "pair by QR code",
+      "verifierChanges": {
+        "mode": "resume"
+      }
+    },
+    {
+      "name": "the version range was altered on the way",
+      "useCase": "pair by QR code, headset offers versions 1 to 3 and the PC picks 1",
+      "verifierChanges": {
+        "protocolMax": 1
+      }
+    },
+    {
+      "name": "a replayed proof against a fresh PC nonce",
+      "useCase": "reconnect with a fixed device secret",
+      "verifierChanges": {
+        "pcNonceHex": "92939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1"
+      }
+    }
+  ],
+  "httpRequests": [
+    {
+      "name": "GET a picture",
+      "input": {
+        "httpKeyHex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "method": "GET",
+        "path": "/v1/scans/3f2a9c0e5b7d4e1f8a6b0c9d8e7f6a5b/picture",
+        "deviceId": "hs_0011223344556677",
+        "timeMs": 1798675200000,
+        "nonce": {
+          "hex": "000102030405060708090a0b0c0d0e0f",
+          "base64url": "AAECAwQFBgcICQoLDA0ODw"
+        },
+        "bodyHex": ""
+      },
+      "expected": {
+        "bodySha256Hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "messageHex": "000c71336875642d687474702f31000347455400322f76312f7363616e732f33663261396330653562376434653166386136623063396438653766366135622f70696374757265001368735f30303131323233333434353536363737000d313739383637353230303030300010000102030405060708090a0b0c0d0e0f0020e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signature": "8naY0qcBjkZATyLaCWBs0758Kp-yfzs9515Z43nTfDg"
+      }
+    },
+    {
+      "name": "PUT a picture",
+      "input": {
+        "httpKeyHex": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "method": "PUT",
+        "path": "/v1/scans/3f2a9c0e5b7d4e1f8a6b0c9d8e7f6a5b/picture",
+        "deviceId": "hs_0011223344556677",
+        "timeMs": 1798675200123,
+        "nonce": {
+          "hex": "e0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+          "base64url": "4OHi4-Tl5ufo6err7O3u7w"
+        },
+        "bodyHex": "ffd8ffe000104a464946ffd9"
+      },
+      "expected": {
+        "bodySha256Hex": "75dc4d75228f62d8d9f134cef2af43d444a0bbbc3a103709aa1c8476c8f19412",
+        "messageHex": "000c71336875642d687474702f31000350555400322f76312f7363616e732f33663261396330653562376434653166386136623063396438653766366135622f70696374757265001368735f30303131323233333434353536363737000d313739383637353230303132330010e0e1e2e3e4e5e6e7e8e9eaebecedeeef002075dc4d75228f62d8d9f134cef2af43d444a0bbbc3a103709aa1c8476c8f19412",
+        "signature": "APU66nwpo72VAEYfhrjurbzfG2GssOQYGwHPa1xhaxc"
+      }
+    }
+  ],
+  "codeNormalisation": [
+    {
+      "typed": "7K3M-9QXT",
+      "expected": "7K3M9QXT"
+    },
+    {
+      "typed": " 7k3m 9qxt ",
+      "expected": "7K3M9QXT"
+    },
+    {
+      "typed": "oil0-1234",
+      "expected": "01101234"
+    },
+    {
+      "typed": "7K3M9QX",
+      "expected": null
+    },
+    {
+      "typed": "7K3M9QXT0",
+      "expected": null
+    },
+    {
+      "typed": "7K3M-9QXU",
+      "expected": null
+    },
+    {
+      "typed": "",
+      "expected": null
+    }
+  ],
+  "pairingUris": [
+    {
+      "name": "complete",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "addresses": [
+            "192.168.1.20",
+            "10.0.0.5"
+          ],
+          "port": 47800,
+          "pcId": "pc_ffeeddccbbaa9988",
+          "pcName": "Workshop PC",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "the longest allowed, 130 characters",
+      "uri": "q3hud://pair?v=1&a=192.168.100.200,192.168.200.100&p=65535&i=pc_ffeeddccbbaa9988&n=NNNNNNNNNNNNNNNNNNNNNN&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "addresses": [
+            "192.168.100.200",
+            "192.168.200.100"
+          ],
+          "port": 65535,
+          "pcId": "pc_ffeeddccbbaa9988",
+          "pcName": "NNNNNNNNNNNNNNNNNNNNNN",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "no name",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "addresses": [
+            "192.168.1.20",
+            "10.0.0.5"
+          ],
+          "port": 47800,
+          "pcId": "pc_ffeeddccbbaa9988",
+          "pcName": "",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "parameters in another order, with an unknown one",
+      "uri": "q3hud://pair?s=AAECAwQFBgcICQoLDA0ODw&zz=9&n=Workshop%20PC&i=pc_ffeeddccbbaa9988&p=47800&a=192.168.1.20,10.0.0.5&v=1",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "addresses": [
+            "192.168.1.20",
+            "10.0.0.5"
+          ],
+          "port": 47800,
+          "pcId": "pc_ffeeddccbbaa9988",
+          "pcName": "Workshop PC",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "a plus sign is not a space",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=A+B&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "addresses": [
+            "192.168.1.20",
+            "10.0.0.5"
+          ],
+          "port": 47800,
+          "pcId": "pc_ffeeddccbbaa9988",
+          "pcName": "A+B",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "non-ASCII name",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=Caf%C3%A9&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "addresses": [
+            "192.168.1.20",
+            "10.0.0.5"
+          ],
+          "port": 47800,
+          "pcId": "pc_ffeeddccbbaa9988",
+          "pcName": "Café",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "another scheme",
+      "uri": "https://example.com/pair?v=1",
+      "expected": {
+        "ok": false,
+        "reason": "not-pairing"
+      }
+    },
+    {
+      "name": "plain text",
+      "uri": "hello",
+      "expected": {
+        "ok": false,
+        "reason": "not-pairing"
+      }
+    },
+    {
+      "name": "a newer version",
+      "uri": "q3hud://pair?v=2&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "version-unsupported"
+      }
+    },
+    {
+      "name": "a public address",
+      "uri": "q3hud://pair?v=1&a=8.8.8.8&p=47800&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "a host name",
+      "uri": "q3hud://pair?v=1&a=mypc.local&p=47800&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "a short secret",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAEC",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "no PC id",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "port out of range",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=70000&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "a repeated parameter",
+      "uri": "q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=Workshop%20PC&s=AAECAwQFBgcICQoLDA0ODw&p=47801",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    }
+  ]
+}

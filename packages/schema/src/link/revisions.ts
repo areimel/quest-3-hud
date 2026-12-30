@@ -1,0 +1,179 @@
+// Revisions, manifests and tombstones for the headset link (docs/companion/protocol.md, sections 6 and 7).
+// Pure functions only: no I/O and no Node-only imports, because the browser renderer imports this file.
+
+/** Link time of an edit (integer Unix ms) and the device that made it. */
+export type Revision = { t: number; d: string };
+
+/** What a side holds for one document id. A tombstone keeps its revision. */
+export type ManifestEntry = { revision: Revision; deleted: boolean };
+
+/** Document id -> entry, as a side holds it. */
+export type Manifest = Record<string, ManifestEntry>;
+
+/** A `sync.manifest` `docs` object: document id -> revision. The wire does not say which entries are tombstones. */
+export type WireManifestDocs = Record<string, Revision>;
+
+/** Which ids to send to the peer and which to expect from it, both in protocol order. */
+export type SyncPlan = { send: string[]; expect: string[] };
+
+/** Stored state of one document, as the vectors name it. */
+export type StoredState = { rev: Revision; deleted: boolean };
+
+/** An incoming document, after the wire fields are read. */
+export type IncomingDoc = { id: string; rev: Revision; deleted: boolean };
+
+/** `invalid` means the document must be rejected (sync.reject, 7.5). */
+export type Decision = "apply" | "ignore" | "invalid";
+
+export const MAX_REVISION_TIME = 4_102_444_800_000; // year 2100, section 6.1
+export const TOMBSTONE_TTL_MS = 90 * 86_400_000; // section 6.4
+export const TOMBSTONE_LIMIT = 1000;
+
+/** The PC's placeholder for content it has not touched (section 6.3). Never sent. */
+export const PC_UNTOUCHED_REVISION: Revision = { t: 0, d: "" };
+
+const SINGLETON_IDS: readonly string[] = ["timer", "weather", "prefs"];
+const KIND_ORDER: readonly string[] = ["profile", "notes", "timer", "weather", "prefs", "scan"];
+const DEVICE_ID = /^(hs|pc)_[0-9a-f]{16}$/;
+
+/** Code-unit comparison, the same as C# string.CompareOrdinal and JavaScript `<`. */
+function ordinal(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/** Order of two revisions (6.1): by t as a number, then by d. Zero means no-op. */
+export function compareRevisions(a: Revision, b: Revision): number {
+  if (a.t !== b.t) return a.t < b.t ? -1 : 1;
+  return ordinal(a.d, b.d);
+}
+
+/** Revision for a new edit (6.2). `previous` is the stored revision, a tombstone's included. */
+export function nextRevision(now: number, device: string, previous?: Revision | null): Revision {
+  const t = previous == null ? now : Math.max(now, previous.t + 1);
+  return { t, d: device };
+}
+
+/** Content as the app first creates it: any real edit beats it (6.3). */
+export function untouchedRevision(device: string): Revision {
+  return { t: 0, d: device };
+}
+
+/** First link start on a headset already in use (6.3): defaults stay at t = 0, other content gets linkNow. */
+export function firstLinkRevision(isDefault: boolean, linkNow: number, headsetId: string): Revision {
+  return { t: isDefault ? 0 : linkNow, d: headsetId };
+}
+
+/** Time in range and a device id. Used on incoming documents; the PC placeholder is not valid on the wire. */
+export function isValidRevision(r: Revision): boolean {
+  return Number.isSafeInteger(r.t) && r.t >= 0 && r.t <= MAX_REVISION_TIME && DEVICE_ID.test(r.d);
+}
+
+/** The part of an id before the slash; `timer`, `weather` and `prefs` are their own kind. */
+export function kindOf(id: string): string {
+  const slash = id.indexOf("/");
+  return slash < 0 ? id : id.slice(0, slash);
+}
+
+/** `timer`, `weather` and `prefs` cannot be deleted (6.4). */
+export function isDeletableId(id: string): boolean {
+  return !SINGLETON_IDS.includes(id);
+}
+
+/**
+ * Decide what to do with an incoming document (7.4 step 2 and 6.4).
+ * A local document that is absent takes the incoming one, tombstone or not.
+ * Tombstones take part in the revision order like any other document; `deleted` never does.
+ */
+export function classifyIncoming(local: StoredState | null | undefined, incoming: IncomingDoc): Decision {
+  if (incoming.deleted && !isDeletableId(incoming.id)) return "invalid";
+  if (!isValidRevision(incoming.rev)) return "invalid";
+  if (local == null) return "apply";
+  return compareRevisions(incoming.rev, local.rev) > 0 ? "apply" : "ignore";
+}
+
+export function shouldApply(local: StoredState | null | undefined, incoming: IncomingDoc): boolean {
+  return classifyIncoming(local, incoming) === "apply";
+}
+
+/** True when a tombstone with time `t` is older than 90 days at `nowMs` (kept at exactly 90 days). */
+export function isTombstoneExpired(t: number, nowMs: number): boolean {
+  return nowMs - t > TOMBSTONE_TTL_MS;
+}
+
+/**
+ * Tombstones to forget at `nowMs`: expired ones, then the oldest beyond TOMBSTONE_LIMIT (6.4).
+ * Live entries are never returned.
+ */
+export function tombstonesToDrop(manifest: Manifest, nowMs: number): string[] {
+  const drop: string[] = [];
+  const dead: [string, Revision][] = [];
+  for (const [id, entry] of Object.entries(manifest)) {
+    if (!entry.deleted) continue;
+    if (isTombstoneExpired(entry.revision.t, nowMs)) drop.push(id);
+    else dead.push([id, entry.revision]);
+  }
+  dead.sort((a, b) => compareRevisions(a[1], b[1]) || ordinal(a[0], b[0]));
+  const excess = dead.length - TOMBSTONE_LIMIT;
+  for (const [id] of dead.slice(0, Math.max(0, excess))) drop.push(id);
+  return drop;
+}
+
+// Kind rank: unknown kinds go last.
+function kindRank(id: string): number {
+  const rank = KIND_ORDER.indexOf(kindOf(id));
+  return rank < 0 ? KIND_ORDER.length : rank;
+}
+
+/** 7.3: live documents before tombstones; then by kind; then by id. */
+export function sendCompare(a: { id: string; deleted: boolean }, b: { id: string; deleted: boolean }): number {
+  return (Number(a.deleted) - Number(b.deleted)) || (kindRank(a.id) - kindRank(b.id)) || ordinal(a.id, b.id);
+}
+
+/** 7.4: by kind; then upserts before tombstones within a kind; then by id. */
+export function receiveCompare(a: { id: string; deleted: boolean }, b: { id: string; deleted: boolean }): number {
+  return (kindRank(a.id) - kindRank(b.id)) || (Number(a.deleted) - Number(b.deleted)) || ordinal(a.id, b.id);
+}
+
+/**
+ * 7.1: each side sends what the peer lacks or holds with a lower revision,
+ * and expects what it lacks or holds with a lower revision itself.
+ * `local` is this side's manifest; `remote` is the peer's, as it came on the wire.
+ */
+export function diffManifests(local: Manifest, remote: Manifest): SyncPlan {
+  const send: { id: string; deleted: boolean }[] = [];
+  for (const [id, mine] of Object.entries(local)) {
+    const theirs = Object.hasOwn(remote, id) ? remote[id] : undefined;
+    if (theirs === undefined || compareRevisions(mine.revision, theirs.revision) > 0) {
+      send.push({ id, deleted: mine.deleted });
+    }
+  }
+  const expect: { id: string; deleted: boolean }[] = [];
+  for (const [id, theirs] of Object.entries(remote)) {
+    const mine = Object.hasOwn(local, id) ? local[id] : undefined;
+    if (mine === undefined || compareRevisions(theirs.revision, mine.revision) > 0) {
+      expect.push({ id, deleted: theirs.deleted });
+    }
+  }
+  send.sort(sendCompare);
+  expect.sort(receiveCompare);
+  return { send: send.map((e) => e.id), expect: expect.map((e) => e.id) };
+}
+
+/** Manifest to the wire form: names and fields exactly as section 9 shows them. */
+export function manifestToWire(manifest: Manifest): WireManifestDocs {
+  const docs: WireManifestDocs = {};
+  for (const [id, entry] of Object.entries(manifest)) {
+    docs[id] = { t: entry.revision.t, d: entry.revision.d };
+  }
+  return docs;
+}
+
+/** Wire form to a manifest. The wire carries no tombstone flag, so every entry has `deleted: false`. */
+export function manifestFromWire(docs: WireManifestDocs): Manifest {
+  const manifest: Manifest = {};
+  for (const [id, rev] of Object.entries(docs)) {
+    manifest[id] = { revision: { t: rev.t, d: rev.d }, deleted: false };
+  }
+  return manifest;
+}

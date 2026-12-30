@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Data shapes, limits and the headset link protocol shared by every Quest 3 HUD app",
   "exports": {
-    ".": "./src/index.ts"
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
