@@ -264,7 +264,8 @@ const exportScans = defineOp({
     scanCount: z.number().int().min(0).describe("How many scans were written."),
     pictureCount: z.number().int().min(0).describe("How many pictures were copied."),
   }),
-  mutates: false,
+  // Changes no document, but writes files, so no surface may present it as read-only.
+  mutates: true,
   destructive: false,
   async run(ctx, input) {
     const scans = input.ids

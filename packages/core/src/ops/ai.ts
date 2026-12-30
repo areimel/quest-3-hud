@@ -115,12 +115,12 @@ const setKey = defineOp({
     }
     const url = cleanBaseUrl(baseUrl);
     if (!url) throw new OpError("invalid", "That server address cannot be used.");
-    // A key belongs to the server it was typed for. The old key goes first and the new address is
-    // saved last, so a failure part way can never leave an old key paired with a new server.
+    // A key belongs to the server it was typed for. The old key goes first, then the address, then the new key,
+    // so a failure part way leaves no key rather than one paired with the wrong server.
     const moved = url !== (await ctx.settings.get<string>(AI_SETTINGS.localBaseUrl));
     if (moved && (await ctx.secrets.has(provider))) await ctx.secrets.delete(provider);
-    if (key) await ctx.secrets.set(provider, key);
     await ctx.settings.set(AI_SETTINGS.localBaseUrl, url);
+    if (key) await ctx.secrets.set(provider, key);
     return { ok: true };
   },
 });
