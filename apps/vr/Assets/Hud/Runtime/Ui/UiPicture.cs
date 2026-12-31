@@ -24,7 +24,7 @@ namespace Hud
             image.texture = texture;
             image.raycastTarget = false;
             if (!bent) return frame;
-            image.material = VisorMaterials.Ui;
+            image.material = VisorMaterials.Picture;
             rt.gameObject.AddComponent<VisorMeshEffect>();
             return frame;
         }

@@ -13,6 +13,11 @@ namespace Hud
     {
         public const string ResourceFolder = "hud/fonts/";
 
+        /// <summary>Atlas room around each glyph, in texels: enough for the text glow.</summary>
+        internal const int AtlasPadding = 12;
+        /// <summary>The padding the themes' halo widths were chosen against.</summary>
+        internal const int HaloPadding = 8;
+
         static readonly Dictionary<string, TMP_FontAsset> Cache = new Dictionary<string, TMP_FontAsset>();
 
         /// <summary>Returns the named font, or TextMeshPro's default if it is missing.</summary>
@@ -25,7 +30,7 @@ namespace Hud
             var font = Resources.Load<Font>(ResourceFolder + name);
             if (font != null)
             {
-                asset = TMP_FontAsset.CreateFontAsset(font, 72, 8, GlyphRenderMode.SDFAA, 1024, 1024,
+                asset = TMP_FontAsset.CreateFontAsset(font, 72, AtlasPadding, GlyphRenderMode.SDFAA, 1024, 1024,
                     AtlasPopulationMode.Dynamic, true);
             }
             if (asset == null)

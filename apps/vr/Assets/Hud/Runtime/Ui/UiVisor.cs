@@ -17,6 +17,12 @@ namespace Hud
 
         // ---- Lines -----------------------------------------------------------------------
 
+        /// <summary>Strength of the soft light beside lines. None where the HUD is drawn flat.</summary>
+        float LineGlow { get { return bent && VisorMaterials.Available ? VisorEffects.Current.Glow : 0f; } }
+
+        /// <summary>A glowing line's quad is wider, to make room for the light; the line itself is not.</summary>
+        float GlowThickness(float glow) { return Theme.RailWidth / ShapeSprites.CoreShare(glow); }
+
         /// <summary>The drawn thickness of a line, including its dark edge.</summary>
         float LineThickness { get { return Theme.RailWidth / ShapeSprites.LineCore; } }
 
@@ -75,7 +81,10 @@ namespace Hud
         /// <summary>A line between two points, measured from the parent's own origin (its pivot).</summary>
         internal Image Line(RectTransform parent, Vector2 from, Vector2 to, LineFade fade)
         {
-            return Span(LineImage(parent, "Line", false, fade), parent, from, to, LineThickness);
+            float glow = LineGlow;
+            var image = LineImage(parent, "Line", false, fade);
+            if (glow > 0f) image.sprite = ShapeSprites.Line(false, fade, glow);
+            return Span(image, parent, from, to, GlowThickness(glow));
         }
 
         /// <summary>
@@ -87,10 +96,12 @@ namespace Hud
             float strength = 1f, float weight = 1f)
         {
             bool tapered = fade != LineFade.None && taper >= 1f;
+            float glow = LineGlow;
             var image = LineImage(parent, "Frame line", false, LineFade.None);
-            if (tapered) Shape(image, ShapeSprites.Taper(taper, fade), RailColor);
+            if (tapered) Shape(image, ShapeSprites.Taper(taper, fade, glow), RailColor);
+            else if (glow > 0f) image.sprite = ShapeSprites.Line(false, LineFade.None, glow);
             image.color = RailAt(strength);
-            return Span(image, parent, from, to, LineThickness * weight);
+            return Span(image, parent, from, to, GlowThickness(glow) * weight);
         }
 
         Color RailAt(float strength)

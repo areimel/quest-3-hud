@@ -3,6 +3,9 @@
 //   position and the glass's normal, or text would blur or alias towards the edges.
 // - Outline and underlay use multi_compile. Font materials are made at runtime, so a build sees no
 //   material using those keywords and would strip shader_feature variants.
+// - GLOW_ON adds coloured light around the glyph, over the dark underlay. TextMeshPro knows the
+//   keyword: it works out _ScaleRatioB and pads the glyph quads for it.
+// - The visor effects (HudVisorFx.cginc).
 
 Shader "Hud/Visor Text" {
 
@@ -19,6 +22,12 @@ Properties {
 	_UnderlayOffsetY 	("Border OffsetY", Range(-1,1)) = 0
 	_UnderlayDilate		("Border Dilate", Range(-1,1)) = 0
 	_UnderlaySoftness 	("Border Softness", Range(0,1)) = 0
+
+	_GlowColor			("Glow Color", Color) = (0,1,0,.5)
+	_GlowOffset			("Glow Offset", Range(-1,1)) = 0
+	_GlowInner			("Glow Inner", Range(0,1)) = 0
+	_GlowOuter			("Glow Outer", Range(0,1)) = 0
+	_GlowPower			("Glow Falloff", Range(1, 0)) = 1
 
 	_WeightNormal		("Weight Normal", float) = 0
 	_WeightBold			("Weight Bold", float) = .5
@@ -84,6 +93,8 @@ SubShader {
 		CGPROGRAM
 		#pragma vertex VertShader
 		#pragma fragment PixShader
+		#pragma target 3.0
+		#pragma multi_compile __ GLOW_ON
 		#pragma multi_compile __ OUTLINE_ON
 		#pragma multi_compile __ UNDERLAY_ON UNDERLAY_INNER
 
@@ -93,6 +104,7 @@ SubShader {
 		#include "UnityCG.cginc"
 		#include "UnityUI.cginc"
 		#include "HudVisor.cginc"
+		#include "HudVisorFx.cginc"
 
 		// Declared here rather than included from TMPro_Properties.cginc, so re-importing or moving
 		// the TextMesh Pro essentials cannot break the HUD's text.
@@ -105,6 +117,10 @@ SubShader {
 		fixed4 _FaceColor, _OutlineColor, _UnderlayColor;
 		float _FaceDilate, _OutlineSoftness, _OutlineWidth;
 		float _UnderlayOffsetX, _UnderlayOffsetY, _UnderlayDilate, _UnderlaySoftness;
+		// Offset, inner and power are properties only, for TextMeshPro to read: the glow drawn here
+		// always starts at the glyph's edge.
+		fixed4 _GlowColor;
+		float _GlowOuter;
 		float4 _ClipRect;
 		float _MaskSoftnessX, _MaskSoftnessY;
 
@@ -130,6 +146,10 @@ SubShader {
 			float4	texcoord1		: TEXCOORD3;			// Texture UV, alpha, reserved
 			half2	underlayParam	: TEXCOORD4;			// Scale(x), Bias(y)
 			#endif
+			float4	fx				: TEXCOORD5;			// Surface position in rig units(xy), glow Scale(z), Bias(w)
+			#ifdef GLOW_ON
+			half4	glow			: TEXCOORD6;			// Colour, strength
+			#endif
 		};
 
 		float _UIMaskSoftnessX;
@@ -151,7 +171,9 @@ SubShader {
 			vert.x += _VertexOffsetX;
 			vert.y += _VertexOffsetY;
 			float3 worldNormal = UnityObjectToWorldNormal(input.normal.xyz);
-			float3 worldPosition = HudVisorBend(mul(unity_ObjectToWorld, float4(vert.xyz, 1.0)).xyz, worldNormal);
+			float3 flatPosition = HudFxSlice(mul(unity_ObjectToWorld, float4(vert.xyz, 1.0)).xyz);
+			output.fx.xy = HudFxSurface(flatPosition);
+			float3 worldPosition = HudVisorBend(flatPosition, worldNormal);
 			float4 vPosition = UnityWorldToClipPos(worldPosition);
 
 			float2 pixelSize = vPosition.w;
@@ -174,6 +196,21 @@ SubShader {
             {
                 input.color.rgb = UIGammaToLinear(input.color.rgb);
             }
+			#ifdef GLOW_ON
+			// Near-white text glows in the theme's hue; alert and live text glow in their own.
+			float high = max(input.color.r, max(input.color.g, input.color.b));
+			float low = min(input.color.r, min(input.color.g, input.color.b));
+			float chroma = saturate(1.5 * (high - low) / max(high, 0.001));
+			// With an underlay the whole pixel is faded by the text's alpha at the end; without one
+			// that has to happen here.
+			float glowFade = 1.0;
+			#if !(UNDERLAY_ON || UNDERLAY_INNER)
+			glowFade = input.color.a;
+			#endif
+			output.glow = half4(lerp(_GlowColor.rgb * high, input.color.rgb, chroma), _GlowColor.a * glowFade);
+			float reach = max(_GlowOuter * _ScaleRatioB * 0.5, 0.02);
+			output.fx.zw = float2(1.0 / reach, 1.0 - (0.5 - weight) / reach);
+			#endif
             float opacity = input.color.a;
 			#if (UNDERLAY_ON || UNDERLAY_INNER)
 			opacity = 1.0;
@@ -223,7 +260,9 @@ SubShader {
 		{
 			UNITY_SETUP_INSTANCE_ID(input);
 
-			half d = tex2D(_MainTex, input.texcoord0.xy).a * input.param.x;
+			// One sample serves every layer: the HUD never offsets the underlay.
+			half sdf = tex2D(_MainTex, input.texcoord0.xy).a;
+			half d = sdf * input.param.x;
 			half4 c = input.faceColor * saturate(d - input.param.w);
 
 			#ifdef OUTLINE_ON
@@ -232,14 +271,22 @@ SubShader {
 			#endif
 
 			#if UNDERLAY_ON
-			d = tex2D(_MainTex, input.texcoord1.xy).a * input.underlayParam.x;
+			d = sdf * input.underlayParam.x;
 			c += float4(_UnderlayColor.rgb * _UnderlayColor.a, _UnderlayColor.a) * saturate(d - input.underlayParam.y) * (1 - c.a);
 			#endif
 
 			#if UNDERLAY_INNER
 			half sd = saturate(d - input.param.z);
-			d = tex2D(_MainTex, input.texcoord1.xy).a * input.underlayParam.x;
+			d = sdf * input.underlayParam.x;
 			c += float4(_UnderlayColor.rgb * _UnderlayColor.a, _UnderlayColor.a) * (1 - saturate(d - input.underlayParam.y)) * sd * (1 - c.a);
+			#endif
+
+			#ifdef GLOW_ON
+			// Adds light over the dark halo and leaves alpha as it is.
+			half face = saturate(sdf * input.param.x - input.param.z);
+			half g = saturate(sdf * input.fx.z + input.fx.w);
+			g *= g * input.glow.a * (1.0 - face) * (1.0 + HudFxGrain(input.fx.xy)) * (1.0 + 2.0 * _HudFxPulse.x);
+			c.rgb += input.glow.rgb * g;
 			#endif
 
 			// Alternative implementation to UnityGet2DClipping with support for softness.
@@ -256,7 +303,7 @@ SubShader {
 			clip(c.a - 0.001);
 			#endif
 
-			return c;
+			return HudFxFinish(c, input.fx.y, _HudFxScan.y, _HudFxLight.y, 0, 1);
 		}
 		ENDCG
 	}

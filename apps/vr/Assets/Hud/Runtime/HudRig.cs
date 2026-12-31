@@ -60,6 +60,9 @@ namespace Hud
         /// <summary>Covers the whole visor, behind the sections. Never catches the ray.</summary>
         public RectTransform Frame { get; private set; }
 
+        /// <summary>The visor's glass, rim and motes, head-locked like the centre layer.</summary>
+        public VisorGlass Glass { get; private set; }
+
         public RectTransform Section(SectionId id) { return sections[id]; }
 
         /// <summary>Radius of the curved visor in rig units; smaller curves more.</summary>
@@ -105,6 +108,7 @@ namespace Hud
             ToolLayer.localScale = Vector3.one * Ui.MetresPerUnit;
             ToolPanel = NewCanvas("Tool panel", centre, new FlatRect(0f, 0f, ToolPanelSize, ToolPanelSize),
                 ToolPanelSortingOrder, false);
+            Glass = VisorGlass.Build(centre, gameObject.layer);
 
             PlaceCentreZone();
         }
@@ -258,6 +262,7 @@ namespace Hud
             ApplyDistance();
             centre.SetPositionAndRotation(head.position, head.rotation);
             PublishSurface();
+            Glass.Tick(Time.unscaledDeltaTime);
         }
 
         [BeforeRenderOrder(100)]

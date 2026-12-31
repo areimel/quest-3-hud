@@ -155,6 +155,7 @@ namespace Hud
         {
             current = message;
             currentSince = Time.unscaledTime;
+            VisorEffects.Kick(1f);
             DrawAlert();
             if (app.State.SoundEnabled) audio.PlayOneShot(Beep(), 0.6f);
             Pulse(XRNode.LeftHand);
