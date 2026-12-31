@@ -406,7 +406,7 @@ Added 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-pc-companion-design
 - **Pairing.** The PC shows a QR code; the headset's Pair with PC screen reads it through the camera. An address and short code can be typed instead.
 - **Sync.** Live and two-way over the local network while the HUD app is running. The newest edit to a document (a profile, a notes list, the timer, preferences, a scan) wins. The PC keeps a full copy, so edits made while the headset is off arrive when it reconnects.
 - **Headset changes.** A link service, a pairing screen and mode, ids on note lists, notes and tags on saved scans.
-- **Monorepo.** `apps/vr` (this Unity app), `apps/desktop`, placeholders `apps/android` and `apps/docs`, shared `packages/schema`, `packages/core`, `packages/cli`.
+- **Monorepo.** `apps/vr` (this Unity app), `apps/desktop`, `apps/android`, a placeholder `apps/docs`, shared `packages/schema`, `packages/core`, `packages/cli`.
 - **Not in the first version.** Cloud sync and accounts, theme editing on the PC, encrypted local traffic, auto-update.
 
 ## Android companion app
@@ -414,7 +414,7 @@ Added 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-pc-companion-design
 Added 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-android-companion-design.md`. Wire contract: `docs/companion/protocol.md`, section 12. **Untested on hardware**, both on a phone and on the headset.
 
 - **What it is.** A native Android app in `apps/android` that pairs with the headset beside the PC, or without one.
-- **What it lends.** Location, compass heading, steps, and the phone's battery and signal, only while shared from the app and, steps apart, only those the HUD's widgets need. They feed the Location, Motion and Phone widgets, the heading strip's north and weather's automatic location (§6.3). Its hotspot gives the headset mobile data.
+- **What it lends.** Location, compass heading, steps, and the phone's battery and signal, only while shared from the app and, steps apart, only those the HUD's widgets need. Location is also withheld on a shared Wi-Fi network unless the owner allows it in the app. They feed the Location, Motion and Phone widgets, the heading strip's north and weather's automatic location (§6.3). Its hotspot gives the headset mobile data.
 - **Config.** Active profile, preferences, notes, the timer and the weather place, synced both ways. Not the Scan catalog or profile layouts.
 - **Later.** Camera video on a floating panel, notifications, media controls, calendar, the phone as keyboard or dictation mic, alarms that sound on the phone, encrypted traffic.
 

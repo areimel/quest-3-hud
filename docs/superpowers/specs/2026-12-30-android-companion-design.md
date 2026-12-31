@@ -56,7 +56,7 @@ The contract stays `docs/companion/protocol.md`, **version 1**. Every change is 
 4. **Forwarding.** When the headset applies a document from one server, it sends the same document, **with its revision unchanged**, to the other server if that one is connected and serves the kind. A server offline at the time catches up through its next manifest, as today. Servers never talk to each other.
 5. **Timer.** "While connected, only the headset writes automatic changes" holds for the phone as for the PC.
 6. **Sensors.** Three new messages, valid only after the handshake, only on a link whose server said `kind: "phone"`:
-   - `sensors.sub`, headset to phone: `{ "type": "sensors.sub", "groups": ["location","heading","steps","battery","signal"], "locationRate": "live" }`. It replaces the earlier subscription; an empty list stops the feed. The phone runs only the sensors for wanted groups (steps excepted, below). Optional `locationRate` is `"live"` (default, a fix about every second) or `"slow"` (low power, a fix about every 60 s or 200 m, enough for weather). A new connection starts with no subscription.
+   - `sensors.sub`, headset to phone: `{ "type": "sensors.sub", "groups": ["location","heading","steps","battery","signal"], "locationRate": "live" }`. It replaces the earlier subscription; an empty list stops the feed. The phone runs only the sensors for wanted groups (steps excepted, below). Optional `locationRate` is `"live"` (default, a fix about every second) or `"slow"` (low power, a fix about every 5 minutes by time, enough for weather). A new connection starts with no subscription.
    - `sensors.data`, phone to headset, at most once a second and only when subscribed: `{ "type": "sensors.data", "v": 1, "atMs": <phone clock>, ...groups }`. Every group and every field in a group is optional; a missing value means unknown. It is never acked, stored, forwarded or logged. The headset treats a group as unknown when no value has arrived for `sensorStaleAfterMs`.
 
    | Group | Fields |
@@ -122,7 +122,7 @@ The contract stays `docs/companion/protocol.md`, **version 1**. Every change is 
   - Sensor sources, each started only while its group is subscribed (steps excepted): location (platform `LocationManager`, no Play Services), heading (rotation vector, plus declination from the last fix for `trueDeg`), steps, battery, signal.
   - A SQLite `DocStore` in app-private storage. The pairing secret is stored there too, with backup turned off.
   - Compose screens: **Pair** (QR code and typed code, forget), **Status** (link state, live readings, permissions, a switch per sensor group, the Align button), **HUD** (active profile, preferences, weather place), **Notes** (lists, add, edit, tick, clear done), **Timer** (start, pause, reset, presets, mode).
-  - The address in the QR code comes from the hotspot or Wi-Fi interface, never a mobile-data interface. A warning shows when the phone is on a network that is not its own hotspot, because traffic is not encrypted.
+  - The address in the QR code comes from the hotspot or Wi-Fi interface, never a mobile-data interface. A warning shows when the phone is on a network that is not its own hotspot, because traffic is not encrypted. On such a network location is withheld from the headset unless the owner turns on "Share location on Wi-Fi networks" (off by default).
   - Permissions are asked when the matching switch is first turned on, with a sentence saying why: fine location, activity recognition, notifications.
 - `apps/android/CLAUDE.md` and `README.md` describe commands and rules.
 
@@ -152,9 +152,21 @@ The contract stays `docs/companion/protocol.md`, **version 1**. Every change is 
 - North from an explicit Align plus slow correction from walking course.
 - A 2 km threshold before weather follows a new fix.
 - Platform location API in place of Play Services; SQLite for the phone's copy; minimum Android 10.
-- A warning on networks other than the phone's hotspot, in place of encryption.
+- A warning on networks other than the phone's hotspot, and location withheld there by default, in place of encryption.
 - Shipped profiles are unchanged; the new widgets are added by the wearer.
 
 ## Left to the builder
 
 Library choices in the Android app (server, JSON, QR drawing), widget minimum sizes and layouts, exact wording, the course-correction constants, the screen layout of the phone app, and how the coordinator is split across files.
+
+## Built, and what is next
+
+**Built.** Everything in the sections above: the protocol additions, the headset's two links and phone widgets, and the Android app (`:link` and `:app`). Nothing has run on a phone or a headset.
+
+**Verified by** the TypeScript gate, Unity EditMode (1132 tests) and PlayMode (100 tests), 238 `:link` and 86 `:app` tests, the cross-language test (8 cases), a debug APK that builds, and two independent reviews.
+
+**Follow-ups, in order:**
+
+1. Encrypt and sign link traffic after the handshake.
+2. Fix the revision-repair weakness for two servers (protocol section 10).
+3. The later projects listed under Non-goals: camera video on a floating panel; notifications, calls and messages; media controls; calendar; the phone as keyboard, trackpad or dictation mic; alarms that sound on the phone; Scan descriptions through the phone; waypoints and a breadcrumb trail; a visual profile layout editor on the phone; changes to shipped profiles; Play Store release.
