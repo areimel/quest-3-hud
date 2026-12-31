@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using Hud.Core;
 using NUnit.Framework;
+using Unity.InferenceEngine;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -11,7 +12,7 @@ namespace Hud.PlayTests
 {
     /// <summary>
     /// The real detector on the still test photo, without the scene, driven as the Scan mode drives it.
-    /// The editor runs the network on the CPU, so a pass may take many seconds.
+    /// Run on the CPU and on GPU compute, which the headset uses. On the CPU a pass may take many seconds.
     /// </summary>
     public sealed class ScanPipelineTests
     {
@@ -21,11 +22,13 @@ namespace Hud.PlayTests
 
         sealed class Pipeline : IDisposable
         {
-            public readonly ObjectDetector Detector = new ObjectDetector();
+            public readonly ObjectDetector Detector;
             public readonly StillCameraFeed Feed;
 
-            public Pipeline()
+            public Pipeline(BackendType backend)
             {
+                ScanBackends.Require(backend);
+                Detector = new ObjectDetector(backend);
                 Feed = new StillCameraFeed(() => Detector.IsIdle);
                 Feed.Start();
             }
@@ -54,9 +57,10 @@ namespace Hud.PlayTests
         }
 
         [UnityTest, Timeout(120000)]
-        public IEnumerator FindsTheObjectsInThePhoto()
+        public IEnumerator FindsTheObjectsInThePhoto(
+            [ValueSource(typeof(ScanBackends), nameof(ScanBackends.All))] BackendType backend)
         {
-            var pipeline = new Pipeline();
+            var pipeline = new Pipeline(backend);
             try
             {
                 yield return pipeline.NextResult();
@@ -82,9 +86,10 @@ namespace Hud.PlayTests
         }
 
         [UnityTest, Timeout(240000)]
-        public IEnumerator KeepsDetectingAndSurvivesARestart()
+        public IEnumerator KeepsDetectingAndSurvivesARestart(
+            [ValueSource(typeof(ScanBackends), nameof(ScanBackends.All))] BackendType backend)
         {
-            var pipeline = new Pipeline();
+            var pipeline = new Pipeline(backend);
             try
             {
                 yield return pipeline.NextResult();
@@ -104,9 +109,10 @@ namespace Hud.PlayTests
         }
 
         [UnityTest, Timeout(120000)]
-        public IEnumerator CropsTheBestDetection()
+        public IEnumerator CropsTheBestDetection(
+            [ValueSource(typeof(ScanBackends), nameof(ScanBackends.All))] BackendType backend)
         {
-            var pipeline = new Pipeline();
+            var pipeline = new Pipeline(backend);
             Texture2D crop = null;
             try
             {
@@ -119,8 +125,11 @@ namespace Hud.PlayTests
                 Assert.IsNotNull(crop);
                 Assert.LessOrEqual(Mathf.Max(crop.width, crop.height), CropMaxSide);
 
-                Directory.CreateDirectory(ShotFolder);
-                File.WriteAllBytes(Path.Combine(ShotFolder, "scan-crop.png"), crop.EncodeToPNG());
+                if (backend == BackendType.CPU)
+                {
+                    Directory.CreateDirectory(ShotFolder);
+                    File.WriteAllBytes(Path.Combine(ShotFolder, "scan-crop.png"), crop.EncodeToPNG());
+                }
                 Debug.Log(string.Format("Cropped {0}: {1} x {2}",
                     pipeline.Detector.Label(best.ClassId), crop.width, crop.height));
             }

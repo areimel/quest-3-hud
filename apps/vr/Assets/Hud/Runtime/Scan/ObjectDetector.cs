@@ -51,6 +51,8 @@ namespace Hud
         private bool _disposed;
         private int _failures;
         private int _lastTickFrame;
+        private readonly BackendType _backend;
+        public ObjectDetector(BackendType? backend = null) { _backend = backend ?? (Application.isEditor ? BackendType.CPU : BackendType.GPUCompute); }
 
         /// <summary>Wearer-facing reason the detector does not work, or null.</summary>
         public string Problem { get; private set; }
@@ -169,7 +171,7 @@ namespace Hud
             _grey = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             _grey.SetPixels32(new[] { Padding });
             _grey.Apply();
-            _worker = new Worker(s_model, Application.isEditor ? BackendType.CPU : BackendType.GPUCompute);
+            _worker = new Worker(s_model, _backend);
             return true;
         }
 
