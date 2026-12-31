@@ -127,6 +127,10 @@ namespace Hud.Core
                 EffectsEnabled = state.EffectsEnabled,
                 SoundEnabled = state.SoundEnabled,
                 BrightRoom = state.BrightRoom,
+                Glow = state.Glow,
+                DisplayTexture = state.DisplayTexture,
+                Glass = state.Glass,
+                Motes = state.Motes,
                 Visor = new VisorSettings
                 {
                     CurveRadius = Within(radius, VisorSettings.MinCurveRadius, VisorSettings.MaxCurveRadius,

@@ -17,7 +17,10 @@ namespace Hud.Tests
                 RailTaper = v, RailBreak = v, RailSkew = v, RailIdle = v, PatchFeather = v,
                 PatchOpacity = v, PatchOpacityBright = v, GlowStrength = v,
                 SizeCaption = v, SizeBody = v, SizeValue = v, SizeHero = v,
-                ControlHeight = v, RowHeight = v, Gap = v, AlertSeconds = v
+                ControlHeight = v, RowHeight = v, Gap = v, AlertSeconds = v,
+                GlowReach = v, Emission = v, ScanlineStrength = v, ScanlinePitch = v, Grain = v, Fringe = v,
+                PulseStrength = v, SliceShift = v, GlassOpacity = v, GlassVignette = v, GlassSmudge = v,
+                MoteDensity = v, PatternOpacity = v, BarCore = v, SegmentGap = v
             };
         }
 
@@ -48,6 +51,12 @@ namespace Hud.Tests
             Assert.AreEqual(20f, t.RowHeight);
             Assert.AreEqual(2f, t.Gap);
             Assert.AreEqual(2f, t.AlertSeconds);
+            foreach (float zero in new[] { t.GlowReach, t.Emission, t.ScanlineStrength, t.Grain, t.Fringe,
+                t.PulseStrength, t.SliceShift, t.GlassOpacity, t.GlassVignette, t.GlassSmudge, t.MoteDensity,
+                t.PatternOpacity, t.BarCore })
+                Assert.AreEqual(0f, zero);
+            Assert.AreEqual(3f, t.ScanlinePitch);
+            Assert.AreEqual(0.5f, t.SegmentGap);
         }
 
         [Test]
@@ -77,6 +86,21 @@ namespace Hud.Tests
             Assert.AreEqual(36f, t.RowHeight);
             Assert.AreEqual(12f, t.Gap);
             Assert.AreEqual(30f, t.AlertSeconds);
+            Assert.AreEqual(1f, t.GlowReach);
+            Assert.AreEqual(0.8f, t.Emission);
+            Assert.AreEqual(0.4f, t.ScanlineStrength);
+            Assert.AreEqual(10f, t.ScanlinePitch);
+            Assert.AreEqual(0.3f, t.Grain);
+            Assert.AreEqual(3f, t.Fringe);
+            Assert.AreEqual(0.5f, t.PulseStrength);
+            Assert.AreEqual(12f, t.SliceShift);
+            Assert.AreEqual(0.2f, t.GlassOpacity);
+            Assert.AreEqual(0.7f, t.GlassVignette);
+            Assert.AreEqual(0.15f, t.GlassSmudge);
+            Assert.AreEqual(1f, t.MoteDensity);
+            Assert.AreEqual(0.25f, t.PatternOpacity);
+            Assert.AreEqual(1f, t.BarCore);
+            Assert.AreEqual(4f, t.SegmentGap);
         }
 
         [TestCase(0.1f)]
@@ -142,6 +166,37 @@ namespace Hud.Tests
             Assert.AreEqual(24f, t.RowHeight);
             Assert.AreEqual(6f, t.Gap);
             Assert.AreEqual(8f, t.AlertSeconds);
+            Assert.AreEqual(0.6f, t.GlowReach);
+            Assert.AreEqual(0.3f, t.Emission);
+            Assert.AreEqual(0f, t.ScanlineStrength);
+            Assert.AreEqual(4f, t.ScanlinePitch);
+            Assert.AreEqual(0f, t.Grain);
+            Assert.AreEqual(0f, t.Fringe);
+            Assert.AreEqual(0.3f, t.PulseStrength);
+            Assert.AreEqual(0f, t.SliceShift);
+            Assert.AreEqual("#8FD6D0", t.GlassTint);
+            Assert.AreEqual(0.06f, t.GlassOpacity);
+            Assert.AreEqual(0.3f, t.GlassVignette);
+            Assert.AreEqual(0.04f, t.GlassSmudge);
+            Assert.AreEqual(HelmetRim.None, t.Rim);
+            Assert.AreEqual(0.3f, t.MoteDensity);
+            Assert.AreEqual(DialogTab.Left, t.DialogTab);
+            Assert.AreEqual(PanelPattern.Halftone, t.PanelPattern);
+            Assert.AreEqual(0.08f, t.PatternOpacity);
+            Assert.AreEqual(0.6f, t.BarCore);
+            Assert.AreEqual(1.6f, t.SegmentGap);
+        }
+
+        [Test]
+        public void Clamp_ReplacesAGlassTintThatIsNoColour()
+        {
+            var bad = new ThemeTokens { GlassTint = "teal" };
+            bad.Clamp();
+            Assert.AreEqual("#8FD6D0", bad.GlassTint);
+
+            var good = new ThemeTokens { GlassTint = "#102030" };
+            good.Clamp();
+            Assert.AreEqual("#102030", good.GlassTint);
         }
 
         [Test]
@@ -158,7 +213,7 @@ namespace Hud.Tests
                 StringAssert.AreNotEqualIgnoringCase(t.Primary, t.Live, file);
                 StringAssert.AreNotEqualIgnoringCase(t.Accent, t.Muted, file);
 
-                foreach (string hex in new[] { t.Primary, t.Accent, t.Backplate, t.Alert, t.Text, t.Muted, t.Rail, t.Live, t.Halo })
+                foreach (string hex in new[] { t.Primary, t.Accent, t.Backplate, t.Alert, t.Text, t.Muted, t.Rail, t.Live, t.Halo, t.GlassTint })
                 {
                     float r, g, b, a;
                     Assert.IsTrue(HexColor.TryParse(hex, out r, out g, out b, out a), file + ": " + hex);

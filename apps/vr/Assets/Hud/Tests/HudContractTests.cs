@@ -253,7 +253,8 @@ namespace Hud.Tests
             AssertEnum<FollowMode>(enums, "FollowMode"); AssertEnum<SectionId>(enums, "SectionId");
             AssertEnum<FlowAxis>(enums, "FlowAxis"); AssertEnum<SectionAnchor>(enums, "SectionAnchor");
             AssertEnum<DescribeStatus>(enums, "DescribeStatus");
-            Assert.AreEqual(9, enums.Properties().Count(), "every contract enum is checked");
+            AssertEnum<EffectLevel>(enums, "EffectLevel");
+            Assert.AreEqual(10, enums.Properties().Count(), "every contract enum is checked");
 
             JObject flags = (JObject)Contract()["flagEnums"]["SlotSize"];
             Assert.That(Enum.GetNames(typeof(SlotSize)), Is.EqualTo(flags.Properties().Select(p => p.Name).ToArray()));
@@ -298,6 +299,8 @@ namespace Hud.Tests
             JToken prefs = d["prefs"];
             AssertValues(prefs, ("activeProfileId", s.ActiveProfileId), ("use24Hour", s.Use24Hour),
                 ("effectsEnabled", s.EffectsEnabled), ("soundEnabled", s.SoundEnabled), ("brightRoom", s.BrightRoom));
+            AssertValues(prefs, ("glow", s.Glow.ToString()), ("displayTexture", s.DisplayTexture.ToString()),
+                ("glass", s.Glass.ToString()), ("motes", s.Motes.ToString()));
             AssertNears(prefs, ("brightness", s.Brightness));
             AssertNears(prefs["visor"], ("curveRadius", s.Visor.CurveRadius));
             JToken weather = d["weather"];

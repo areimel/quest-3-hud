@@ -16,6 +16,7 @@ describe("contract lists written in TypeScript", () => {
       FlowAxis: c.FLOW_AXES,
       SectionAnchor: c.SECTION_ANCHORS,
       DescribeStatus: c.DESCRIBE_STATUSES,
+      EffectLevel: c.EFFECT_LEVELS,
     }).toEqual(raw.enums);
   });
 

@@ -129,6 +129,10 @@ namespace Hud.Core
                     EffectsEnabled = check.Bool(body, "effectsEnabled", "effectsEnabled"),
                     SoundEnabled = check.Bool(body, "soundEnabled", "soundEnabled"),
                     BrightRoom = check.Bool(body, "brightRoom", "brightRoom"),
+                    Glow = OptionalLevel(check, body, "glow"),
+                    DisplayTexture = OptionalLevel(check, body, "displayTexture"),
+                    Glass = OptionalLevel(check, body, "glass"),
+                    Motes = OptionalLevel(check, body, "motes"),
                     Visor = new VisorSettings
                     {
                         CurveRadius = (float)check.Number(visor, "curveRadius", "visor.curveRadius",
@@ -136,6 +140,13 @@ namespace Hud.Core
                     }
                 };
             });
+        }
+
+        /// <summary>Null when absent, which an older PC's body is; a value that is there must be a level.</summary>
+        static EffectLevel? OptionalLevel(BodyCheck check, JObject body, string name)
+        {
+            if (BodyCheck.Get(body, name) == null) return null;
+            return check.Choice<EffectLevel>(body, name, name);
         }
 
         /// <param name="existing">

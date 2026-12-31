@@ -1,6 +1,6 @@
 # Quest 3 HUD: Product Requirements Document
 
-Status: MVP built and overhauled as a curved visor, not yet tested on a headset · Last updated: 2026-12-29
+Status: MVP built and overhauled as a curved visor, not yet tested on a headset · Last updated: 2026-12-30
 
 ## 1. Summary
 
@@ -159,19 +159,27 @@ The look is **etched glass**: rails, ticks and brackets, with readouts drawn str
 
 Opaque plates are used only for dialogs: the settings panel and the centre alert.
 
+The HUD should read as light inside a helmet. Theme tokens also set these effects, all drawn by the HUD's own shaders and geometry, with no full-screen post-processing:
+- **glow** around text and shapes, and **emission**: bright pixels add light instead of covering the room,
+- display texture: **scanlines**, **grain** and colour **fringe** toward the rim,
+- a brief **pulse** on events, which surges brightness and can shift slices,
+- the visor: tinted **glass**, a helmet **rim** (none, light or heavy) and drifting **motes** near the edge.
+
 | Theme (MVP) | Mood | Primary / live / text / alert | Font (Google Fonts, OFL) | Rails and controls |
 |---|---|---|---|---|
 | **Aegis** | Calm tactical visor | `#8FD6D0` / `#F2B65A` / `#E6F4F1` / `#FF6A4D` | Chakra Petch | Tapered rails with a second line; rounded |
 | **Neon Fault** | Street hacker | `#EE8CFF` / `#FFC247` / `#F8EEFC` / `#FF5A52` | Rajdhani | Heavy, lopsided rails with wide breaks; notched |
 | **Phosphor** | Retro terminal | `#72F29C` / `#FFC04D` / `#BFFFD2` / `#FF6B4A` | IBM Plex Mono | Square-cut rails with a degree scale; square |
+| **Iron Vigil** | Heavy gothic-industrial green visor | `#A6E05A` / `#FFB347` / `#E8F2D0` / `#FF4A3A` | IBM Plex Mono | Heavy rails with a degree scale; notched; heavy helmet rim, strong scanlines and grain |
+| **Brass Survey** | Amber explorer visor | `#F0A848` / `#7FD8D2` / `#FBEBD0` / `#FF5A48` | Chakra Petch | Tapered rails with a degree scale; rounded; heavy helmet rim, light texture |
 
-Each theme has one hue family. The warm **live** colour marks only running or selected things; the alert colour only alerts.
+Each theme has one hue family. The warm **live** colour marks only running or selected things; the alert colour only alerts. Where the primary hue is already warm, as in Brass Survey, the live colour is cool instead.
 
-Entrances are a fade, rails first and then the sections, with per-theme timing. The signature motions first planned (segment refill, slice glitch, type-on) are not implemented.
+Entrances are a fade, rails first and then the sections, with per-theme timing. Of the signature motions first planned, the slice glitch is now the pulse's slice shift; segment refill and type-on are not implemented.
 
-Later themes: **Brass Survey** (amber explorer visor, rings and ticks), **Blueprint** (white-on-blue maker drawings, self-drawing strokes), **Quiet Glass** (high-legibility, soft pills, Atkinson Hyperlegible).
+Later themes: **Blueprint** (white-on-blue maker drawings, self-drawing strokes), **Quiet Glass** (high-legibility, soft pills, Atkinson Hyperlegible).
 
-Rules for all themes: no text under 14 units (about 14 mm at 1 m); controls at least 30 units high; no constant blinking; effects are brief, event-driven and can be turned off; a global brightness control scales all themes.
+Rules for all themes: no text under 14 units (about 14 mm at 1 m); controls at least 30 units high; no constant blinking; motion effects are brief and event-driven, standing textures stay faint over text, and every effect can be turned off; a global brightness control scales all themes.
 
 ### 6.5 Profiles
 
@@ -179,7 +187,7 @@ A profile is a JSON file holding **arrangement only**: name, theme id, follow mo
 
 The file format is **version 2**. A version 1 file (one widget per slot) loads as one group per slot and is backed up to `.v1.bak` before it is first overwritten. Unknown sections and widgets are not shown and never fail the file.
 
-**Content and preferences are shared across profiles** and stored separately: notes lists, the running timer, weather location and units, 12/24 h clock, the heading strip's north, brightness, bright room, curve radius, sound and effects. Switching, duplicating, resetting or deleting a profile never deletes notes. Each notes widget shows one named list; the defaults are "Bench" (Workbench) and "To-do" (Desk and Roam), and the wearer can add lists.
+**Content and preferences are shared across profiles** and stored separately: notes lists, the running timer, weather location and units, 12/24 h clock, the heading strip's north, brightness, bright room, curve radius, sound, effects and the four effect levels (glow, display texture, glass, motes). Switching, duplicating, resetting or deleting a profile never deletes notes. Each notes widget shows one named list; the defaults are "Bench" (Workbench) and "To-do" (Desk and Roam), and the wearer can add lists.
 
 | Profile (MVP) | Theme | Follow | Layout |
 |---|---|---|---|
@@ -207,6 +215,7 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 **Settings** appear in the middle of the view during edit mode, on two pages:
 - Profile (with duplicate, rename, and reset or delete), theme, follow mode, sway strength or lazy dead zone and ease time, distance, size.
 - Curve radius, brightness, bright room, effects, sound, 12/24 h, °C/°F.
+- Glow, display texture, glass and motes, each **off**, **low** or **full** (full by default; motes low). Turning **Effects** off turns them all off.
 
 Free-form dragging, a layer tree and nested groups are not in this version.
 

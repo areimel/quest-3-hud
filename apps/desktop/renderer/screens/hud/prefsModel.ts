@@ -11,6 +11,14 @@ export const toggleFields = [
 
 export type ToggleKey = (typeof toggleFields)[number]["key"];
 
+/** Each takes one of the contract's effect levels. */
+export const levelFields = [
+  { key: "glow", label: "Glow", hint: "A soft light around text and shapes." },
+  { key: "displayTexture", label: "Display texture", hint: "Scanlines, grain and colour fringing." },
+  { key: "glass", label: "Glass", hint: "Tinted visor glass and the helmet rim." },
+  { key: "motes", label: "Motes", hint: "Drifting specks near the edge of the view." },
+] as const;
+
 export interface SliderField {
   key: "brightness" | "curveRadius";
   label: string;

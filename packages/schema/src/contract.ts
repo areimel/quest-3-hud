@@ -49,6 +49,7 @@ export const SECTION_IDS = [
 export const FLOW_AXES = ["Vertical", "Horizontal"] as const;
 export const SECTION_ANCHORS = ["Left", "Right", "Top", "Bottom", "Centre"] as const;
 export const DESCRIBE_STATUSES = ["None", "Pending", "Done", "Failed"] as const;
+export const EFFECT_LEVELS = ["Off", "Low", "Full"] as const;
 
 export type TimerMode = (typeof TIMER_MODES)[number];
 export type PomodoroPhase = (typeof POMODORO_PHASES)[number];
@@ -61,6 +62,7 @@ export type PlaceableSectionId = Exclude<SectionId, "Centre">;
 export type FlowAxis = (typeof FLOW_AXES)[number];
 export type SectionAnchor = (typeof SECTION_ANCHORS)[number];
 export type DescribeStatus = (typeof DESCRIBE_STATUSES)[number];
+export type EffectLevel = (typeof EFFECT_LEVELS)[number];
 
 export const timerModeSchema = z.enum(TIMER_MODES);
 export const pomodoroPhaseSchema = z.enum(POMODORO_PHASES);
@@ -71,6 +73,7 @@ export const sectionIdSchema = z.enum(SECTION_IDS);
 export const flowAxisSchema = z.enum(FLOW_AXES);
 export const sectionAnchorSchema = z.enum(SECTION_ANCHORS);
 export const describeStatusSchema = z.enum(DESCRIBE_STATUSES);
+export const effectLevelSchema = z.enum(EFFECT_LEVELS);
 
 /** Flags of the headset's `SlotSize`. */
 export const SLOT_SIZE = raw.flagEnums.SlotSize;
@@ -138,7 +141,7 @@ export function getSection(id: SectionId): Section {
   return section;
 }
 
-export const THEME_IDS = ["aegis", "neon-fault", "phosphor"] as const;
+export const THEME_IDS = ["aegis", "neon-fault", "phosphor", "iron-vigil", "brass-survey"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export const themeNames: Readonly<Record<ThemeId, string>> = raw.themes.names;
 export const DEFAULT_THEME_ID = raw.themes.default as ThemeId;

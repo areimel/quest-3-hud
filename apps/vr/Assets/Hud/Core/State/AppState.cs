@@ -1,5 +1,8 @@
 namespace Hud.Core
 {
+    /// <summary>How much of one visor effect the wearer wants.</summary>
+    public enum EffectLevel { Off, Low, Full }
+
     /// <summary>
     /// Content and preferences shared by every profile (PRD section 6.5). Switching, resetting or
     /// deleting a profile never touches this.
@@ -21,6 +24,14 @@ namespace Hud.Core
         public bool SoundEnabled { get; set; } = true;
         /// <summary>Darkens the patch behind text so it stays legible over a bright room.</summary>
         public bool BrightRoom { get; set; }
+        /// <summary>Emission and text glow.</summary>
+        public EffectLevel Glow { get; set; } = EffectLevel.Full;
+        /// <summary>Scanlines, grain, colour fringe and band shift.</summary>
+        public EffectLevel DisplayTexture { get; set; } = EffectLevel.Full;
+        /// <summary>Glass tint, vignette, smudges and the helmet rim.</summary>
+        public EffectLevel Glass { get; set; } = EffectLevel.Full;
+        /// <summary>Dust motes.</summary>
+        public EffectLevel Motes { get; set; } = EffectLevel.Low;
         public VisorSettings Visor { get; set; } = new VisorSettings();
         public ScanSettings Scan { get; set; } = new ScanSettings();
 
@@ -34,6 +45,11 @@ namespace Hud.Core
             Version = CurrentVersion;
             if (string.IsNullOrEmpty(ActiveProfileId)) ActiveProfileId = "workbench";
             Brightness = FollowMath.Clamp(Brightness, MinBrightness, MaxBrightness);
+            // A number in the saved file can name no level.
+            Glow = Known(Glow, EffectLevel.Full);
+            DisplayTexture = Known(DisplayTexture, EffectLevel.Full);
+            Glass = Known(Glass, EffectLevel.Full);
+            Motes = Known(Motes, EffectLevel.Low);
             if (Timer == null) Timer = new TimerState();
             if (Notes == null) Notes = NotesBook.CreateDefault();
             Notes.AssignIds();
@@ -43,6 +59,11 @@ namespace Hud.Core
             Visor.Clamp();
             if (Scan == null) Scan = new ScanSettings();
             Scan.Normalise();
+        }
+
+        static EffectLevel Known(EffectLevel level, EffectLevel fallback)
+        {
+            return level >= EffectLevel.Off && level <= EffectLevel.Full ? level : fallback;
         }
     }
 }

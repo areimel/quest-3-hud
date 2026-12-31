@@ -1,5 +1,5 @@
 // Shared HUD preferences (protocol 5.6).
-import { isShippedProfileId, limits } from "@quest3hud/schema/contract";
+import { effectLevelSchema, isShippedProfileId, limits } from "@quest3hud/schema/contract";
 import { cleanPrefs, defaultPrefs, prefsSchema } from "@quest3hud/schema/documents/prefs";
 import type { Prefs } from "@quest3hud/schema/documents/prefs";
 import { PREFS_DOC_ID, parseDocumentId } from "@quest3hud/schema/ids";
@@ -12,7 +12,8 @@ import { defineOp, defineOps } from "./types.ts";
 const { brightness, curveRadius } = limits.prefs;
 
 async function readPrefs(store: DocumentStore): Promise<Prefs> {
-  return (await store.get<Prefs>(PREFS_DOC_ID))?.body ?? defaultPrefs();
+  // Cleaned, so that a document stored before a preference existed reads with its default.
+  return cleanPrefs((await store.get<Prefs>(PREFS_DOC_ID))?.body ?? defaultPrefs());
 }
 
 /** The id as it is stored, of a profile of the wearer's own or a shipped one. */
@@ -49,6 +50,12 @@ export const prefsOps = defineOps(
       effectsEnabled: z.boolean().optional().describe("Whether visual effects play"),
       soundEnabled: z.boolean().optional().describe("Whether sounds play"),
       brightRoom: z.boolean().optional().describe("Make the HUD easier to read in a bright room"),
+      glow: effectLevelSchema.optional().describe("How much the HUD glows"),
+      displayTexture: effectLevelSchema
+        .optional()
+        .describe("Scanlines, grain and colour fringing on the display"),
+      glass: effectLevelSchema.optional().describe("The visor glass and helmet rim"),
+      motes: effectLevelSchema.optional().describe("Drifting specks near the edge of the view"),
       curveRadius: z
         .number()
         .optional()
@@ -71,7 +78,7 @@ export const prefsOps = defineOps(
         visor: { curveRadius: radius ?? current.visor.curveRadius },
       });
       // Writing untouched defaults would give them a revision that beats the headset's content.
-      if (JSON.stringify(next) !== JSON.stringify(cleanPrefs(current))) {
+      if (JSON.stringify(next) !== JSON.stringify(current)) {
         await ctx.store.commit([{ id: PREFS_DOC_ID, body: next }]);
       }
       return next;
