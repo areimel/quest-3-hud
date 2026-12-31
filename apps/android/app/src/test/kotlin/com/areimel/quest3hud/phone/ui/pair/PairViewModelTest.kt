@@ -18,7 +18,8 @@ class PairViewModelTest {
         model.showCode()
         assertEquals(PairWork(busy = true), model.work.value)
         runCurrent()
-        assertEquals(listOf("start", "pair"), sharing.calls)
+        // `start` would save the switch as on; `startPairing` turns sharing on by itself.
+        assertEquals(listOf("pair"), sharing.calls)
         assertEquals(PairWork(), model.work.value)
     }
 

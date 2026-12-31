@@ -1,5 +1,6 @@
 package com.areimel.quest3hud.phone.ui.pair
 
+import com.areimel.quest3hud.link.contract.Contract
 import com.areimel.quest3hud.link.server.LinkStatus
 import com.areimel.quest3hud.link.server.PairingOffer
 import com.areimel.quest3hud.phone.NetworkState
@@ -9,13 +10,15 @@ sealed interface PairUi {
     data class Unpaired(val noAddress: Boolean, val problem: String?) : PairUi
 
     class Offering(
-        /** Null when there is no address a QR code could name. */
+        /** Null unless it names the addresses the phone has now. */
         val qr: String?,
-        val code: String,
-        val address: String?,
+        /** Null once three wrong tries have locked it. */
+        val code: String?,
+        /** The phone's addresses now, best first; the headset is typed one of them. */
+        val addresses: List<String>,
         val port: Int,
         val timeLeft: String,
-        /** An address turned up after the code was made without one. */
+        /** The network changed, or turned up, after the code was made. */
         val newCodeForQr: Boolean,
         val problem: String?,
     ) : PairUi
@@ -25,15 +28,17 @@ sealed interface PairUi {
 
 /** An open offer wins over an earlier pairing. `nowMs` is the monotonic clock, as the offer's expiry is. */
 fun pairUi(link: LinkStatus, offer: PairingOffer?, network: NetworkState, nowMs: Long): PairUi {
-    val address = network.addresses.firstOrNull()
-    if (offer != null) {
+    // The server reports an expiry a little late; a code that has run out is not shown meanwhile.
+    if (offer != null && nowMs < offer.expiresAtMs) {
+        val addresses = network.addresses.take(Contract.MAX_PC_ADDRESSES_IN_QR)
+        val named = offer.uri.isNotEmpty() && offer.addresses.toSet() == addresses.toSet()
         return PairUi.Offering(
-            qr = offer.uri.takeIf { it.isNotEmpty() && address != null },
-            code = offer.code,
-            address = address,
+            qr = offer.uri.takeIf { named },
+            code = offer.code.takeUnless { link.codeLocked },
+            addresses = addresses,
             port = link.port,
             timeLeft = timeLeft(offer.expiresAtMs - nowMs),
-            newCodeForQr = offer.uri.isEmpty() && address != null,
+            newCodeForQr = !named && addresses.isNotEmpty(),
             problem = link.problem,
         )
     }
@@ -41,7 +46,7 @@ fun pairUi(link: LinkStatus, offer: PairingOffer?, network: NetworkState, nowMs:
     return if (name != null) {
         PairUi.Paired(name, link.connected)
     } else {
-        PairUi.Unpaired(address == null, link.problem)
+        PairUi.Unpaired(network.addresses.isEmpty(), link.problem)
     }
 }
 

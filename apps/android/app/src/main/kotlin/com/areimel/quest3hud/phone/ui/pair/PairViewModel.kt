@@ -25,7 +25,6 @@ class PairViewModel(private val sharing: Sharing, testScope: CoroutineScope? = n
         state.value = PairWork(busy = true)
         scope.launch {
             state.value = try {
-                sharing.start()
                 sharing.startPairing()
                 PairWork()
             } catch (e: CancellationException) {
