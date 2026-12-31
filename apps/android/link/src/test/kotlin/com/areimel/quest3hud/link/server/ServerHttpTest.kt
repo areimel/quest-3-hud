@@ -11,7 +11,7 @@ import org.junit.Test
 import java.net.ServerSocket
 import java.net.Socket
 
-private const val UPGRADE = "Upgrade: websocket\r\nConnection: Upgrade\r\n" +
+internal const val UPGRADE = "Upgrade: websocket\r\nConnection: Upgrade\r\n" +
     "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
 
 class ServerHttpTest {
@@ -58,6 +58,12 @@ class ServerHttpTest {
     }
 
     @Test
+    fun twoHostHeadersAreABadRequest() {
+        assertEquals(400, status(ask(headers = "Host: phone.example\r\n$UPGRADE")))
+        assertEquals(400, status(ask(headers = "Host: 127.0.0.1\r\n$UPGRADE")))
+    }
+
+    @Test
     fun aNinthUnauthenticatedConnectionWaits() = runBlocking {
         val first = List(8) { ask(headers = UPGRADE) }
         assertTrue(first.all { status(it) == 101 })
@@ -87,6 +93,16 @@ class ServerHttpTest {
             val reply = ask(headers = UPGRADE, port = far.port)
             assertEquals(403, status(reply))
             assertTrue(reply.contains("Connection: close", ignoreCase = true))
+        } finally {
+            far.close()
+        }
+    }
+
+    @Test
+    fun aPeerOutsideTheLocalNetworkIsRefusedAlsoWhenTheServerIsFull() {
+        val far = ServerFixture(maxConnections = 0, peerAddress = { "203.0.113.7" })
+        try {
+            assertEquals(403, status(ask(headers = UPGRADE, port = far.port)))
         } finally {
             far.close()
         }

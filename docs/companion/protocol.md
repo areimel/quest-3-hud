@@ -54,7 +54,8 @@ The PC runs one HTTP/1.1 server, port **47800** by default (a PC setting), on al
 
 For every request the PC must:
 
-- close the connection if the remote address is not local, by the rule of `LocalNetwork.IsLocalHost`: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, and for IPv6 `::1`, fc00::/7, fe80::/10 and IPv4-mapped forms of the above;
+- close the connection if the remote address is not local, by the rule of `LocalNetwork.IsLocalHost`: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, and for IPv6 `::1`, fc00::/7, fe80::/10 and IPv4-mapped forms of the above; A phone also closes a connection that reached it on an address it does not offer (12.1), such as mobile data, and serves IPv4 only. It may do either before reading the request, with or without a 403;
+- may close the connection after any refusal, limit the request head to 8 KiB and 10 s, and refuse a request for `/link` that has a body;
 - answer 403 if there is an `Origin` header (a web page is asking) or if the `Host` header is not an IP literal or `localhost` (DNS rebinding);
 - send no CORS headers and no redirects;
 - never log a key, signature, proof, code, picture or body.
@@ -264,7 +265,7 @@ Each side first proves itself with the secret and never sends it. The headset pr
 - Each side waits 10 s for the next message; the PC waits 30 s for `auth`, since the headset may be deriving a key from the code.
 - Before `welcome` a message may hold at most 4096 bytes, and any type other than the one expected ends the link with `bad-message`.
 - The PC may close the connection with 1009, without an `error` message, on a message of more than 8192 bytes before `welcome`.
-- The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof.
+- The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof. When all are taken, a phone may close the oldest one of the address that holds the most, to let another address in.
 - Proofs are compared in constant time (`CryptographicOperations.FixedTimeEquals`, `crypto.timingSafeEqual`).
 - The headset must check `pcId` in `challenge`: against the QR code in `pair-qr`, against the saved pairing in `resume`. On a mismatch, or a wrong proof in `welcome`, it closes the link, saves nothing and sends nothing more.
 - A new authenticated link from the same headset replaces the old one, which the PC closes with 4409.

@@ -6,6 +6,7 @@ import com.areimel.quest3hud.link.pair.PairUriResult
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +56,26 @@ class PairingLinkTest {
     }
 
     @Test
+    fun theStatusSaysWhenTheCodeIsLocked() = runBlocking {
+        assertFalse(server.status.value.codeLocked) // no offer, so nothing to lock
+        server.startPairing()
+        repeat(2) { headset.pairByCode(fixture.port, "00000000") }
+        assertFalse(server.status.value.codeLocked)
+        headset.pairByCode(fixture.port, "00000000")
+        until { server.status.value.codeLocked }
+        assertTrue(server.status.value.offerOpen) // the QR code still works
+        server.startPairing()
+        assertFalse(server.status.value.codeLocked)
+    }
+
+    @Test
+    fun theOfferSaysWhichAddressesItsQrCodeHolds() = runBlocking {
+        val offer = server.startPairing()
+        assertEquals((PairUri.parse(offer.uri) as PairUriResult.Ok).addresses, offer.addresses)
+        assertEquals(listOf("127.0.0.1"), offer.addresses)
+    }
+
+    @Test
     fun aNewLinkReplacesTheOld() = runBlocking {
         server.startPairing()
         val first = headset.pairByCode(fixture.port)
@@ -95,6 +116,22 @@ class PairingLinkTest {
         server.forget()
         assertNull(server.status.value.headsetName)
         assertEquals("unknown-device", headset.resume(fixture.port).errorCode)
+    }
+
+    @Test
+    fun forgettingKeepsLinkTimeUntilTheNextPairing() = runBlocking {
+        server.startPairing()
+        val link = headset.pairByCode(fixture.port).link
+        link.send("""{"type":"ping","sentMs":5,"linkMs":${System.currentTimeMillis() + 60_000}}""")
+        link.expect("pong")
+        val offset = fixture.clock.offsetMs
+        assertTrue(offset > 50_000)
+        server.forget()
+        assertEquals(offset, fixture.clock.offsetMs)
+
+        server.startPairing()
+        headset.pairByCode(fixture.port)
+        assertEquals(0L, fixture.clock.offsetMs)
     }
 
     @Test

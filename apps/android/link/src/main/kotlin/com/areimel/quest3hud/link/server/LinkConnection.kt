@@ -10,14 +10,13 @@ import com.areimel.quest3hud.link.pair.linkError
 import com.areimel.quest3hud.link.wire.Incoming
 import com.areimel.quest3hud.link.wire.LinkCodec
 import com.areimel.quest3hud.link.wire.LinkMessage
-import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.websocket.CloseReason
+import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
@@ -44,7 +43,12 @@ internal interface LinkPeer {
     fun closed()
 }
 
-internal class LinkConnection(private val socket: DefaultWebSocketServerSession, private val log: LinkLog) {
+/** @param drop closes the TCP socket at once */
+internal class LinkConnection(
+    private val socket: DefaultWebSocketSession,
+    private val drop: () -> Unit,
+    private val log: LinkLog,
+) {
     /** A null text is the close. */
     private class Out(val text: String?, val bytes: Int, val closeCode: Int)
 
@@ -113,13 +117,13 @@ internal class LinkConnection(private val socket: DefaultWebSocketServerSession,
         socket.launch {
             peer?.closed() // the link is over, whatever the headset does with its socket
             val sent = withTimeoutOrNull(CLOSE_GRACE_MS) { writer.join() }
-            if (sent == null || withTimeoutOrNull(END_GRACE_MS) { ended.await() } == null) socket.cancel()
+            if (sent == null || withTimeoutOrNull(END_GRACE_MS) { ended.await() } == null) drop()
         }
     }
 
     /** Waits for the socket to end; drops it if it does not. */
     suspend fun awaitClosed() {
-        withTimeoutOrNull(CLOSE_GRACE_MS) { socket.coroutineContext.job.join() } ?: socket.cancel()
+        withTimeoutOrNull(CLOSE_GRACE_MS) { socket.coroutineContext.job.join() } ?: drop()
     }
 
     /** Sends the `error` message of a code, then closes with its close code. */

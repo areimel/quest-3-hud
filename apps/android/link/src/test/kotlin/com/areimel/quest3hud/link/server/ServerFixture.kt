@@ -31,6 +31,7 @@ internal class ServerFixture(
     port: Int = 0,
     maxConnections: Int = MAX_CONNECTIONS,
     peerAddress: (String) -> String = { it },
+    listenHost: String = "127.0.0.1",
 ) {
     val pairing = MemoryPairingStore()
     val clock = LinkClock(System::currentTimeMillis)
@@ -38,7 +39,7 @@ internal class ServerFixture(
     val server = LinkServer(
         PhoneIdentity(PHONE_ID, { "Test phone" }, "test"), documents, pairing, ScriptedSensors(clock::ownNow), clock,
         { listOf("127.0.0.1") }, OfferBook(System::currentTimeMillis, fixedCode = CODE), LinkLog.None,
-        listenHost = "127.0.0.1", maxConnections = maxConnections, peerAddress = peerAddress,
+        listenHost = listenHost, maxConnections = maxConnections, peerAddress = peerAddress,
     )
     val port: Int get() = server.status.value.port
 

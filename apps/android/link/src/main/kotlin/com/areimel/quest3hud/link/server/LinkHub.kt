@@ -180,8 +180,7 @@ internal class LinkHub(
     private fun removePairing() {
         store(null)
         rejected = emptyList()
-        clock.reset()
-        changed()
+        changed() // link time stays until a new pairing (12.3)
     }
 
     suspend fun forget() = changes.withLock {

@@ -1,99 +1,71 @@
-// What every HTTP request goes through before routing: who may ask (protocol 2) and what there is to ask for.
+// Who may ask (protocol 2), what there is to ask for, and the few answers in HTTP.
 package com.areimel.quest3hud.link.server
 
 import com.areimel.quest3hud.link.contract.Contract
 import com.areimel.quest3hud.link.pair.LocalNetwork
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.Application
-import io.ktor.server.application.ApplicationCall
-import io.ktor.server.application.ApplicationCallPipeline
-import io.ktor.server.application.call
-import io.ktor.server.request.httpMethod
-import io.ktor.server.request.uri
-import io.ktor.server.response.header
-import io.ktor.server.response.respondText
-import io.ktor.util.AttributeKey
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
+import java.security.MessageDigest
+import java.util.Base64
 
-/** Protocol 4.1. */
-private const val MAX_UNAUTHENTICATED = 8
+/** RFC 6455 section 1.3. */
+private const val ACCEPT_SUFFIX = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-/** The TypeScript server's `MAX_CONNECTIONS` (core/src/link/listener.ts). */
-internal const val MAX_CONNECTIONS = 64
+internal class Refusal(
+    private val status: String,
+    private val type: String,
+    private val message: String,
+    private val header: String? = null,
+) {
+    fun toBytes(): ByteArray {
+        val body = buildJsonObject {
+            putJsonObject("error") {
+                put("message", message)
+                put("type", type)
+            }
+        }.toString().toByteArray()
+        val head = listOfNotNull(
+            "HTTP/1.1 $status", "Content-Type: application/json", "Content-Length: ${body.size}",
+            "Connection: close", header,
+        )
+        return head.joinToString("\r\n", postfix = "\r\n\r\n").toByteArray() + body
+    }
 
-/** One of the places for connections that have not proved who they are. Releasing twice is harmless. */
-internal class Slot(private val taken: AtomicInteger) {
-    private val released = AtomicBoolean()
-
-    fun release() {
-        if (released.compareAndSet(false, true)) taken.decrementAndGet()
+    companion object {
+        val FORBIDDEN = Refusal("403 Forbidden", "forbidden", "This request is not allowed.")
+        val NOT_FOUND = Refusal("404 Not Found", "not-found", "There is nothing here.")
+        val BAD_METHOD =
+            Refusal("405 Method Not Allowed", "method-not-allowed", "That method is not allowed here.", "Allow: GET")
+        val BAD_REQUEST = Refusal("400 Bad Request", "bad-request", "The request is not valid.")
+        val HEAD_TOO_LARGE =
+            Refusal("431 Request Header Fields Too Large", "too-large", "The request is too large.")
+        val NOT_WEBSOCKET = Refusal(
+            "426 Upgrade Required", "upgrade-required", "This address is a WebSocket.",
+            "Upgrade: websocket\r\nSec-WebSocket-Version: 13",
+        )
+        val FULL = Refusal("503 Service Unavailable", "busy", "Too many connections are open.")
+        val TOO_MANY_WAITING = Refusal("503 Service Unavailable", "busy", "Too many connections are waiting.")
     }
 }
 
-internal val SLOT = AttributeKey<Slot>("q3hud-slot")
-
-/** Only an upgrade of `GET /link` from a local peer, while there is a place for it, gets through to routing. */
-internal fun Application.gate(unauthenticated: AtomicInteger, maxConnections: Int, peerAddress: (String) -> String) {
-    // A connection is counted while a request of it is served, so a WebSocket for as long as it is open.
-    val open = AtomicInteger()
-    intercept(ApplicationCallPipeline.Plugins) {
-        try {
-            if (open.incrementAndGet() > maxConnections) {
-                call.response.header(HttpHeaders.Connection, "close")
-                call.refuse(HttpStatusCode.ServiceUnavailable, "busy", "Too many connections are open.")
-                finish()
-            } else {
-                proceed()
-            }
-        } finally {
-            open.decrementAndGet()
-        }
-    }
-    intercept(ApplicationCallPipeline.Plugins) {
-        val request = call.request
-        val headers = request.headers
-        if (!LocalNetwork.isLocalAddress(peerAddress(request.local.remoteAddress))) {
-            call.response.header(HttpHeaders.Connection, "close")
-            call.refuse(HttpStatusCode.Forbidden, "forbidden", "This request is not allowed.")
-        } else if (headers[HttpHeaders.Origin] != null || !LocalNetwork.isAllowedHostHeader(headers[HttpHeaders.Host])) {
-            call.refuse(HttpStatusCode.Forbidden, "forbidden", "This request is not allowed.")
-        } else if (request.uri != Contract.LINK_PATH) {
-            call.refuse(HttpStatusCode.NotFound, "not-found", "There is nothing here.")
-        } else if (request.httpMethod.value != "GET") {
-            call.response.header(HttpHeaders.Allow, "GET")
-            call.refuse(HttpStatusCode.MethodNotAllowed, "method-not-allowed", "That method is not allowed here.")
-        } else if (!headers[HttpHeaders.Upgrade].equals("websocket", ignoreCase = true)) {
-            call.refuse(HttpStatusCode.UpgradeRequired, "upgrade-required", "This address is a WebSocket.")
-        } else if (unauthenticated.incrementAndGet() > MAX_UNAUTHENTICATED) {
-            unauthenticated.decrementAndGet()
-            call.response.header(HttpHeaders.Connection, "close")
-            call.refuse(HttpStatusCode.ServiceUnavailable, "busy", "Too many connections are waiting.")
-        } else {
-            val slot = Slot(unauthenticated)
-            call.attributes.put(SLOT, slot)
-            try {
-                proceed()
-            } finally {
-                slot.release()
-            }
-            return@intercept
-        }
-        finish()
-    }
+/** Null for a proper upgrade of `GET /link`. */
+internal fun RequestHead.refusal(): Refusal? = when {
+    all("Host").size > 1 -> Refusal.BAD_REQUEST
+    first("Origin") != null || !LocalNetwork.isAllowedHostHeader(first("Host")) -> Refusal.FORBIDDEN
+    target != Contract.LINK_PATH -> Refusal.NOT_FOUND
+    method != "GET" -> Refusal.BAD_METHOD
+    first("Transfer-Encoding") != null || all("Content-Length").any { it != "0" } -> Refusal.BAD_REQUEST
+    !lists("Upgrade", "websocket") || !lists("Connection", "upgrade") -> Refusal.NOT_WEBSOCKET
+    first("Sec-WebSocket-Version") != "13" -> Refusal.NOT_WEBSOCKET
+    first("Sec-WebSocket-Key").isNullOrEmpty() -> Refusal.BAD_REQUEST
+    else -> null
 }
 
-private suspend fun ApplicationCall.refuse(status: HttpStatusCode, type: String, message: String) {
-    val body = buildJsonObject {
-        putJsonObject("error") {
-            put("message", message)
-            put("type", type)
-        }
-    }
-    respondText(body.toString(), ContentType.Application.Json, status)
+/** The answer to a request that [refusal] lets through. */
+internal fun RequestHead.switchToWebSocket(): ByteArray {
+    val key = first("Sec-WebSocket-Key") + ACCEPT_SUFFIX
+    val accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest(key.toByteArray()))
+    return ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+        "Sec-WebSocket-Accept: $accept\r\n\r\n").toByteArray()
 }
