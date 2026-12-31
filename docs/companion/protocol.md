@@ -849,6 +849,7 @@ A PC and a headset built before this section keep working with each other. Befor
 - The QR payload has an *optional* `k`, written after `i`. Its only value is `phone`; any other value, `pc` and empty included, makes the payload `invalid`. With `k=phone`, `i` must be a `ph_` id; without `k`, a `pc_` id. The 130-character limit holds, which leaves a phone 14 encoded characters for `n` with two addresses of full length.
 - A phone draws the code as large as its screen allows, with error correction M, black on white and a quiet zone of 4 modules, and asks the wearer to hold it about 25 cm from the headset. The 12 cm rule of 3.2 is for the desktop.
 - The addresses in the QR code and in `welcome` come from the phone's hotspot or Wi-Fi interface, never from a mobile-data interface.
+- Until a phone has completed its first sync with a headset (`sync.done` sent both ways), its own edits are stamped `Next(previous, 0, id)`, so `t` = 1, 2 and so on: they beat untouched content (6.3) and lose to any real edit. It keeps its tombstones until then, and remembers that it has synced across restarts and after forgetting the pairing.
 - The headset keeps one pairing per kind. Pairing a phone never replaces the PC, nor the reverse. A phone is paired with one headset.
 - Pairing a phone does not touch the scan server settings (step 2 of 3.4), and neither does forgetting one. A phone answers 404 on every HTTP route but `/link`.
 - The phone's address changes between networks. For a phone the headset keeps the last 8 addresses, most recently working first, and merges `welcome.addresses` into them instead of replacing them. When all fail it tries the gateway of its own Wi-Fi network, which on a hotspot is the phone, if that address passes the rule of section 2. The handshake proves whether it is the paired phone.
@@ -894,7 +895,7 @@ An invalid one is **dropped whole, and the link stays open**; this is the except
 
 **`sensors.sub`** (headset → phone) says which groups the headset wants. It replaces the subscription before it; an empty list stops the feed. Repeated names count once. A new connection starts with no subscription, so the headset sends it again. The phone runs only the sensors of wanted groups (the step counter excepted, see below).
 
-*Optional* `locationRate`: `"live"` (meant when absent), a fix about every second, or `"slow"`, about every `slowLocationIntervalMs` or `slowLocationDistanceM`. It matters only when `location` is wanted. The headset asks for `"slow"` only when nothing on the HUD needs `"live"`.
+*Optional* `locationRate`: `"live"` (meant when absent), a fix about every second, or `"slow"`, a low-power rate that is enough for weather. At that rate the phone takes a fix about every `slowLocationIntervalMs` (5 minutes), by time and with no distance filter, so that a phone at rest still sends fresh ones. It matters only when `location` is wanted. The headset asks for `"slow"` only when nothing on the HUD needs `"live"`.
 
 **`sensors.data`** (phone → headset) is sent only while the subscription is not empty, at most once every `sensorIntervalMs`. `v` (`sensorDataVersion`) and `atMs`, the phone's own clock, are required. Every group, and every field in a group, is optional.
 

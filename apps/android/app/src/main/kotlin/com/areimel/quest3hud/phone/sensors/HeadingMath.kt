@@ -1,6 +1,7 @@
 package com.areimel.quest3hud.phone.sensors
 
 import android.hardware.SensorManager
+import com.areimel.quest3hud.link.wire.HeadingReading
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -27,4 +28,10 @@ fun headingAccuracy(status: Int): String = when (status) {
     SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "high"
     SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "medium"
     else -> "low"
+}
+
+/** True north only when both the magnetic bearing and the declination are known. */
+fun headingReading(magneticDeg: Double?, declinationDeg: Double?, accuracy: String?): HeadingReading {
+    val trueDeg = if (magneticDeg != null && declinationDeg != null) trueBearing(magneticDeg, declinationDeg) else null
+    return HeadingReading(magneticDeg, trueDeg, accuracy)
 }

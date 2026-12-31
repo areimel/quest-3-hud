@@ -3,6 +3,7 @@ package com.areimel.quest3hud.phone.ui
 
 import com.areimel.quest3hud.link.store.Documents
 import com.areimel.quest3hud.link.store.Refused
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,16 +30,28 @@ fun <T> Documents.watch(read: suspend () -> T): Flow<T> = callbackFlow {
 /** A snackbar: `text` as given, else the string `textRes`; `actionRes` 0 means no button. */
 class Message(val text: String? = null, val textRes: Int = 0, val actionRes: Int = 0, val action: () -> Unit = {})
 
+const val SAVE_FAILED = "Could not save."
+
 open class ScreenHolder(protected val scope: CoroutineScope) {
     private val outbox = Channel<Message>(Channel.BUFFERED)
     val messages: Flow<Message> = outbox.receiveAsFlow()
 
-    /** Runs one edit. A refusal is shown; anything else is a fault and is not caught. */
-    fun edit(block: suspend () -> Unit): Job = scope.launch {
+    /**
+     * Runs one edit. A refusal, or a write that failed, goes to `onProblem` as a sentence; by default it
+     * is shown. A failure's own message is dropped: it may hold data.
+     */
+    fun edit(
+        onProblem: (String) -> Unit = { show(Message(text = it)) },
+        block: suspend () -> Unit,
+    ): Job = scope.launch {
         try {
             block()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Refused) {
-            show(Message(text = e.message))
+            onProblem(e.message.orEmpty())
+        } catch (e: Exception) {
+            onProblem(SAVE_FAILED)
         }
     }
 

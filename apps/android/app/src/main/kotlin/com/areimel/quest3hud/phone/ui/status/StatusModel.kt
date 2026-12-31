@@ -1,7 +1,6 @@
 package com.areimel.quest3hud.phone.ui.status
 
 import com.areimel.quest3hud.link.server.LinkStatus
-import com.areimel.quest3hud.phone.NetworkKind
 import com.areimel.quest3hud.phone.R
 
 /** What the top of the Status screen says about the link. */
@@ -14,7 +13,7 @@ data class LinkUi(
     val alignEnabled: Boolean,
 )
 
-fun linkUi(on: Boolean, link: LinkStatus, network: NetworkKind, linkNowMs: Long): LinkUi {
+fun linkUi(on: Boolean, link: LinkStatus, onWifi: Boolean, linkNowMs: Long): LinkUi {
     val name = link.headsetName
     val state = when {
         !on -> UiText(R.string.status_off)
@@ -28,7 +27,7 @@ fun linkUi(on: Boolean, link: LinkStatus, network: NetworkKind, linkNowMs: Long)
         lastSync = link.lastSyncMs?.let { ago(linkNowMs - it) },
         problem = link.problem.takeIf { on },
         refused = link.rejected.map { UiText(R.string.status_rejected_item, it.id, it.message.ifBlank { it.code }) },
-        wifiWarning = on && network == NetworkKind.WIFI,
+        wifiWarning = on && onWifi,
         alignEnabled = on && link.connected,
     )
 }

@@ -3,6 +3,7 @@ package com.areimel.quest3hud.phone.store
 import com.areimel.quest3hud.link.docs.Ids
 import com.areimel.quest3hud.link.server.PairedHeadset
 import com.areimel.quest3hud.link.server.PairingStore
+import com.areimel.quest3hud.link.store.SyncHistory
 import java.util.Base64
 
 /** The phone's own settings as text. Calls are synchronous and may come from any thread. */
@@ -16,6 +17,7 @@ interface Meta {
 private const val DEVICE_ID = "device.id"
 private const val SHARING = "sharing.on"
 private const val OFFSET = "link.offsetMs"
+private const val EVER_SYNCED = "sync.everDone"
 
 private const val HEADSET_ID = "pairing.id"
 private const val HEADSET_NAME = "pairing.name"
@@ -32,6 +34,13 @@ var Meta.sharingOn: Boolean
 var Meta.offsetMs: Long
     get() = get(OFFSET)?.toLongOrNull() ?: 0
     set(value) = put(mapOf(OFFSET to value.toString()))
+
+/** Outlives the pairing: forgetting a headset leaves it set. */
+class MetaSyncHistory(private val meta: Meta) : SyncHistory {
+    override var everSynced: Boolean
+        get() = meta.get(EVER_SYNCED) == "true"
+        set(value) = meta.put(mapOf(EVER_SYNCED to value.toString()))
+}
 
 /** The pairing, kept with the other settings. */
 class MetaPairingStore(private val meta: Meta) : PairingStore {

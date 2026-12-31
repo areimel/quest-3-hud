@@ -22,6 +22,7 @@ fun linkStatus(
 class FakeSharing : Sharing {
     val calls = mutableListOf<String>()
     var pairingFails = false
+    var forgetFails = false
     val aligned = CompletableDeferred<Boolean>()
     override val on = MutableStateFlow(false)
     override val link = MutableStateFlow(linkStatus())
@@ -34,7 +35,10 @@ class FakeSharing : Sharing {
         check(!pairingFails)
     }
     override fun cancelPairing() { calls += "cancel" }
-    override suspend fun forget() { calls += "forget" }
+    override suspend fun forget() {
+        calls += "forget"
+        check(!forgetFails)
+    }
     override suspend fun align(): Boolean {
         calls += "align"
         return aligned.await()

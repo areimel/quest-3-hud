@@ -34,12 +34,33 @@ sealed interface ApplyResult {
 }
 
 /** The rules of which edit wins, over a [DocStore]. */
-class Documents(private val store: DocStore, private val deviceId: String, private val linkNow: () -> Long) {
+class Documents(
+    private val store: DocStore,
+    private val deviceId: String,
+    private val history: SyncHistory,
+    private val linkNow: () -> Long,
+) {
+    /** For a phone whose history is not kept. */
+    constructor(store: DocStore, deviceId: String, linkNow: () -> Long) :
+        this(store, deviceId, MemorySyncHistory(), linkNow)
+
     private class Change(val ids: List<String>, val local: Boolean)
 
     private val lock = ReentrantLock()
     private val listeners = CopyOnWriteArrayList<(List<String>, Boolean) -> Unit>()
     private val unannounced = mutableListOf<Change>() // guarded by lock
+
+    /** Read once: edits run inside store transactions. */
+    @Volatile
+    private var everSynced = history.everSynced
+
+    /** The first sync with a headset is done: local edits now carry link time. */
+    fun markSynced(): Unit = exclusive {
+        if (!everSynced) {
+            history.everSynced = true
+            everSynced = true
+        }
+    }
 
     fun seed(): Unit = transaction {
         if (store.readAll().isEmpty()) {
@@ -91,7 +112,8 @@ class Documents(private val store: DocStore, private val deviceId: String, priva
             if (newer != null) store.write(row.copy(rev = newer))
             manifest[row.id] = ManifestEntry(newer ?: row.rev, row.body == null)
         }
-        val expired = tombstonesToDrop(manifest, now)
+        // Before the first sync a delete has a time near 0 and has yet to reach the headset.
+        val expired = if (everSynced) tombstonesToDrop(manifest, now) else emptyList()
         store.delete(expired)
         manifest.keys.removeAll(expired.toSet())
         manifest
@@ -177,7 +199,9 @@ class Documents(private val store: DocStore, private val deviceId: String, priva
         val previous = store.read(change.id)
         // Compared as JSON, which ignores key order.
         if (previous?.body?.let(::parseJson) == text?.let(::parseJson)) return false
-        store.write(DocRow(change.id, nextRevision(linkNow(), deviceId, previous?.rev), text))
+        // Until the first sync, the lowest revisions: they beat untouched content only (protocol 12).
+        val at = if (everSynced) linkNow() else 0
+        store.write(DocRow(change.id, nextRevision(at, deviceId, previous?.rev), text))
         return true
     }
 

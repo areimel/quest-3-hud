@@ -97,6 +97,9 @@ internal class AndroidSensorController(private val context: Context) : SensorCon
         val allowed = locationSharingAllowed(network, shareOnWifiState.value)
         withheldState.value =
             !allowed && network == NetworkKind.WIFI && SensorGroup.LOCATION in enabledState.value
+        declination = keptDeclination(declination, allowed, SensorGroup.LOCATION in enabledState.value)
+        // The last heading too, so that none with true north is left to be read.
+        heading = heading?.let { headingReading(it.magneticDeg, declination, it.accuracy) }
         val plan = planSensors(wantedState.value, live, enabledState.value, permitted(), sharing, allowed)
         for (group in SensorGroup.entries) {
             val held = running[group]
@@ -132,11 +135,7 @@ internal class AndroidSensorController(private val context: Context) : SensorCon
                 }
             }
             SensorGroup.HEADING -> headingSource(context, handler) { magnetic, accuracy ->
-                report {
-                    val north = declination
-                    val trueDeg = if (magnetic != null && north != null) trueBearing(magnetic, north) else null
-                    heading = HeadingReading(magnetic, trueDeg, accuracy)
-                }
+                report { heading = headingReading(magnetic, declination, accuracy) }
             }
             SensorGroup.STEPS -> {
                 stepDay.start()

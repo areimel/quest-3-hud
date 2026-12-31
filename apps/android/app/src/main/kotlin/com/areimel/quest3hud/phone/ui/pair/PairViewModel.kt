@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class PairWork(val busy: Boolean = false, val failed: Boolean = false)
+data class PairWork(val busy: Boolean = false, val failed: Boolean = false, val saveFailed: Boolean = false)
 
 /** What the Pair screen's buttons do. `testScope` replaces the view model's scope. */
 class PairViewModel(private val sharing: Sharing, testScope: CoroutineScope? = null) : ViewModel() {
@@ -39,6 +39,15 @@ class PairViewModel(private val sharing: Sharing, testScope: CoroutineScope? = n
     fun cancel() = sharing.cancelPairing()
 
     fun forget() {
-        scope.launch { sharing.forget() }
+        state.value = state.value.copy(saveFailed = false)
+        scope.launch {
+            try {
+                sharing.forget()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state.value = state.value.copy(saveFailed = true)
+            }
+        }
     }
 }

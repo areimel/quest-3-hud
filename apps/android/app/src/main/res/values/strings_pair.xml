@@ -21,4 +21,5 @@
     <string name="pair_forget_text">The phone and the headset stop syncing. Your content stays on both.</string>
     <string name="pair_forget_confirm">Forget</string>
     <string name="pair_keep">Keep</string>
+    <string name="pair_save_failed">Could not save.</string>
 </resources>

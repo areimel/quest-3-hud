@@ -5,6 +5,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class MapMeta : Meta {
@@ -29,6 +30,14 @@ class MetaTest {
         assertEquals(0L, meta.offsetMs)
         meta.offsetMs = -42
         assertEquals(-42L, meta.offsetMs)
+    }
+
+    @Test
+    fun havingSyncedIsKeptAlsoWithoutThePairing() {
+        assertFalse(MetaSyncHistory(meta).everSynced)
+        MetaSyncHistory(meta).everSynced = true
+        MetaPairingStore(meta).clear()
+        assertTrue(MetaSyncHistory(meta).everSynced)
     }
 
     @Test

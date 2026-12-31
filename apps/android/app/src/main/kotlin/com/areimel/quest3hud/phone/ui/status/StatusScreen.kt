@@ -38,7 +38,7 @@ fun StatusScreen(graph: AppGraph) {
     val network by graph.sharing.network.collectAsStateWithLifecycle()
     val align by model.align.collectAsStateWithLifecycle()
     val now = everySecond(graph.clock) { it.now() } // `lastSyncMs` is link time
-    val ui = linkUi(on, link, network.kind, now)
+    val ui = linkUi(on, link, network.onWifi, now)
     val gate = rememberShareGate(onAnswered = model::permissionsChanged)
 
     Column(

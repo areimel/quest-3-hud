@@ -23,7 +23,7 @@ sealed interface PairUi {
     data class Paired(val name: String, val connected: Boolean) : PairUi
 }
 
-/** An open offer wins over an earlier pairing. `nowMs` is the phone's own clock, as the offer's expiry is. */
+/** An open offer wins over an earlier pairing. `nowMs` is the monotonic clock, as the offer's expiry is. */
 fun pairUi(link: LinkStatus, offer: PairingOffer?, network: NetworkState, nowMs: Long): PairUi {
     val address = network.addresses.firstOrNull()
     if (offer != null) {

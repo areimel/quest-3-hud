@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class LinkHub(
     private val documents: Documents,
@@ -40,6 +41,8 @@ internal class LinkHub(
 
         @Volatile
         var synced = false
+
+        val dropped = AtomicBoolean()
     }
 
     private val changes = Mutex()
@@ -78,7 +81,7 @@ internal class LinkHub(
 
     /** Ends a link's session and socket. Safe for a link that already ended. */
     private fun drop(link: Live?, code: Int) {
-        if (link == null) return
+        if (link == null || !link.dropped.compareAndSet(false, true)) return
         synchronized(records) { if (live === link) live = null }
         link.session?.dispose()
         link.session = null
@@ -144,7 +147,7 @@ internal class LinkHub(
             val feed = SensorFeed(sensors, clock, linkScope, send)
             val session = SyncSession(
                 documents, clock, feed, linkScope, send,
-                close = { code -> if (live === link) connection.close(code) },
+                close = { code -> if (live === link) drop(link, code) },
                 onStatus = { onSyncStatus(link, it) },
                 // Forget on this side too (3.5), also when this link has ended meanwhile; a link of an
                 // earlier pairing leaves the newer one alone. Undispatched: it queues in order.

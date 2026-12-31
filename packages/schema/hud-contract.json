@@ -78,8 +78,7 @@
     "sensorIntervalMs": 1000,
     "sensorStaleAfterMs": 5000,
     "sensorMotionMaxAgeMs": 10000,
-    "slowLocationIntervalMs": 60000,
-    "slowLocationDistanceM": 200
+    "slowLocationIntervalMs": 300000
   },
   "sensorFields": {
     "location": {

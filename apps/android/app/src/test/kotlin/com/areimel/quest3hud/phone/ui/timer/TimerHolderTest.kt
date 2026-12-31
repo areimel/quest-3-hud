@@ -54,4 +54,11 @@ class TimerHolderTest {
         holder.setTypedLength("soon").join()
         assertNotNull(holder.messages.first().text)
     }
+
+    @Test
+    fun aFailedWriteSaysSoInsteadOfThrowing() = fixture.run {
+        fixture.full = true
+        holder.setMode("Stopwatch").join()
+        assertEquals("Could not save.", holder.messages.first().text)
+    }
 }

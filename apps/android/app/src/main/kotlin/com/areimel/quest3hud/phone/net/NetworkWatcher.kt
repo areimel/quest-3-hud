@@ -6,6 +6,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.SystemClock
 import com.areimel.quest3hud.phone.NetworkKind
 import com.areimel.quest3hud.phone.NetworkState
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ class NetworkWatcher(
     private val current = MutableStateFlow(NetworkState(NetworkKind.NONE, emptyList()))
     val state: StateFlow<NetworkState> = current.asStateFlow()
 
+    private val interfaceKinds = InterfaceKinds(SystemClock::elapsedRealtime)
     private var exposure: NetworkKind? = null
     private var poll: Job? = null
 
@@ -84,7 +86,7 @@ class NetworkWatcher(
     }
 
     private fun read(): List<Interface> {
-        val kinds = listedKinds()
+        val kinds = interfaceKinds.of(listedNetworks())
         return try {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().mapNotNull { found ->
                 try {
@@ -102,21 +104,16 @@ class NetworkWatcher(
         }
     }
 
-    /** By interface name. A VPN wins over cellular, and cellular over the rest. */
     @Suppress("DEPRECATION") // `allNetworks` is the only way to ask without waiting for callbacks
-    private fun listedKinds(): Map<String, AndroidKind> {
-        val kinds = HashMap<String, AndroidKind>()
-        for (network in connectivity.allNetworks) {
-            val name = connectivity.getLinkProperties(network)?.interfaceName ?: continue
-            val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
-            val kind = when {
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> AndroidKind.VPN
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> AndroidKind.CELLULAR
+    private fun listedNetworks(): List<ListedNetwork> = connectivity.allNetworks.mapNotNull { network ->
+        val name = connectivity.getLinkProperties(network)?.interfaceName ?: return@mapNotNull null
+        val kind = connectivity.getNetworkCapabilities(network)?.let {
+            when {
+                it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> AndroidKind.VPN
+                it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> AndroidKind.CELLULAR
                 else -> AndroidKind.WIFI_OR_ETHERNET
             }
-            val held = kinds[name]
-            if (held == null || kind.ordinal > held.ordinal) kinds[name] = kind
         }
-        return kinds
+        ListedNetwork(name, kind)
     }
 }

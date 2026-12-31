@@ -119,7 +119,6 @@ class ContractTest {
             "sensorStaleAfterMs" to Contract.SENSOR_STALE_AFTER_MS,
             "sensorMotionMaxAgeMs" to Contract.SENSOR_MOTION_MAX_AGE_MS,
             "slowLocationIntervalMs" to Contract.SLOW_LOCATION_INTERVAL_MS,
-            "slowLocationDistanceM" to Contract.SLOW_LOCATION_DISTANCE_M,
         ),
         "protocol",
     )

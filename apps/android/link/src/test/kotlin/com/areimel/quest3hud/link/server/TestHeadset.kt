@@ -20,15 +20,21 @@ import io.ktor.client.engine.cio.CIO as ClientCIO
 internal val JsonObject.type: String get() = text("type")
 
 /** One WebSocket, speaking JSON written by hand so that it does not lean on the server's codec. */
-internal class TestLink(private val client: HttpClient, private val socket: DefaultClientWebSocketSession) {
-    suspend fun send(text: String) = socket.send(Frame.Text(text))
+internal suspend fun Speaker.send(json: JsonObject) = send(json.toString())
 
-    suspend fun send(json: JsonObject) = send(json.toString())
+internal interface Speaker {
+    suspend fun send(text: String)
+
+    /** The next message of one of the given types, skipping others. */
+    suspend fun expect(vararg types: String): JsonObject
+}
+
+internal class TestLink(private val client: HttpClient, private val socket: DefaultClientWebSocketSession) : Speaker {
+    override suspend fun send(text: String) = socket.send(Frame.Text(text))
 
     suspend fun sendBinary() = socket.send(Frame.Binary(true, ByteArray(3)))
 
-    /** The next message of one of the given types, skipping others. */
-    suspend fun expect(vararg types: String): JsonObject = withTimeout(10_000) {
+    override suspend fun expect(vararg types: String): JsonObject = withTimeout(10_000) {
         var message: JsonObject
         do {
             message = parseJson((socket.incoming.receive() as Frame.Text).readText()) as JsonObject
@@ -70,8 +76,18 @@ internal class TestHeadset(val deviceId: String = "hs_0123456789abcdef") {
 
     suspend fun resume(port: Int) = connect(port, "resume") { checkNotNull(secret) }
 
+    /** Pairs over a socket that answers nothing by itself, not even a close. */
+    suspend fun pairByCodeRaw(port: Int, code: String = CODE): RawLink = RawLink(port).also { link ->
+        val reply = handshake(link, "pair-code") { salt -> Crypto.deriveCodeKey(code, checkNotNull(salt)) }
+        check(reply.type == "welcome")
+    }
+
     private suspend fun connect(port: Int, mode: String, ikmOf: (salt: ByteArray?) -> ByteArray): Result {
         val link = openLink(port)
+        return Result(link, handshake(link, mode, ikmOf))
+    }
+
+    private suspend fun handshake(link: Speaker, mode: String, ikmOf: (salt: ByteArray?) -> ByteArray): JsonObject {
         val nonce = Crypto.randomNonce()
         link.send(
             buildJsonObject {
@@ -86,7 +102,7 @@ internal class TestHeadset(val deviceId: String = "hs_0123456789abcdef") {
             },
         )
         val challenge = link.expect("challenge", "error")
-        if (challenge.type != "challenge") return Result(link, challenge)
+        if (challenge.type != "challenge") return challenge
         val serverNonce = checkNotNull(Crypto.fromBase64url(challenge.text("nonce"), 32))
         val salt = challenge.textOrNull("codeSalt")?.let { Crypto.fromBase64url(it, 16) }
         val ikm = ikmOf(salt)
@@ -104,6 +120,6 @@ internal class TestHeadset(val deviceId: String = "hs_0123456789abcdef") {
         if (reply.type == "welcome" && mode != "resume") {
             secret = Crypto.deriveDeviceSecret(ikm, nonce, serverNonce)
         }
-        return Result(link, reply)
+        return reply
     }
 }

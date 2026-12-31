@@ -1,6 +1,7 @@
 package com.areimel.quest3hud.phone.ui.notes
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.areimel.quest3hud.link.contract.Contract
 import com.areimel.quest3hud.link.docs.NoteLine
 import com.areimel.quest3hud.link.docs.NoteList
@@ -39,12 +41,9 @@ import com.areimel.quest3hud.phone.ui.Hint
 import com.areimel.quest3hud.phone.ui.ScreenColumn
 import com.areimel.quest3hud.phone.ui.SectionTitle
 
-/** The line being edited, as it was when the dialog opened. */
-private class Editing(val index: Int, val line: NoteLine)
-
 @Composable
 fun NoteListScreen(list: NoteList, holder: NotesHolder) {
-    var editing by remember(list.id) { mutableStateOf<Editing?>(null) }
+    val editing by holder.editing.collectAsStateWithLifecycle()
     var clearing by remember(list.id) { mutableStateOf(false) }
     ScreenColumn {
         TextButton(onClick = holder::close) {
@@ -58,7 +57,7 @@ fun NoteListScreen(list: NoteList, holder: NotesHolder) {
             LineRow(
                 line,
                 onToggle = { holder.toggle(list.id, index, line) },
-                onEdit = { editing = Editing(index, line) },
+                onEdit = { holder.startEdit(list.id, index, line) },
                 onRemove = { holder.remove(list.id, index, line) },
             )
         }
@@ -67,12 +66,7 @@ fun NoteListScreen(list: NoteList, holder: NotesHolder) {
             Text(stringResource(R.string.notes_clear_done))
         }
     }
-    editing?.let { target ->
-        EditDialog(target.line, onDismiss = { editing = null }) { text ->
-            holder.change(list.id, target.index, target.line, text)
-            editing = null
-        }
-    }
+    editing?.takeIf { it.listId == list.id }?.let { EditDialog(it, holder) }
     if (clearing) {
         AlertDialog(
             onDismissRequest = { clearing = false },
@@ -116,7 +110,7 @@ private fun LineRow(line: NoteLine, onToggle: () -> Unit, onEdit: () -> Unit, on
 @Composable
 private fun LineField(value: String, onChange: (String) -> Unit) = OutlinedTextField(
     value = value,
-    onValueChange = { onChange(limitLine(it)) },
+    onValueChange = onChange,
     label = { Text(stringResource(R.string.notes_new_line)) },
     supportingText = {
         Text(stringResource(R.string.notes_length, value.length, Contract.NotesLimits.MAX_LINE_LENGTH))
@@ -127,13 +121,13 @@ private fun LineField(value: String, onChange: (String) -> Unit) = OutlinedTextF
 
 @Composable
 private fun AddLine(list: NoteList, holder: NotesHolder) {
-    var text by rememberSaveable(list.id) { mutableStateOf("") }
+    val text by holder.draft.collectAsStateWithLifecycle()
     var tickBox by rememberSaveable(list.id) { mutableStateOf(true) }
     if (isFull(list)) {
         Text(stringResource(R.string.notes_full, Contract.NotesLimits.MAX_LINES_PER_LIST))
         return
     }
-    LineField(text) { text = it }
+    LineField(text, holder::typeDraft)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp)
@@ -145,27 +139,26 @@ private fun AddLine(list: NoteList, holder: NotesHolder) {
             Text(stringResource(R.string.notes_tick_box))
         }
         Button(
-            onClick = {
-                holder.add(list.id, text, tickBox)
-                text = ""
-            },
+            onClick = { holder.add(list.id, tickBox) },
             enabled = text.isNotBlank(),
         ) { Text(stringResource(R.string.notes_add)) }
     }
 }
 
 @Composable
-private fun EditDialog(line: NoteLine, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf(line.text) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.notes_edit_title)) },
-        text = { LineField(text) { text = it } },
-        confirmButton = {
-            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) {
-                Text(stringResource(R.string.common_save))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
-    )
-}
+private fun EditDialog(edit: LineEdit, holder: NotesHolder) = AlertDialog(
+    onDismissRequest = holder::cancelEdit,
+    title = { Text(stringResource(R.string.notes_edit_title)) },
+    text = {
+        Column {
+            LineField(edit.text, holder::typeEdit)
+            edit.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    },
+    confirmButton = {
+        TextButton(onClick = { holder.saveEdit() }, enabled = edit.text.isNotBlank() && !edit.saving) {
+            Text(stringResource(R.string.common_save))
+        }
+    },
+    dismissButton = { TextButton(onClick = holder::cancelEdit) { Text(stringResource(R.string.common_cancel)) } },
+)

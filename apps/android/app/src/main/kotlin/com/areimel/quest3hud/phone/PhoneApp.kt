@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.areimel.quest3hud.link.actions.OpenMeteoPlaces
@@ -15,12 +16,14 @@ import com.areimel.quest3hud.link.pair.OfferBook
 import com.areimel.quest3hud.link.pair.PhoneIdentity
 import com.areimel.quest3hud.link.server.LinkServer
 import com.areimel.quest3hud.link.store.Documents
+import com.areimel.quest3hud.link.store.SyncHistory
 import com.areimel.quest3hud.link.sync.LinkClock
 import com.areimel.quest3hud.phone.net.NetworkWatcher
 import com.areimel.quest3hud.phone.sensors.LocationSharing
 import com.areimel.quest3hud.phone.sensors.createSensorController
 import com.areimel.quest3hud.phone.service.SharingController
 import com.areimel.quest3hud.phone.store.MetaPairingStore
+import com.areimel.quest3hud.phone.store.MetaSyncHistory
 import com.areimel.quest3hud.phone.store.PhoneDatabase
 import com.areimel.quest3hud.phone.store.deviceId
 import com.areimel.quest3hud.phone.store.offsetMs
@@ -57,13 +60,18 @@ private object AndroidLog : LinkLog {
     }
 }
 
+/** The class name only: a message may hold data. */
+private fun logFailure(name: String) {
+    Log.w(TAG, "A task failed: $name")
+}
+
 /**
  * Builds the one graph of the process. Called on the main thread, which waits while the database is
  * read on another.
  */
 fun createAppGraph(app: Application): AppGraph {
     val disk = Executors.newSingleThreadExecutor()
-    val failures = CoroutineExceptionHandler { _, e -> Log.w(TAG, "A task failed: ${e.javaClass.simpleName}") }
+    val failures = CoroutineExceptionHandler { _, e -> logFailure(e.javaClass.simpleName) }
     val sensors = createSensorController(app)
     val watcher = NetworkWatcher(
         app, CoroutineScope(SupervisorJob() + Dispatchers.IO + failures), (sensors as LocationSharing)::setNetwork,
@@ -79,19 +87,28 @@ fun createAppGraph(app: Application): AppGraph {
             // Saved on the disk thread: the clock is read inside database transactions, so writing
             // while it is locked could deadlock.
             val clock = LinkClock(System::currentTimeMillis, meta.offsetMs) { offset ->
-                disk.execute { meta.offsetMs = offset }
+                disk.guarded(::logFailure) { meta.offsetMs = offset }
             }
-            val documents = Documents(database.documents, deviceId, clock::now)
+            // Saved on the disk thread too, for the same reason as the clock's offset.
+            val saved = MetaSyncHistory(meta)
+            val history = object : SyncHistory {
+                override var everSynced: Boolean = saved.everSynced
+                    set(value) {
+                        field = value
+                        disk.guarded(::logFailure) { saved.everSynced = value }
+                    }
+            }
+            val documents = Documents(database.documents, deviceId, history, clock::now)
             documents.seed()
             // Loads the stored pairing here, so the first screen already sees the headset's name.
             val server = LinkServer(
                 PhoneIdentity(deviceId, { name }, version), documents, MetaPairingStore(meta),
-                sensors, clock, { watcher.refresh().addresses }, OfferBook(System::currentTimeMillis), AndroidLog,
+                sensors, clock, { watcher.refresh().addresses }, OfferBook(SystemClock::elapsedRealtime), AndroidLog,
             )
             val sharing = SharingController(
                 app, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + failures), server, sensors,
                 watcher, meta.sharingOn,
-            ) { on -> disk.execute { meta.sharingOn = on } }
+            ) { on -> disk.guarded(::logFailure) { meta.sharingOn = on } }
             Graph(documents, PhoneActions(documents, clock, OpenMeteoPlaces()), clock, sensors, sharing)
         },
     ).get()

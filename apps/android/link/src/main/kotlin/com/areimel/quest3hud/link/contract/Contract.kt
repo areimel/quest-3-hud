@@ -99,8 +99,7 @@ object Contract {
     const val SENSOR_INTERVAL_MS = 1000L
     const val SENSOR_STALE_AFTER_MS = 5000L
     const val SENSOR_MOTION_MAX_AGE_MS = 10000L
-    const val SLOW_LOCATION_INTERVAL_MS = 60000L
-    const val SLOW_LOCATION_DISTANCE_M = 200
+    const val SLOW_LOCATION_INTERVAL_MS = 300_000L
 
     /** `type` is `number`, `integer`, `boolean` or `enum`; a null bound means unbounded. */
     data class Field(val type: String, val min: Double? = null, val max: Double? = null, val values: List<String>? = null)

@@ -23,8 +23,8 @@ interface SensorController : PhoneSensors {
 
 enum class NetworkKind { HOTSPOT, WIFI, NONE }
 
-/** `addresses`: best first. */
-data class NetworkState(val kind: NetworkKind, val addresses: List<String>)
+/** `addresses`: best first. `onWifi`: joined to a Wi-Fi network, also while the hotspot is the best one. */
+data class NetworkState(val kind: NetworkKind, val addresses: List<String>, val onWifi: Boolean = false)
 
 /** The foreground sharing service, as the screens see it. */
 interface Sharing {

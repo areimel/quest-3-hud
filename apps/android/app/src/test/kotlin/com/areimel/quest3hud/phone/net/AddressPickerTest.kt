@@ -25,13 +25,13 @@ class AddressPickerTest {
 
     @Test
     fun homeWifi() {
-        assertEquals(NetworkState(NetworkKind.WIFI, listOf("192.168.1.20")), pick(loopback, wifi, mobile))
+        assertEquals(NetworkState(NetworkKind.WIFI, listOf("192.168.1.20"), onWifi = true), pick(loopback, wifi, mobile))
     }
 
     @Test
     fun theHotspotComesFirstButAJoinedWifiStillCounts() {
         assertEquals(
-            NetworkState(NetworkKind.HOTSPOT, listOf("192.168.43.1", "192.168.1.20")),
+            NetworkState(NetworkKind.HOTSPOT, listOf("192.168.43.1", "192.168.1.20"), onWifi = true),
             pick(wifi, hotspot),
         )
         assertEquals(NetworkKind.WIFI, AddressPicker.exposure(listOf(wifi, hotspot)))
@@ -63,5 +63,47 @@ class AddressPickerTest {
         assertEquals(none, pick(down, on("ap1", "8.8.8.8")))
         val many = (1..6).map { on("ap$it", "192.168.$it.1") }
         assertEquals(4, AddressPicker.pick(many).addresses.size)
+    }
+
+    private var at = 0L
+    private val kinds = InterfaceKinds { at }
+
+    private fun exposureOf(vararg listed: ListedNetwork): NetworkKind {
+        val kind = kinds.of(listed.toList())["wlan0"] ?: AndroidKind.UNLISTED
+        return AddressPicker.exposure(listOf(on("wlan0", "192.168.1.20", kind)))
+    }
+
+    @Test
+    fun aNetworkWithoutCapabilitiesCountsAsWifi() {
+        assertEquals(NetworkKind.WIFI, exposureOf(ListedNetwork("wlan0", null)))
+    }
+
+    @Test
+    fun aDelistedWifiStaysWifiForTenSeconds() {
+        val listed = ListedNetwork("wlan0", AndroidKind.WIFI_OR_ETHERNET)
+        assertEquals(NetworkKind.WIFI, exposureOf(listed))
+        at = 60_000 // long after the last look: counted from when it is first missed
+        assertEquals(NetworkKind.WIFI, exposureOf())
+        at += 9_999
+        assertEquals(NetworkKind.WIFI, exposureOf())
+        at += 1
+        assertEquals(NetworkKind.HOTSPOT, exposureOf())
+    }
+
+    @Test
+    fun aRelistedWifiStartsItsTenSecondsAgain() {
+        val listed = ListedNetwork("wlan0", AndroidKind.WIFI_OR_ETHERNET)
+        exposureOf(listed)
+        exposureOf()
+        at = 8_000
+        exposureOf(listed)
+        at = 12_000
+        assertEquals(NetworkKind.WIFI, exposureOf())
+    }
+
+    @Test
+    fun whatIsListedWinsOverAHeldWifi() {
+        exposureOf(ListedNetwork("wlan0", AndroidKind.WIFI_OR_ETHERNET))
+        assertEquals(AndroidKind.VPN, kinds.of(listOf(ListedNetwork("wlan0", AndroidKind.VPN)))["wlan0"])
     }
 }

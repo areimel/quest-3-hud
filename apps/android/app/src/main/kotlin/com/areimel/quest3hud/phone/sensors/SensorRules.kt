@@ -29,3 +29,10 @@ fun planSensors(
     val mode = if (live) LocationMode.LIVE else LocationMode.SLOW
     return RunPlan(groups, mode.takeIf { SensorGroup.LOCATION in groups })
 }
+
+/**
+ * The declination the heading may still use. It places the phone (true bearing minus magnetic), so it is
+ * forgotten whenever a place may not be sent. A location that is only unsubscribed keeps it.
+ */
+fun keptDeclination(declination: Double?, locationAllowed: Boolean, locationOn: Boolean): Double? =
+    declination.takeIf { locationAllowed && locationOn }

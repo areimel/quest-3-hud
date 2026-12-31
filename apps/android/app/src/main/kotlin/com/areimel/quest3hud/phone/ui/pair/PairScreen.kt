@@ -1,5 +1,6 @@
 package com.areimel.quest3hud.phone.ui.pair
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,8 @@ fun PairScreen(graph: AppGraph) {
     val offer by graph.sharing.offer.collectAsStateWithLifecycle()
     val network by graph.sharing.network.collectAsStateWithLifecycle()
     val work by model.work.collectAsStateWithLifecycle()
-    val now = everySecond(graph.clock) { it.ownNow() }
+    // The offer's expiry is on the monotonic clock, which setting the phone's time does not move.
+    val now = everySecond(graph.clock) { SystemClock.elapsedRealtime() }
     val gate = rememberShareGate(onAnswered = {
         graph.sensors.permissionsChanged()
         graph.sharing.permissionsChanged()
@@ -63,6 +65,9 @@ fun PairScreen(graph: AppGraph) {
             is PairUi.Unpaired -> Unpaired(ui, work) { gate(model::showCode) }
             is PairUi.Offering -> Offering(ui, model::cancel)
             is PairUi.Paired -> Paired(ui, model::forget)
+        }
+        if (work.saveFailed) {
+            Text(stringResource(R.string.pair_save_failed), color = MaterialTheme.colorScheme.error)
         }
     }
 }

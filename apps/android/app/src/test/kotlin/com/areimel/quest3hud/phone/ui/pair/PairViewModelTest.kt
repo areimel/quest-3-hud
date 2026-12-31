@@ -30,4 +30,13 @@ class PairViewModelTest {
         runCurrent()
         assertEquals(PairWork(failed = true), model.work.value)
     }
+
+    @Test
+    fun saysWhenForgettingCouldNotBeSaved() = runTest {
+        sharing.forgetFails = true
+        val model = PairViewModel(sharing, this)
+        model.forget()
+        runCurrent()
+        assertEquals(PairWork(saveFailed = true), model.work.value)
+    }
 }

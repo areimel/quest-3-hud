@@ -6,6 +6,7 @@ import com.areimel.quest3hud.link.contract.parseJson
 import com.areimel.quest3hud.link.docs.NoteList
 import com.areimel.quest3hud.link.store.Documents
 import com.areimel.quest3hud.link.store.MemoryDocStore
+import com.areimel.quest3hud.link.store.MemorySyncHistory
 import com.areimel.quest3hud.link.store.Refused
 import com.areimel.quest3hud.link.store.Revision
 import com.areimel.quest3hud.link.sync.LinkClock
@@ -23,7 +24,7 @@ private const val T0 = 1_798_675_200_000L
 
 class PhoneActionsTest {
     private var now = T0
-    private val documents = Documents(MemoryDocStore(), "ph_0011223344556677") { now }.apply { seed() }
+    private val documents = Documents(MemoryDocStore(), "ph_0011223344556677", MemorySyncHistory(everSynced = true)) { now }.apply { seed() }
     private val places = object : PlaceSearch {
         override suspend fun search(query: String) = listOf(Place("Leeds", 53.8, -1.5))
     }

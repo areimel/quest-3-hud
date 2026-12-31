@@ -50,4 +50,11 @@ class HudHolderTest {
         assertEquals("Could not reach the place search.", holder.messages.first().text)
         assertEquals(PlaceSearchState(), holder.search.value)
     }
+
+    @Test
+    fun aFailedWriteSaysSoInsteadOfThrowing() = fixture.run {
+        fixture.full = true
+        holder.setUnit("Fahrenheit").join()
+        assertEquals("Could not save.", holder.messages.first().text)
+    }
 }

@@ -143,6 +143,7 @@ class SyncSession(
     private fun completeSync() {
         if (live || !sentDone || !receivedDone || ended) return
         documents.dropPlaceholderNoteLists()
+        documents.markSynced()
         live = true
         synced()
     }

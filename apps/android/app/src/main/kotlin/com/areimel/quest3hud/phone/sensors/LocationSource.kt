@@ -11,12 +11,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
+import com.areimel.quest3hud.link.contract.Contract
 import com.areimel.quest3hud.link.wire.LocationReading
 
 private const val LIVE_INTERVAL_MS = 1000L
-
-/** By time only, so that a phone at rest still sends a fresh fix well within the headset's 30 minutes. */
-private const val SLOW_INTERVAL_MS = 5 * 60_000L
 
 /** `onFix` gets the reading and the magnetic declination at that place, in degrees. */
 @SuppressLint("MissingPermission") // The controller starts this only with the permission; a late refusal is caught.
@@ -59,7 +57,8 @@ internal class LocationSource(
     }
 
     private fun request(provider: String, listener: LocationListener): Boolean = try {
-        val interval = if (mode == LocationMode.LIVE) LIVE_INTERVAL_MS else SLOW_INTERVAL_MS
+        // The slow rate is by time only, so that a phone at rest still sends a fresh fix.
+        val interval = if (mode == LocationMode.LIVE) LIVE_INTERVAL_MS else Contract.SLOW_LOCATION_INTERVAL_MS
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val quality = if (mode == LocationMode.LIVE) {
                 LocationRequest.QUALITY_HIGH_ACCURACY

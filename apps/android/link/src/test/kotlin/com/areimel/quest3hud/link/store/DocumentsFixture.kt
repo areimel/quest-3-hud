@@ -21,7 +21,7 @@ abstract class DocumentsFixture {
             memory.write(row)
         }
     }
-    protected val documents = Documents(store, phone) { now }
+    protected val documents = Documents(store, phone, MemorySyncHistory(everSynced = true)) { now }
     protected val events = mutableListOf<Pair<List<String>, Boolean>>()
 
     init {

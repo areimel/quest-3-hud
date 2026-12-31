@@ -16,6 +16,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -26,6 +27,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** How long the closing handshake may take before the socket is dropped. */
 private const val CLOSE_GRACE_MS = 1000L
+
+/** How long the socket may stay open after our close frame has gone out. */
+private const val END_GRACE_MS = 2000L
 
 /** A first sync sends every document at once, so this is well above a full store. */
 private const val MAX_OUTBOUND_BYTES = 32L * Contract.MAX_MESSAGE_BYTES
@@ -51,6 +55,12 @@ internal class LinkConnection(private val socket: DefaultWebSocketServerSession,
     /** Our own close only: what the peer sends is still read, but no longer handled. */
     @Volatile
     private var closing = false
+
+    @Volatile
+    private var peer: LinkPeer? = null
+
+    /** Done when [serve] has read the socket to its end. */
+    private val ended = CompletableDeferred<Unit>()
 
     private val writer = socket.launch {
         try {
@@ -99,9 +109,11 @@ internal class LinkConnection(private val socket: DefaultWebSocketServerSession,
             outbox.trySend(Out(null, 0, code))
             outbox.close()
         }
+        // Launched, because `send` closes while holding `lock`.
         socket.launch {
-            val done = withTimeoutOrNull(CLOSE_GRACE_MS) { writer.join() }
-            if (done == null) socket.cancel()
+            peer?.closed() // the link is over, whatever the headset does with its socket
+            val sent = withTimeoutOrNull(CLOSE_GRACE_MS) { writer.join() }
+            if (sent == null || withTimeoutOrNull(END_GRACE_MS) { ended.await() } == null) socket.cancel()
         }
     }
 
@@ -128,8 +140,6 @@ internal class LinkConnection(private val socket: DefaultWebSocketServerSession,
         accept: suspend (peer: Peer, sendWelcome: () -> Unit) -> LinkPeer?,
         settled: () -> Unit,
     ) {
-        var peer: LinkPeer? = null
-
         suspend fun apply(step: Step) {
             when (step) {
                 is Step.Continue -> send(step.send)
@@ -189,6 +199,7 @@ internal class LinkConnection(private val socket: DefaultWebSocketServerSession,
                 if (!closing) guarded { handle(frame) }
             }
         } finally {
+            ended.complete(Unit)
             peer?.closed()
         }
     }
