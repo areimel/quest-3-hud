@@ -63,7 +63,7 @@ public sealed class HudEvents {
   - **Link / phone:** link up/down (PC or phone), sync finished (count), paired/unpaired, phone feed stale/fresh (group names, never values).
   - **Widgets:** widget failed.
 - **Publish sites:** `HudApp` (`Rebuild`, `SwitchProfile`, `OnApplicationPause`, `Flush`), `VisorModeHost` (`Set`, suspension, `Fail`), `AlertOverlay`, `EditMode`, `ScanMode`, `QuestCameraFeed`, `LinkConnection`/`LinkService`, `PhoneSensorService`, `WidgetHost`, `DetectorSpeedReadout` (work limit stepped, 5 s summary).
-- **Reactions** — new `Runtime/HudReactions.cs`, the one place where events drive effects. It takes over three existing direct calls with identical behaviour: the theme-change kick (`HudApp.Rebuild`), the alert kick (`AlertOverlay`) and the scan-complete kick (`ScanOverlay`). `EntranceMotion`'s kick stays, because it is part of an entrance and not an event. This proves the bus drives animation and gives later reactions (haptics, sounds, Highlight marks) one home.
+- **Reactions** — new `Runtime/HudReactions.cs`, the one place where events drive effects. It takes over three existing direct calls with identical behaviour: the theme-change kick (`HudApp.Rebuild`), the alert kick (`AlertOverlay`) and the new-lock kick (`ScanOverlay`). `EntranceMotion`'s kick stays, because it is part of an entrance and not an event. This proves the bus drives animation and gives later reactions (haptics, sounds, Highlight marks) one home.
 
 ### 5.2 Why a lock changed — `Core/Scan/TargetLock.cs`
 
