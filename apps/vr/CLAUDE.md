@@ -26,10 +26,11 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/deploy.sh` | `adb install -r` and launch on the connected headset | |
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
+| `tools/fetch-meta-controllers.sh` | Copies Meta's Touch Plus controller models into the git-ignored `Assets/ThirdParty/` (asks to accept Meta's SDK licence) | 184 MB download |
 
 On the headset the app is called **VR HUD - dev** and is listed under Library > Unknown Sources (not with Store apps). `Editor/AppIdentity.cs` sets that name and the icon on every APK build, from `Assets/Hud/Icon/` (source: Iconify `fluent:headset-vr-24-filled`, MIT). Change them there, not in Player Settings. Keep the application id `com.areimel.quest3hud`: a new id installs a second app without the saved settings and pairings.
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png` and `pair-mode-phone.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png` and `controllers.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -52,6 +53,8 @@ Assets/Hud/
               Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
               CatalogPanel, ScanSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
+              Pointer/ (HudPointers: ray style, landing dot and haptics for each interactor),
+              Hands/ (HudHands: restyles the rig's hand visuals), Controllers/ (ControllerModels, ControllerVisual)
   Editor/     HudSceneBuilder, BuildScript, AppIdentity, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests
   Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector.onnx, labels.txt)
@@ -68,6 +71,8 @@ Assets/Hud/
 - `PhoneSensorService` (in `HudServices.CreateAll`) reads an `IPhoneSource` (`LinkPhoneSource` in the app, `SimulatedPhoneSource` in tests) into `PhoneMonitor`. It subscribes only to what the widgets on show want (`PhoneWants`), within the two headset-only toggles, and keeps the corrected north (`NorthCorrection`). `docs/phone-feed.md` describes the feed.
 - `ResourceService` (in `HudServices.CreateAll`) reads the headset once a second through an `IResourceSource` (`QuestResourceSource` on the headset, `SimulatedResourceSource` elsewhere) into `ResourceMonitor`, which keeps the resource feed: `Latest` (typed) and `Json`. The feed stays inside the app; `docs/resource-feed.md` describes it.
 - Saved scans and the server key live in the app's internal no-backup folder on the headset (`HudStorage`), never in `state.json`. The key is bound to the server it was typed for.
+- `HudApp.Pointers`, `HudApp.Hands` and `HudApp.Controllers` restyle the XR rig from code: they find the rig's interactors, hand visuals and controller visuals after scene load, and `Rebuild` hands them the theme accent. The scene is not edited for them. Sizes and touch logic are in `Core/Pointer/PointerMath` and `Core/Controllers/ControllerTouchState`.
+- `ControllerModels` loads Meta's Touch Plus models from `Resources/MetaTouchPlus` when `tools/fetch-meta-controllers.sh` has put them in `Assets/ThirdParty/` (git-ignored, Meta's SDK licence, see `Assets/Hud/Licenses/META-SDK-NOTICE.md`). Without them it keeps the template controller. Never commit or modify those files.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
 
 ## Rules
@@ -125,6 +130,8 @@ Assets/Hud/
 - Never log or show a pairing secret, code, key, proof, nonce, QR text, header or body.
 - Never log a location, or a phone message body. The phone's place lives in `PhonePlace` and never enters `State.Weather`, which is saved and synced.
 - A test that connects a simulated phone must switch `UsePhoneLocation` off or call `WeatherService.UseRequests`, or a real weather request is made.
+- XRI draws its ray in a before-render callback that never runs without a headset display. A scene test that wants the ray in a picture calls the line's `UpdateLineVisual` itself (see `PointerTests.Shot`). The landing dot must read the interactor's own end point and is never smoothed on its own.
+- XRI's hand affordance receivers overwrite the hand material's edge and finger colours through property blocks; `HudHands` recolours their themes instead of fighting them.
 - One MonoBehaviour per file, named after its class; widgets and services are plain classes.
 - `Hud.Core` types are created by Newtonsoft JSON through reflection; `Assets/Hud/link.xml` keeps them from being stripped. Persisted types need public get/set properties and a parameterless constructor.
 - Shipped JSON lives in `Resources`, not `StreamingAssets`, because `StreamingAssets` cannot be read with `System.IO` on Android.
