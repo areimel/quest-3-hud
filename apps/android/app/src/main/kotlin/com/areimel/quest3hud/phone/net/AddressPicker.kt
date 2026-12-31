@@ -5,7 +5,7 @@ import com.areimel.quest3hud.link.pair.LocalNetwork
 import com.areimel.quest3hud.phone.NetworkKind
 import com.areimel.quest3hud.phone.NetworkState
 
-/** What Android says an interface is. `UNLISTED`: none of its networks, as with the phone's own hotspot. */
+/** What Android says an interface is. `UNLISTED`: none of its networks we can name, as with the phone's own hotspot. */
 enum class AndroidKind { WIFI_OR_ETHERNET, CELLULAR, VPN, UNLISTED }
 
 class Interface(
@@ -17,7 +17,7 @@ class Interface(
 )
 
 /** A network as Android lists it. `kind` is null when it gives no capabilities, which counts as Wi-Fi. */
-class ListedNetwork(val interfaceName: String, val kind: AndroidKind?)
+class ListedNetwork(val interfaceName: String?, val kind: AndroidKind?)
 
 private const val WIFI_HELD_MS = 10_000L
 
@@ -31,13 +31,22 @@ class InterfaceKinds(private val now: () -> Long) {
     /** By interface name: when it was first missed, or null while it is listed as Wi-Fi. */
     private val wifi = HashMap<String, Long?>()
 
+    /**
+     * True when a network that may be Wi-Fi gives no interface name: any unlisted interface may then be that
+     * network and not the phone's own hotspot.
+     */
+    fun unsure(listed: List<ListedNetwork>): Boolean = listed.any {
+        it.interfaceName == null && it.kind != AndroidKind.CELLULAR && it.kind != AndroidKind.VPN
+    }
+
     /** A name not in the answer is in no network. A VPN wins over cellular, and cellular over the rest. */
     fun of(listed: List<ListedNetwork>): Map<String, AndroidKind> {
         val kinds = HashMap<String, AndroidKind>()
         for (network in listed) {
+            val name = network.interfaceName ?: continue
             val kind = network.kind ?: AndroidKind.WIFI_OR_ETHERNET
-            val held = kinds[network.interfaceName]
-            if (held == null || kind.ordinal > held.ordinal) kinds[network.interfaceName] = kind
+            val held = kinds[name]
+            if (held == null || kind.ordinal > held.ordinal) kinds[name] = kind
         }
         val at = now()
         for ((name, kind) in kinds) if (kind == AndroidKind.WIFI_OR_ETHERNET) wifi[name] = null
@@ -64,12 +73,19 @@ object AddressPicker {
      */
     private val NEVER = Regex("^(rmnet|ccmni|pdp|clat|v4-|tun|dummy|p2p|wwan|seth|umts|ppp|ipsec).*")
 
-    fun pick(interfaces: List<Interface>): NetworkState {
+    /** The names phones give their own hotspot. */
+    private val HOTSPOT = Regex("^((wlan|swlan|softap|ap)\\d+|ap_br_.+)$")
+
+    /**
+     * `HOTSPOT` is said only on evidence: an interface Android does not list, under a hotspot's name, with
+     * nothing else unlisted and no nameless Wi-Fi ([unsure]). Anything else counts as shared Wi-Fi.
+     */
+    fun pick(interfaces: List<Interface>, unsure: Boolean = false): NetworkState {
         val usable = interfaces.filter {
             it.up && !it.loopback && it.kind != AndroidKind.CELLULAR && it.kind != AndroidKind.VPN &&
                 !NEVER.matches(it.name)
         }
-        val chosen = usable
+        val found = usable
             .flatMap { found -> found.ipv4.filter(::reachable).map { it to found } }
             .sortedWith(
                 compareBy<Pair<String, Interface>> { (ip, _) -> ip.startsWith("169.254.") }
@@ -78,10 +94,13 @@ object AddressPicker {
                     .thenBy { (ip, _) -> ip },
             )
             .distinctBy { it.first }
+        val unlisted = found.map { it.second }.filter { it.kind == AndroidKind.UNLISTED }
+        val ownHotspot = !unsure && unlisted.isNotEmpty() && unlisted.all { HOTSPOT.matches(it.name) }
+        val chosen = found
             .take(Contract.MAX_PC_ADDRESSES)
         val kind = when {
             chosen.isEmpty() -> NetworkKind.NONE
-            chosen.any { it.second.kind == AndroidKind.UNLISTED } -> NetworkKind.HOTSPOT
+            ownHotspot -> NetworkKind.HOTSPOT
             else -> NetworkKind.WIFI
         }
         val onWifi = interfaces.any { it.up && !it.loopback && it.kind == AndroidKind.WIFI_OR_ETHERNET }
@@ -92,8 +111,8 @@ object AddressPicker {
      * The network as the location rule sees it: `WIFI` whenever the phone is joined to one, also while it
      * runs a hotspot besides, since the server does not say which of the two the headset came in on.
      */
-    fun exposure(interfaces: List<Interface>): NetworkKind =
-        pick(interfaces).let { if (it.onWifi) NetworkKind.WIFI else it.kind }
+    fun exposure(interfaces: List<Interface>, unsure: Boolean = false): NetworkKind =
+        pick(interfaces, unsure).let { if (it.onWifi) NetworkKind.WIFI else it.kind }
 
     private fun reachable(ip: String): Boolean = !ip.startsWith("127.") && LocalNetwork.isLocalAddress(ip)
 }

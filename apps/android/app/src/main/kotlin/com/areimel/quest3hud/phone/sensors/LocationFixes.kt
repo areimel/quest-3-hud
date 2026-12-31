@@ -8,6 +8,9 @@ private const val MIN_COURSE_SPEED_MPS = 0.5
 /** A main-provider fix at least this accurate ends the help of the network provider. */
 private const val GOOD_FIX_M = 100.0
 
+/** After this long without a main-provider fix the network provider helps again, as indoors. */
+private const val MAIN_SILENT_MS = 30_000L
+
 /**
  * Only what the fix has; the course is left out when the phone is not clearly moving.
  * (The codec drops speed and course of an old fix.)
@@ -26,14 +29,26 @@ fun locationReading(
     fixMs,
 )
 
-/** Which fixes to keep while the network provider fills in until the first good fix of the main one. */
+/** Which fixes to keep while the network provider fills in whenever the main one has no good fix of late. */
 class FixFilter {
-    var hasGoodFix = false
-        private set
+    private var hasGoodFix = false
+    private var mainMs = 0L
 
-    fun accept(fromHelper: Boolean, accuracyM: Double?): Boolean {
-        if (fromHelper) return !hasGoodFix
+    /** `nowMs` is a monotonic clock. */
+    fun accept(fromHelper: Boolean, accuracyM: Double?, nowMs: Long = 0): Boolean {
+        if (fromHelper) return !hasGoodFix || nowMs - mainMs > MAIN_SILENT_MS
+        mainMs = nowMs
         if (accuracyM == null || accuracyM <= GOOD_FIX_M) hasGoodFix = true
         return true
     }
 }
+
+/**
+ * The altitude to send: above sea level (protocol 12.5) or none. Android says it from 14 on; its plain
+ * altitude is above the ellipsoid, up to about 100 m off.
+ */
+fun wireAltitude(sdk: Int, seaLevelM: () -> Double?): Double? = if (sdk >= 34) seaLevelM() else null
+
+/** The providers to try, best first: one that is switched off gives no fix, so those that are on lead. */
+fun providerOrder(preferred: List<String>, present: List<String>, enabled: (String) -> Boolean): List<String> =
+    preferred.filter { it in present }.sortedByDescending(enabled)

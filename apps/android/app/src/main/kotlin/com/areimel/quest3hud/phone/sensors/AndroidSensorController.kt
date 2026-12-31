@@ -97,10 +97,13 @@ internal class AndroidSensorController(private val context: Context) : SensorCon
         val allowed = locationSharingAllowed(network, shareOnWifiState.value)
         withheldState.value =
             !allowed && network == NetworkKind.WIFI && SensorGroup.LOCATION in enabledState.value
-        declination = keptDeclination(declination, allowed, SensorGroup.LOCATION in enabledState.value)
+        val permitted = permitted()
+        declination = keptDeclination(
+            declination, allowed, SensorGroup.LOCATION in enabledState.value, SensorGroup.LOCATION in permitted, sharing,
+        )
         // The last heading too, so that none with true north is left to be read.
         heading = heading?.let { headingReading(it.magneticDeg, declination, it.accuracy) }
-        val plan = planSensors(wantedState.value, live, enabledState.value, permitted(), sharing, allowed)
+        val plan = planSensors(wantedState.value, live, enabledState.value, permitted, sharing, allowed)
         for (group in SensorGroup.entries) {
             val held = running[group]
             val mode = plan.location.takeIf { group == SensorGroup.LOCATION }
@@ -137,15 +140,14 @@ internal class AndroidSensorController(private val context: Context) : SensorCon
             SensorGroup.HEADING -> headingSource(context, handler) { magnetic, accuracy ->
                 report { heading = headingReading(magnetic, declination, accuracy) }
             }
-            SensorGroup.STEPS -> {
-                stepDay.start()
-                stepSource(context, handler) { total -> report { stepDay.add(total) } }
-            }
+            SensorGroup.STEPS -> stepSource(context, handler) { total -> report { stepDay.add(total) } }
             SensorGroup.BATTERY -> BatterySource(context, handler) { report { battery = it } }
             SensorGroup.SIGNAL -> SignalSource(context, handler) { report { signal = it } }
         }
         entry.source = source
-        source.start()
+        val registered = source.start()
+        // Reports wait for `lock`, so none arrives before this.
+        if (group == SensorGroup.STEPS) stepDay.start(registered)
     }
 
     private fun stop(group: SensorGroup, entry: Running) {

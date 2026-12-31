@@ -84,4 +84,27 @@ class SensorMathTest {
         assertEquals(true, filter.accept(fromHelper = false, accuracyM = 8.0))
         assertEquals(false, filter.accept(fromHelper = true, accuracyM = 20.0))
     }
+
+    @Test
+    fun theNetworkProviderHelpsAgainWhenTheMainOneFallsSilent() {
+        val filter = FixFilter()
+        assertEquals(true, filter.accept(fromHelper = false, accuracyM = 8.0, nowMs = 1_000))
+        assertEquals(false, filter.accept(fromHelper = true, accuracyM = 40.0, nowMs = 20_000))
+        assertEquals(true, filter.accept(fromHelper = true, accuracyM = 40.0, nowMs = 40_000))
+        assertEquals(true, filter.accept(fromHelper = false, accuracyM = 8.0, nowMs = 41_000))
+        assertEquals(false, filter.accept(fromHelper = true, accuracyM = 40.0, nowMs = 42_000))
+    }
+
+    @Test
+    fun onlyAHeightAboveSeaLevelIsSent() {
+        assertEquals(null, wireAltitude(33) { error("not asked before Android 14") })
+        assertEquals(101.0, wireAltitude(34) { 101.0 })
+        assertEquals(null, wireAltitude(34) { null })
+    }
+
+    @Test
+    fun aProviderThatIsOnComesBeforeOneThatIsOff() {
+        val order = providerOrder(listOf("network", "gps"), listOf("gps", "network")) { it == "gps" }
+        assertEquals(listOf("gps", "network"), order)
+    }
 }

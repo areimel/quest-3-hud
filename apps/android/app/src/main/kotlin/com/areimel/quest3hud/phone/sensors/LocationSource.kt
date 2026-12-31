@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
+import android.location.altitude.AltitudeConverter
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,7 +20,7 @@ private const val LIVE_INTERVAL_MS = 1000L
 /** `onFix` gets the reading and the magnetic declination at that place, in degrees. */
 @SuppressLint("MissingPermission") // The controller starts this only with the permission; a late refusal is caught.
 internal class LocationSource(
-    context: Context,
+    private val context: Context,
     private val handler: Handler,
     private val mode: LocationMode,
     private val onFix: (LocationReading, Double) -> Unit,
@@ -29,26 +30,24 @@ internal class LocationSource(
     private val main = listener(helper = false)
     private val helper = listener(helper = true)
 
-    override fun start() {
-        val manager = manager ?: return
+    override fun start(): Boolean {
+        val manager = manager ?: return false
         val present = manager.allProviders
-        val fused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            LocationManager.FUSED_PROVIDER.takeIf { it in present }
-        } else {
-            null
-        }
+        val fused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null
         val preferred = if (mode == LocationMode.LIVE) {
             listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
         } else {
             listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
         }
         // With approximate permission only, older Android refuses GPS: then the next one is tried.
-        val used = (listOfNotNull(fused) + preferred.filter { it in present }).firstOrNull { request(it, main) }
+        val order = providerOrder(listOfNotNull(fused) + preferred, present, manager::isProviderEnabled)
+        val used = order.firstOrNull { request(it, main) }
         if (mode == LocationMode.LIVE && used != null && used != LocationManager.NETWORK_PROVIDER &&
             LocationManager.NETWORK_PROVIDER in present
         ) {
             request(LocationManager.NETWORK_PROVIDER, helper)
         }
+        return used != null
     }
 
     override fun stop() {
@@ -90,21 +89,29 @@ internal class LocationSource(
 
     private fun take(fix: Location, fromHelper: Boolean) {
         val accuracy = if (fix.hasAccuracy()) fix.accuracy.toDouble() else null
-        if (!filter.accept(fromHelper, accuracy)) return
-        if (filter.hasGoodFix) manager?.removeUpdates(helper)
+        if (!filter.accept(fromHelper, accuracy, SystemClock.elapsedRealtime())) return
         // The wall clock at the fix; `Location.time` is the satellites' clock and may differ.
         val age = (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos) / 1_000_000
         val fixMs = System.currentTimeMillis() - age.coerceAtLeast(0)
-        val altitude = if (fix.hasAltitude()) fix.altitude else null
+        val ellipsoidM = if (fix.hasAltitude()) fix.altitude else null
         val reading = locationReading(
-            fix.latitude, fix.longitude, accuracy, altitude,
+            fix.latitude, fix.longitude, accuracy, wireAltitude(Build.VERSION.SDK_INT) { seaLevelM(fix) },
             if (fix.hasSpeed()) fix.speed.toDouble() else null,
             if (fix.hasBearing()) fix.bearing.toDouble() else null,
             fixMs,
         )
         val field = GeomagneticField(
-            fix.latitude.toFloat(), fix.longitude.toFloat(), (altitude ?: 0.0).toFloat(), fixMs,
+            fix.latitude.toFloat(), fix.longitude.toFloat(), (ellipsoidM ?: 0.0).toFloat(), fixMs,
         )
         onFix(reading, field.declination.toDouble())
+    }
+
+    /** Fills it in from Android's geoid model when the provider did not; on the sensor thread, as it reads files. */
+    @SuppressLint("NewApi") // [wireAltitude] asks only from Android 14.
+    private fun seaLevelM(fix: Location): Double? {
+        if (!fix.hasMslAltitude() && fix.hasAltitude()) {
+            runCatching { AltitudeConverter().addMslAltitudeToLocation(context, fix) }
+        }
+        return if (fix.hasMslAltitude()) fix.mslAltitudeMeters else null
     }
 }

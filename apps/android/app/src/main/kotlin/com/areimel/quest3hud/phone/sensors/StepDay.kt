@@ -22,11 +22,11 @@ class StepDay(private val store: StepStore, private val now: () -> Long, private
     private var counting = false
 
     /** The counter is registered again. What it gained while it was off is not counted. */
-    fun start() {
+    fun start(registered: Boolean = true) {
         counting = false
         val today = today()
         save(today.copy(lastTotal = null))
-        counting = true
+        counting = registered
     }
 
     fun stop() {
@@ -41,18 +41,23 @@ class StepDay(private val store: StepStore, private val now: () -> Long, private
         save(today.copy(count = today.count + gained, lastTotal = total))
     }
 
-    fun reading(): StepsReading {
+    /** Null while nothing counts: without a counter the steps are unknown, not 0. */
+    fun reading(): StepsReading? {
+        if (!counting) return null
         val today = today()
         return StepsReading(today.count, today.sinceMs)
     }
 
-    /** The state for today, started again at local midnight. */
+    /**
+     * The state for today, started again at local midnight. A date one day back (travel west, a clock put
+     * right) keeps the count; further back the held day was wrong, and it starts again.
+     */
     private fun today(): StepState {
         val time = now()
         val zone = zone()
         val day = Instant.ofEpochMilli(time).atZone(zone).toLocalDate().toEpochDay()
         val held = state
-        if (held != null && held.day == day) return held
+        if (held != null && (held.day == day || held.day == day + 1)) return held
         // Counting through midnight, today's count began then; otherwise it begins now.
         val since = if (counting) {
             LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli()

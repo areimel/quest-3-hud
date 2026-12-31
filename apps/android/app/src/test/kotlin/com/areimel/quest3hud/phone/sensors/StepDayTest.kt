@@ -21,7 +21,7 @@ class StepDayTest {
     private fun day() = StepDay(store, { time }, { zone })
 
     private fun StepDay.assertToday(count: Long, sinceMs: Long) {
-        val reading = reading()
+        val reading = reading()!!
         assertEquals(count, reading.today)
         assertEquals(sinceMs, reading.sinceMs)
     }
@@ -87,5 +87,29 @@ class StepDayTest {
         val steps = day().apply { start() }
         steps.add(900)
         steps.assertToday(0, at(12, 9))
+    }
+
+    @Test
+    fun aCounterThatDidNotRegisterGivesNoReading() {
+        assertEquals(null, day().apply { start(registered = false) }.reading())
+    }
+
+    @Test
+    fun aDateThatStepsBackOneDayKeepsTheCount() {
+        val steps = day().apply { start() }
+        steps.add(100)
+        steps.add(150)
+        time = at(9, 23) // flown west, or the clock was put back past midnight
+        steps.assertToday(50, at(10, 12))
+    }
+
+    @Test
+    fun aDateFarBackStartsAgain() {
+        time = at(20, 12)
+        val steps = day().apply { start() }
+        steps.add(100)
+        steps.add(150)
+        time = at(10, 12) // the clock had been wrong
+        steps.assertToday(0, at(10, 0))
     }
 }

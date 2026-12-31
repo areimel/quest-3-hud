@@ -18,9 +18,9 @@ private abstract class HardwareSource(
 ) : SensorSource, SensorEventListener {
     private val manager = context.getSystemService(SensorManager::class.java)
 
-    override fun start() {
-        val sensor = manager?.getDefaultSensor(type) ?: return
-        manager.registerListener(this, sensor, periodUs, handler)
+    override fun start(): Boolean {
+        val sensor = manager?.getDefaultSensor(type) ?: return false
+        return manager.registerListener(this, sensor, periodUs, handler)
     }
 
     override fun stop() {

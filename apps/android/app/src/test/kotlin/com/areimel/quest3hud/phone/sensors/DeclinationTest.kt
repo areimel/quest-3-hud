@@ -7,9 +7,22 @@ import org.junit.Test
 class DeclinationTest {
     @Test
     fun isKeptOnlyWhileAPlaceMayBeSent() {
-        assertEquals(3.5, keptDeclination(3.5, locationAllowed = true, locationOn = true))
-        assertNull(keptDeclination(3.5, locationAllowed = false, locationOn = true))
-        assertNull(keptDeclination(3.5, locationAllowed = true, locationOn = false))
+        assertEquals(3.5, kept())
+        assertNull(kept(allowed = false))
+        assertNull(kept(on = false))
+    }
+
+    private fun kept(allowed: Boolean = true, on: Boolean = true, permitted: Boolean = true, sharing: Boolean = true) =
+        keptDeclination(3.5, allowed, on, permitted, sharing)
+
+    @Test
+    fun goesWithTheLocationPermission() {
+        assertNull(kept(permitted = false))
+    }
+
+    @Test
+    fun goesWhenSharingStops() {
+        assertNull(kept(sharing = false))
     }
 
     @Test

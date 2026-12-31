@@ -60,13 +60,15 @@ class NetworkWatcher(
 
     @Synchronized
     fun refresh(): NetworkState {
-        val interfaces = read()
-        val kind = AddressPicker.exposure(interfaces)
+        val listed = listedNetworks()
+        val unsure = interfaceKinds.unsure(listed)
+        val interfaces = read(interfaceKinds.of(listed))
+        val kind = AddressPicker.exposure(interfaces, unsure)
         if (kind != exposure) {
             exposure = kind
             onExposure(kind)
         }
-        return AddressPicker.pick(interfaces).also { current.value = it }
+        return AddressPicker.pick(interfaces, unsure).also { current.value = it }
     }
 
     /** A hotspot that starts or stops gives no callback. */
@@ -85,9 +87,8 @@ class NetworkWatcher(
         }
     }
 
-    private fun read(): List<Interface> {
-        val kinds = interfaceKinds.of(listedNetworks())
-        return try {
+    private fun read(kinds: Map<String, AndroidKind>): List<Interface> =
+        try {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().mapNotNull { found ->
                 try {
                     Interface(
@@ -102,11 +103,10 @@ class NetworkWatcher(
         } catch (e: SocketException) {
             emptyList()
         }
-    }
 
     @Suppress("DEPRECATION") // `allNetworks` is the only way to ask without waiting for callbacks
     private fun listedNetworks(): List<ListedNetwork> = connectivity.allNetworks.mapNotNull { network ->
-        val name = connectivity.getLinkProperties(network)?.interfaceName ?: return@mapNotNull null
+        val name = connectivity.getLinkProperties(network)?.interfaceName
         val kind = connectivity.getNetworkCapabilities(network)?.let {
             when {
                 it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> AndroidKind.VPN

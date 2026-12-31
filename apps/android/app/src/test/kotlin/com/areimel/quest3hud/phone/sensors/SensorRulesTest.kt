@@ -68,4 +68,11 @@ class SensorRulesTest {
         assertFalse(STEPS in DEFAULT_SENSORS)
         assertEquals(3, DEFAULT_SENSORS.size)
     }
+
+    @Test
+    fun nothingRunsWhileNotSharing() {
+        val plan = plan(wanted = all, sharing = false)
+        assertEquals(emptySet<SensorGroup>(), plan.groups)
+        assertEquals(null, plan.location)
+    }
 }
