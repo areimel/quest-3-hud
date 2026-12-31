@@ -10,7 +10,7 @@ namespace Hud
     {
         readonly HudEvents events;
         readonly InputAction editMode, nextProfile, recentre, nextMode, scan;
-        readonly InputAction devBudget;     // null outside development builds
+        readonly InputAction devBudget, devMark;     // null outside development builds
 
         public event Action EditModePressed;
         public event Action NextProfilePressed;
@@ -18,6 +18,8 @@ namespace Hud
         public event Action NextModePressed;
         /// <summary>Steps the detector's work limit. Never raised outside development builds.</summary>
         public event Action DevBudgetPressed;
+        /// <summary>Marks a moment in the log. Never raised outside development builds.</summary>
+        public event Action DevMarkPressed;
 
         /// <summary>Whether the scan trigger is down now.</summary>
         public bool ScanHeld { get { return scan.IsPressed(); } }
@@ -33,14 +35,19 @@ namespace Hud
             nextMode = Create("<XRController>{LeftHand}/{SecondaryButton}", "<Keyboard>/m", "mode", () => NextModePressed);
             scan = Create("<XRController>{RightHand}/{TriggerButton}", "<Keyboard>/space");
             if (Debug.isDebugBuild)
+            {
                 devBudget = Create("<XRController>{LeftHand}/{PrimaryButton}", "<Keyboard>/b", "budget", () => DevBudgetPressed);
+                // On the right hand: every left-hand button and stick click already does something.
+                devMark = Create("<XRController>{RightHand}/{SecondaryButton}", "<Keyboard>/k", "mark", () => DevMarkPressed);
+            }
         }
 
+        /// <param name="controllerPath">Null for a shortcut with no controller button.</param>
         /// <param name="button">The name a press is published under.</param>
         InputAction Create(string controllerPath, string keyboardPath, string button = null, Func<Action> handler = null)
         {
             var action = new InputAction(type: InputActionType.Button);
-            action.AddBinding(controllerPath);
+            if (controllerPath != null) action.AddBinding(controllerPath);
             action.AddBinding(keyboardPath);
             if (handler != null)
                 action.performed += _ =>
@@ -61,6 +68,7 @@ namespace Hud
             nextMode.Dispose();
             scan.Dispose();
             if (devBudget != null) devBudget.Dispose();
+            if (devMark != null) devMark.Dispose();
         }
     }
 }

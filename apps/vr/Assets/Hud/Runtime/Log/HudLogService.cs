@@ -32,6 +32,7 @@ namespace Hud
         readonly Action<string, Exception> fault;
         readonly bool openFailed;
         bool detailed, disposed;
+        HudInput input;     // set on the first tick: services are made before the app's input
         int problemTold, limitTold;
 
         /// <param name="app">Null leaves the service unconnected to an app, for tests.</param>
@@ -61,6 +62,23 @@ namespace Hud
             HudLog.Event(new AppStarted(Application.version, Debug.isDebugBuild, SystemInfo.deviceModel,
                 SystemInfo.operatingSystem, DetectorModel.Shared.Resource, DetectorBudget.Shared.Layers,
                 DetectorBudget.Shared.Milliseconds));
+            // What the app said before this service existed. A service made without an app is a test's.
+            if (app != null) EarlyLog.Instance.Drain(Keep);
+        }
+
+        /// <summary>
+        /// Makes <see cref="HudLog"/> work before the service exists: the app calls this first of all.
+        /// </summary>
+        public static void Prepare()
+        {
+            if (current == null) Register(null);
+        }
+
+        /// <summary>Takes an entry that the console has already shown.</summary>
+        void Keep(LogEntry entry)
+        {
+            Recent.Write(entry);
+            file.Enqueue(LogLine.Format(entry));
         }
 
         /// <summary>The latest entries.</summary>
@@ -108,7 +126,24 @@ namespace Hud
 
         public void On<T>(in T e) where T : struct, IHudEvent { HudLog.Event(in e); }
 
-        public void Tick(HudTime now) { }
+        /// <summary>Raised once a frame, for what shows the log.</summary>
+        public event Action<HudTime> Ticked;
+
+        public void Tick(HudTime now)
+        {
+            if (input == null && app != null && app.Input != null)
+            {
+                input = app.Input;
+                input.DevMarkPressed += OnMark;
+            }
+            Ticked?.Invoke(now);
+        }
+
+        void OnMark()
+        {
+            int number = HudLog.Mark();
+            app.Alerts.Notify("Mark " + number);
+        }
 
         /// <summary>Blocks until everything written so far is on disk.</summary>
         public void Flush() { file.Flush(); }
@@ -127,6 +162,7 @@ namespace Hud
         {
             if (disposed) return;
             disposed = true;
+            if (input != null) input.DevMarkPressed -= OnMark;
             Application.logMessageReceivedThreaded -= OnUnityLog;
             if (app != null && app.Events != null)
             {
@@ -144,7 +180,7 @@ namespace Hud
             current = service;
             if (service == null)
             {
-                HudLog.Use(null, null);
+                HudLog.Use(EarlyLog.Instance, Clock);
                 return;
             }
             HudLog.Detailed = service.detailed;
