@@ -29,7 +29,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 
 On the headset the app is called **VR HUD - dev** and is listed under Library > Unknown Sources (not with Store apps). `Editor/AppIdentity.cs` sets that name and the icon on every APK build, from `Assets/Hud/Icon/` (source: Iconify `fluent:headset-vr-24-filled`, MIT). Change them there, not in Player Settings. Keep the application id `com.areimel.quest3hud`: a new id installs a second app without the saved settings and pairings.
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png` and `pair-mode-phone.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png` and `pair-mode-phone.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -53,7 +53,7 @@ Assets/Hud/
               CatalogPanel, ScanSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
   Editor/     HudSceneBuilder, BuildScript, AppIdentity, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
-  Tests/      EditMode tests for Core        PlayTests/  scene smoke tests
+  Tests/      EditMode tests for Core        PlayTests/  scene smoke tests, Models/ (CC0 test models)
   Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector.onnx, labels.txt)
 ```
 
@@ -62,7 +62,7 @@ Assets/Hud/
 - A profile (format version 2) is a list of groups, each assigned to a section. `WidgetHost` places them with `SectionFlow`. All group edits go through `ProfileEditor`.
 - Profiles hold arrangement only (theme, follow mode, groups, per-placement options). Notes, the timer, weather location and preferences are shared content in `AppState`. Both autosave to the headset's persistent data folder.
 - `HudApp.Modes` (`VisorModeHost`) holds the one active visor mode; left Y cycles them. Edit mode and emergency alerts suspend a mode. Modes draw on two flat head-locked canvases, `Rig.ToolLayer` (reticle and brackets, no ray) and `Rig.ToolPanel` (readout and catalog, takes the ray), never in `Rig.CentreZone`, which belongs to `AlertOverlay`.
-- `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam.
+- `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam, or a rendered CC0 test model (`RenderedCameraFeed`, in `PlayTests/Models/`) that the real detector scans.
 - `LinkService` (`HudApp.Link`) holds two links, `Pc` and `Phone`, each with its own pairing, and syncs content with both; the wire contract is `docs/companion/protocol.md` (the phone is section 12). It gets its files and socket from `LinkParts`, which tests fake.
 - `PairMode` reads the PC's or phone's QR code. It is not in `VisorModeRegistry`: `PairingSettingsPage` and `PhoneSettingsPage` enter it, and it returns to the previous mode. The Phone settings page also holds the **Use phone location** and **Use phone north** toggles.
 - `PhoneSensorService` (in `HudServices.CreateAll`) reads an `IPhoneSource` (`LinkPhoneSource` in the app, `SimulatedPhoneSource` in tests) into `PhoneMonitor`. It subscribes only to what the widgets on show want (`PhoneWants`), within the two headset-only toggles, and keeps the corrected north (`NorthCorrection`). `docs/phone-feed.md` describes the feed.
@@ -117,7 +117,10 @@ Assets/Hud/
 - The detector and the feed share two alternating frame textures: the feed fetches a new frame only when the detector is idle, so the frame behind the latest result stays valid for cropping. Do not fetch frames on a timer.
 - YOLOX wants BGR, 0..255, letterboxed at the top-left with grey 114; `ObjectDetector` does this. Swapping `detector.onnx` for YOLOX-Nano needs no code change; any other model needs a new head decode.
 - Plain HTTP is accepted only for local IP addresses (`LocalNetwork.IsLocalHost`); names need https. Never log the server key, a picture or a request body.
-- Scene tests that enter Scan through the registry run the real detector on the CPU; tests of the mode itself pass fakes with `new ScanMode(_ => sources)`.
+- Scene tests that enter Scan through the registry run the real detector on the CPU; tests of the mode itself pass fakes with `new ScanMode(_ => sources)`. The registry path uses the default backend, which is CPU in the editor.
+- The headset reads detector output with `ReadbackAndCloneAsync()`. Do not go back to `ReadbackRequest()` with `DownloadToArray()`: `com.unity.ai.inference` 2.6.1 recycles GPU buffers on the GPU compute backend (on this PC too), so that read-back can be longer than the output tensor (519,168 values instead of 301,665) and stops the detector.
+- A failed detector pass is dropped and the next frame is tried. Only after 3 failures in a row does the wearer see "The object detector stopped." The count lives in `Hud.Core` (`Core/Scan/RetryBudget.cs`).
+- `ObjectDetector` takes an optional compute backend. `ScanPipelineTests` and `ScanSimulatedTests` run on both the CPU and the GPU compute backend; the GPU runs are skipped when the PC has no compute shader support. The headset uses GPU compute, so a detector change must pass the GPU runs.
 - Codex one-shot reviews cannot read the repo from inside Claude Code's sandbox: pass the files on stdin.
 - `LinkSocket` has no send or idle timeouts of its own: `LinkClient` and `LinkSync` time every step. If `ClientWebSocket` fails on the device, `LinkTransports.Create(false)` is the plain TCP fallback.
 - A change applied from the PC must not create a new revision, or it echoes back.

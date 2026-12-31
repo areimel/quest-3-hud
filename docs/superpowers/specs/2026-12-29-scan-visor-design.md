@@ -110,7 +110,7 @@ For camera access, Meta's own SDK (MRUK `PassthroughCameraAccess`) was rejected:
 
 `Runtime/Scan/`
 - `ICameraFeed`: start, stop, status for the wearer, latest frame as a texture with its field of view. `QuestCameraFeed` (AR Foundation) and `StillCameraFeed` (a shipped test photo; used in the editor and in scene tests).
-- `ObjectDetector`: Sentis worker, sliced over frames, feeding `DetectionDecoder`. Model and `labels.txt` live in `Resources/hud/scan/`.
+- `ObjectDetector`: Sentis worker, sliced over frames, feeding `DetectionDecoder`. Model and `labels.txt` live in `Resources/hud/scan/`. The output is read with `ReadbackAndCloneAsync`, and a failed pass is dropped and the next frame tried; the detector stops after 3 failures in a row.
 - `DepthLocator`: depth ray cast for the locked target's distance.
 - `ScanMode : IVisorMode`: wires feed, detector, `TargetLock` and `ScanSession`; owns no logic of its own beyond that.
 - `ScanOverlay`: reticle, brackets, scan bar, status line. `ScanReadout`: the result panel. `CatalogPanel`: the logbook. Opaque plates only through `Ui.Dialog`; colours, fonts and timings from `ThemeTokens`.
@@ -141,6 +141,7 @@ For camera access, Meta's own SDK (MRUK `PassthroughCameraAccess`) was rejected:
 
 - EditMode tests for every Core type above.
 - Scene tests on the still photo: `scan-lock.png`, `scan-readout.png`, `catalog.png`, and a mode switch that leaves no overlay behind.
+- Detector tests run on the CPU and GPU compute backends, and simulated scans of CC0 3D models write `scan-sim-<id>.png`.
 - **Only a headset can show:** the permission prompt, real camera frames, detector speed and its effect on 72 Hz, bracket alignment with the real object, depth distance, and the server round trip over the LAN.
 
 ## Left to the builder
