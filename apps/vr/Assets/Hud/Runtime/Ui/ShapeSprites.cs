@@ -10,8 +10,9 @@ namespace Hud
     /// <summary>
     /// Draws the shapes themes ask for (rounded, notched and square panels, soft patches, tapered
     /// lines) at runtime, so the project needs no image assets and a theme can pick any radius or stroke.
+    /// ShapePatterns.cs holds the fills, marks, lit rings and skirts.
     /// </summary>
-    public static class ShapeSprites
+    public static partial class ShapeSprites
     {
         /// <summary>Texels per canvas unit. Canvas units are millimetres at one metre.</summary>
         const int Density = 4;
@@ -232,12 +233,12 @@ namespace Hud
 
         /// <summary><paramref name="border"/> is the nine-slice border in texels: left, bottom, right, top.</summary>
         static Sprite Create(string name, Color32[] pixels, int width, int height, Vector4 border,
-            int density = Density)
+            int density = Density, TextureWrapMode wrap = TextureWrapMode.Clamp)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
                 name = name,
-                wrapMode = TextureWrapMode.Clamp,
+                wrapMode = wrap,
                 filterMode = FilterMode.Trilinear,
                 hideFlags = HideFlags.HideAndDontSave
             };

@@ -155,6 +155,38 @@ namespace Hud
             return new HudReadout(column, value, Label(column, caption, TextStyle.Small, align));
         }
 
+        /// <summary>
+        /// A small caption over its value, with a short tick: beside them towards the side they are
+        /// aligned to, or above them when centred.
+        /// </summary>
+        public HudReadout Tag(Transform parent, string caption, TextStyle value = TextStyle.Body,
+            TextAlignmentOptions align = TextAlignmentOptions.Left)
+        {
+            var anchor = RowAnchor(align);
+            var upper = (TextAnchor)((int)anchor - 3);
+            bool centred = anchor == TextAnchor.MiddleCenter;
+            var root = centred ? Column(parent, 0f, upper) : Row(parent, Theme.Gap * 0.5f, upper);
+            root.name = "Tag";
+            Layout(root, flexWidth: 0f, flexHeight: 0f);
+
+            float length = FontSize(TextStyle.Small);
+            var column = root;
+            if (centred)
+            {
+                // A column stretches its children sideways, so the tick keeps its length in a holder.
+                var holder = Row(root, 0f, TextAnchor.MiddleCenter);
+                Tick(holder, false, length);
+            }
+            else
+            {
+                Tick(root, true, length);
+                column = Column(root, 0f, upper);
+                if (anchor == TextAnchor.MiddleRight) column.SetAsFirstSibling();
+            }
+            var above = Label(column, caption, TextStyle.Small, align);
+            return new HudReadout(root, Label(column, "", value, align), above);
+        }
+
         static TextAnchor RowAnchor(TextAlignmentOptions align)
         {
             var horizontal = (HorizontalAlignmentOptions)((int)align & 0xFF);

@@ -10,7 +10,9 @@ namespace Hud
     /// <summary>
     /// The only place HUD elements are created. Everything it makes takes its colours, font, shapes
     /// and sizes from the current theme, so widgets never hard-code a look. This file holds colours,
-    /// type and structure; UiElements.cs the text and controls; UiVisor.cs the line work.
+    /// type and layout; UiElements.cs the text and blocks, UiControls.cs what is pressed, UiGauges.cs
+    /// the gauges and graphs, UiDialog.cs the panels and dialogs, UiMarks.cs the instrument marks and
+    /// UiVisor.cs the line work.
     /// Canvas units are millimetres at one metre viewing distance.
     /// </summary>
     public sealed partial class Ui
@@ -120,41 +122,6 @@ namespace Hud
             UnityEngine.Object.Destroy(node.gameObject);
         }
 
-        /// <summary>
-        /// A readout area drawn straight on the glass: no card and no border, only soft dark smoke
-        /// that hugs each piece of text put inside. Returns the padded area to put content in.
-        /// </summary>
-        public RectTransform Panel(RectTransform parent, float padding = Padding)
-        {
-            var patch = AddImage(Node(parent, "Patch"));
-            patch.color = PatchColor;
-            patch.raycastTarget = false;
-            var content = Stretch(Node(parent, "Content"), padding, padding, padding, padding);
-            patch.gameObject.AddComponent<PatchFit>().Follow(content, patch, Theme.PatchFeather);
-            return content;
-        }
-
-        /// <summary>
-        /// The themed opaque plate and outline, for what is read and pressed over everything else:
-        /// settings, edit overlays and a visor mode's panels. It stops the ray reaching what is
-        /// underneath. Returns the padded area to put content in.
-        /// </summary>
-        public RectTransform Dialog(RectTransform parent, float padding = Padding)
-        {
-            var plate = Stretch(Node(parent, "Backplate"));
-            var plateImage = AddImage(plate);
-            Shape(plateImage, fillSprite, Backplate);
-
-            if (Theme.StrokeWidth > 0f)
-            {
-                var outline = Stretch(Node(parent, "Outline"));
-                var outlineImage = AddImage(outline);
-                Shape(outlineImage, outlineSprite, Primary);
-                outlineImage.raycastTarget = false;
-            }
-            return Stretch(Node(parent, "Content"), padding, padding, padding, padding);
-        }
-
         /// <summary>A vertical stack. Fills its parent unless the parent is itself a row or column.</summary>
         public RectTransform Column(Transform parent, float spacing = Spacing, TextAnchor align = TextAnchor.UpperLeft)
         {
@@ -211,11 +178,25 @@ namespace Hud
         /// <summary>The only way the kit makes an Image, so that every one follows the visor's curve.</summary>
         Image AddImage(RectTransform rt)
         {
-            var image = rt.gameObject.AddComponent<Image>();
-            if (!bent) return image;
-            image.material = VisorMaterials.Ui;
+            return AddGraphic<Image>(rt);
+        }
+
+        /// <summary>Adds a graphic that bends with the visor: the bent material, and cells where it is long.</summary>
+        T AddGraphic<T>(RectTransform rt) where T : MaskableGraphic
+        {
+            var graphic = rt.gameObject.AddComponent<T>();
+            if (!bent) return graphic;
+            graphic.material = VisorMaterials.Ui;
             rt.gameObject.AddComponent<VisorMeshEffect>();
-            return image;
+            return graphic;
+        }
+
+        /// <summary>The lit colour lightened towards the text colour: a tint alone cannot brighten.</summary>
+        internal Color CoreOf(Color color)
+        {
+            var core = Color.Lerp(color, Text, Theme.BarCore);
+            core.a = color.a;
+            return core;
         }
 
         static void Shape(Image image, Sprite sprite, Color color)
