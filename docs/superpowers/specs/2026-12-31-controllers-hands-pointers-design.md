@@ -1,6 +1,6 @@
 # Controllers, hands and pointers: design
 
-Date: 2026-12-31. Status: awaiting owner approval. Scope: `apps/vr` only.
+Date: 2026-12-31. Status: approved by the owner (Meta model files accepted, git-ignored; dot anywhere on the glass; own Haptics toggle). Scope: `apps/vr` only.
 Research behind it: `reports/Quest controller hand pointer visuals.md` (local, not committed; see Constraints).
 
 ## Intent
