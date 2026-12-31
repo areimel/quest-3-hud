@@ -12,26 +12,20 @@ using Object = UnityEngine.Object;
 namespace Hud
 {
     /// <summary>
-    /// YOLOX on the Inference Engine, run a few layers per <see cref="Tick"/>. A frame is
+    /// The network a <see cref="DetectorModel"/> describes, on the Inference Engine, run a few layers
+    /// per <see cref="Tick"/> as <see cref="DetectorBudget.Shared"/> allows. A frame is
     /// recognised as new by its texture reference, so the feed must alternate textures. A pass
     /// that fails is dropped and the next frame tried; several in a row stop the detector.
     /// </summary>
     public sealed class ObjectDetector : IObjectDetector
     {
-        private const int InputSize = 416;
-        private const int ClassCount = 80;
-        private const int LayersPerTick = 12;
-        private const double MillisecondsPerTick = 2.0;
         private const float MinConfidence = 0.35f;
         private const float IouThreshold = 0.45f;
         private const int MaxResults = 20;
         private const int MaxFailures = 3;
 
-        // The grey that YOLOX letterboxes with.
+        // The grey that YOLO networks are trained to see around a letterboxed image.
         private static readonly Color32 Padding = new Color32(114, 114, 114, 255);
-
-        // Compiling is slow and the result never changes, so it outlives the detector.
-        private static Model s_model;
 
         private readonly List<Detection> _detections = new List<Detection>();
         private readonly List<string> _labels = new List<string>();
@@ -39,6 +33,7 @@ namespace Hud
 
         private readonly RetryBudget _retries = new RetryBudget(MaxFailures);
         private readonly BackendType _backend;
+        private readonly DetectorModel _model;
 
         private Worker _worker;
         private Tensor<float> _input;
@@ -58,8 +53,10 @@ namespace Hud
         private bool _disposed;
 
         /// <param name="backend">Where the network runs. Null picks the GPU, or in the editor the CPU.</param>
-        public ObjectDetector(BackendType? backend = null)
+        /// <param name="model">The network. Null picks <see cref="DetectorModel.Shared"/>.</param>
+        public ObjectDetector(BackendType? backend = null, DetectorModel model = null)
         {
+            _model = model ?? DetectorModel.Shared;
             _backend = backend ?? (Application.isEditor ? BackendType.CPU : BackendType.GPUCompute);
         }
 
@@ -71,6 +68,12 @@ namespace Hud
 
         /// <summary>Boxes of the last finished frame, normalised to that frame, best first.</summary>
         public IReadOnlyList<Detection> Detections => _detections;
+
+        /// <summary>The texture <see cref="Detections"/> were computed from; null before the first result.</summary>
+        public Texture ResultFrame { get; private set; }
+
+        /// <summary>How many networks have been compiled and cached. For tests.</summary>
+        public static int CompiledCount => DetectorModels.Count;
 
         /// <summary>True when no frame is being processed.</summary>
         public bool IsIdle => !_running;
@@ -189,16 +192,11 @@ namespace Hud
 
         private bool SetUp()
         {
-            if (s_model == null)
+            var network = DetectorModels.Get(_model);
+            if (network == null)
             {
-                var asset = Resources.Load<ModelAsset>("hud/scan/detector");
-                if (asset == null)
-                {
-                    Problem = "The object detector is missing.";
-                    return false;
-                }
-
-                s_model = Compile(asset);
+                Problem = "The object detector is missing.";
+                return false;
             }
 
             var names = Resources.Load<TextAsset>("hud/scan/labels");
@@ -208,34 +206,31 @@ namespace Hud
                 _labels.AddRange(Array.ConvertAll(names.text.Split('\n'), line => line.Trim()));
             }
 
-            _input = new Tensor<float>(new TensorShape(1, 3, InputSize, InputSize));
-            _raw = new float[YoloxHead.BoxCount(InputSize) * (5 + ClassCount)];
-            _expanded = new float[YoloxHead.BoxCount(InputSize) * (4 + ClassCount)];
+            var size = _model.InputSize;
+            _input = new Tensor<float>(new TensorShape(1, 3, size, size));
+            _raw = new float[_model.RawValues];
+            if (_model.YoloxHead)
+            {
+                _expanded = new float[_model.BoxCount * (4 + _model.ClassCount)];
+            }
+
             _square = new RenderTexture(
-                InputSize, InputSize, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             _square.Create();
             _grey = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             _grey.SetPixels32(new[] { Padding });
             _grey.Apply();
-            _worker = new Worker(s_model, _backend);
+            _worker = new Worker(network, _backend);
             return true;
-        }
-
-        // The textures give 0..1 and the network expects 0..255.
-        private static Model Compile(ModelAsset asset)
-        {
-            var source = ModelLoader.Load(asset);
-            var graph = new FunctionalGraph();
-            var image = graph.AddInput(source, 0);
-            return graph.Compile(Functional.Forward(source, image * 255f)[0]);
         }
 
         // Letterboxes the frame into the top-left of the square and starts a run on it.
         private void Submit(Texture frame)
         {
-            var scale = Mathf.Min((float)InputSize / frame.width, (float)InputSize / frame.height);
-            _contentWidth = Mathf.Clamp(Mathf.RoundToInt(frame.width * scale), 1, InputSize);
-            _contentHeight = Mathf.Clamp(Mathf.RoundToInt(frame.height * scale), 1, InputSize);
+            var size = _model.InputSize;
+            var scale = Mathf.Min((float)size / frame.width, (float)size / frame.height);
+            _contentWidth = Mathf.Clamp(Mathf.RoundToInt(frame.width * scale), 1, size);
+            _contentHeight = Mathf.Clamp(Mathf.RoundToInt(frame.height * scale), 1, size);
 
             var previous = RenderTexture.active;
             var content = RenderTexture.GetTemporary(
@@ -248,7 +243,7 @@ namespace Hud
                 // Texel rows count from the bottom, so this offset puts the image at the top.
                 Graphics.CopyTexture(
                     content, 0, 0, 0, 0, _contentWidth, _contentHeight,
-                    _square, 0, 0, 0, InputSize - _contentHeight);
+                    _square, 0, 0, 0, size - _contentHeight);
             }
             finally
             {
@@ -256,8 +251,8 @@ namespace Hud
                 RenderTexture.ReleaseTemporary(content);
             }
 
-            TextureConverter.ToTensor(
-                _square, _input, new TextureTransform().SetChannelSwizzle(ChannelSwizzle.BGRA));
+            var order = _model.Bgr ? ChannelSwizzle.BGRA : ChannelSwizzle.RGBA; // RGBA is the default
+            TextureConverter.ToTensor(_square, _input, new TextureTransform().SetChannelSwizzle(order));
             _worker.SetInput(0, _input);
             _schedule = _worker.ScheduleIterable();
             _submitted = frame;
@@ -311,8 +306,9 @@ namespace Hud
 
         private void ScheduleSlice()
         {
+            var budget = DetectorBudget.Shared;
             _watch.Restart();
-            for (var layer = 0; layer < LayersPerTick; layer++)
+            for (var layer = 0; layer < budget.Layers; layer++)
             {
                 if (!_schedule.MoveNext())
                 {
@@ -321,7 +317,7 @@ namespace Hud
                     break;
                 }
 
-                if (_watch.Elapsed.TotalMilliseconds >= MillisecondsPerTick)
+                if (_watch.Elapsed.TotalMilliseconds >= budget.Milliseconds)
                 {
                     break;
                 }
@@ -383,14 +379,20 @@ namespace Hud
             }
 
             values.CopyTo(_raw);
-            YoloxHead.Expand(_raw, InputSize, ClassCount, _expanded);
+            var boxes = _raw;
+            if (_model.YoloxHead)
+            {
+                YoloxHead.Expand(_raw, _model.InputSize, _model.ClassCount, _expanded);
+                boxes = _expanded;
+            }
 
             // Dividing by the content size, not the square's, normalises to the camera image.
             DetectionDecoder.Decode(
-                _expanded, YoloxHead.BoxCount(InputSize), ClassCount, false,
+                boxes, _model.BoxCount, _model.ClassCount, !_model.YoloxHead,
                 _contentWidth, _contentHeight, MinConfidence, _detections);
             DetectionDecoder.NonMaxSuppress(_detections, IouThreshold, MaxResults);
             _retries.Succeed();
+            ResultFrame = _submitted;
             ResultId++;
         }
     }

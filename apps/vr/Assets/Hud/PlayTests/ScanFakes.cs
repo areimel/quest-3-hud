@@ -166,7 +166,8 @@ namespace Hud.PlayTests
         public int ResultId { get; private set; }
         public IReadOnlyList<Detection> Detections { get { return detections; } }
         public string Label(int classId) { return Labels[classId]; }
-        public void Tick(Texture frame) { ResultId++; }
+        public Texture ResultFrame { get; private set; }
+        public void Tick(Texture frame) { ResultFrame = frame; ResultId++; }
         public void Dispose() { }
     }
 }
