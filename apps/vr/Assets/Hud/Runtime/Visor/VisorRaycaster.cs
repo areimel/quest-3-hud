@@ -50,6 +50,9 @@ namespace Hud
                 new Vector3(u / VisorSurface.UnitsPerMetre, v / VisorSurface.UnitsPerMetre, depth));
         }
 
+        /// <summary>The part of the glass the sections cover, kept so the cursor allocates nothing each frame.</summary>
+        static readonly FlatRect GlassArea = SectionLayout.Bounds(SectionFlow.Gap);
+
         /// <summary>
         /// Where a world ray meets the visor glass inside the HUD's area, whatever is drawn there. The
         /// normal points to the wearer's side. False while the HUD is drawn flat.
@@ -61,7 +64,7 @@ namespace Hud
 
             Vector3 from = WorldToSurface.MultiplyPoint3x4(origin);
             Vector3 along = WorldToSurface.MultiplyVector(direction);
-            FlatRect area = SectionLayout.Bounds(SectionFlow.Gap);
+            FlatRect area = GlassArea;
             float scale = LayoutScale();
             // As for a button: a hand held low can reach the HUD only on the ray's way out of the glass.
             for (int pass = 0; pass < 2; pass++)

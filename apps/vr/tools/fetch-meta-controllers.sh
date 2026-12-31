@@ -8,7 +8,6 @@
 #
 # Usage: tools/fetch-meta-controllers.sh [--accept-licence] [--from <core-sdk.tgz>]
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
 VERSION="210.0.0"
 URL="https://npm.developer.oculus.com/com.meta.xr.sdk.core/-/com.meta.xr.sdk.core-$VERSION.tgz"
@@ -33,11 +32,15 @@ from=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --accept-licence|--accept-license) accept=1 ;;
-    --from) from="${2:?--from needs a file}"; shift ;;
+    --from)
+      [ -f "${2:-}" ] || { echo "--from needs an existing file: ${2:-}" >&2; exit 2; }
+      from="$(realpath "$2")"; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
+
+cd "$(dirname "$0")/.."
 
 echo "This copies Meta's Touch Plus controller models out of Meta XR Core SDK $VERSION"
 echo "(a 184 MB download) into $DEST, which git ignores."

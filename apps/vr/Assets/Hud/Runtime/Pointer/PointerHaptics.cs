@@ -1,5 +1,6 @@
 using System;
 using Hud.Core;
+using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
@@ -17,7 +18,7 @@ namespace Hud
         readonly NearFarInteractor interactor;
         readonly Func<bool> enabled;
         readonly HapticImpulsePlayer player;
-        Selectable hovered;
+        Component hovered;
 
         public PointerHaptics(NearFarInteractor interactor, Func<bool> enabled)
         {
@@ -37,7 +38,8 @@ namespace Hud
                 hovered = null;
                 return;
             }
-            if (interactor.uiPressInput.ReadWasPerformedThisFrame() && enabled())
+            // A plate or a disabled button takes the ray but does nothing: no pulse for those.
+            if (interactor.uiPressInput.ReadWasPerformedThisFrame() && Control(result.gameObject) != null && enabled())
                 player.SendHapticImpulse(PointerMath.PressHapticAmplitude, PointerMath.PressHapticSeconds);
         }
 
@@ -48,12 +50,20 @@ namespace Hud
 
         void OnHover(UIHoverEventArgs args)
         {
-            var over = args.uiObject != null ? args.uiObject.GetComponentInParent<Selectable>() : null;
-            if (over != null && !over.IsInteractable()) over = null;
+            var over = Control(args.uiObject);
             // One tick a control: the ray also "enters" each child graphic of the same button.
             if (over != null && over != hovered && enabled())
                 player.SendHapticImpulse(PointerMath.HoverHapticAmplitude, PointerMath.HoverHapticSeconds);
             hovered = over;
+        }
+
+        /// <summary>The thing under the ray that a press would act on: a usable button, or a slider.</summary>
+        static Component Control(GameObject under)
+        {
+            if (under == null) return null;
+            var selectable = under.GetComponentInParent<Selectable>();
+            if (selectable != null) return selectable.IsInteractable() ? selectable : null;
+            return under.GetComponentInParent<HudSlider>();
         }
     }
 }
