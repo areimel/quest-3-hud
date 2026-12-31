@@ -79,6 +79,16 @@ Assets/Hud/
 - **Dependencies:** do not add a package without a clear need. Never commit paid assets or secrets.
 - **Originality:** themes are inspired by game HUD conventions but contain no game assets, logos or fonts. Fonts must be open-licence (licences in `Assets/Hud/Licenses`).
 
+## The gamedev skill
+
+`.claude/skills/gamedev` (repo root) is a third-party skill for looks, feel, sound and speed. The rules in this file win over it. Where its defaults do not fit this app:
+
+- **Frame limit:** 72 Hz on the headset (13.9 ms), not its default of 60 fps on this PC. PC timings prove nothing about the Quest; mark speed results unverified until measured on the headset.
+- **Rendering:** this app uses URP. The skill's tested Unity values are for HDRP: treat them as ideas, not start values.
+- **Pictures:** use `tools/test.sh PlayMode` and `tools/screenshot.sh`. Do not copy its `FixedShots.cs` into `Assets/`; it takes over the main camera, which the headset controls.
+- **Sound:** it bans generated sounds, but the alert beep in `AlertOverlay` is generated in code. Leave it unless the owner asks.
+- For URP setup steps, prefer the Unity skills (`light-scene`, `urp-postprocessing`) when they are installed.
+
 ## Gotchas
 
 - C# 9 only: no file-scoped namespaces, raw string literals or global usings.
