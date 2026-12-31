@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareApplyOrder, compareSendOrder, isDeviceId, isSafeId, newDeviceId, newProfileId,
-  noteListDocId, parseDocumentId, profileDocId,
+  noteListDocId, parseDocumentId, peerPrefix, profileDocId,
 } from "../src/ids.ts";
 
 describe("document ids", () => {
@@ -35,5 +35,8 @@ describe("document ids", () => {
     expect(isDeviceId("hs_0011223344556677", "pc")).toBe(false);
     expect(isDeviceId("hs_00")).toBe(false);
     expect(isDeviceId(newDeviceId("pc"), "pc")).toBe(true);
+    expect(isDeviceId(newDeviceId("ph"), "ph")).toBe(true);
+    expect(isDeviceId("ph_0011223344556677", "pc")).toBe(false);
+    expect([peerPrefix("pc"), peerPrefix("phone")]).toEqual(["pc", "ph"]);
   });
 });

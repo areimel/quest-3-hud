@@ -119,7 +119,9 @@ function applyUpsert(state: HeadsetState, doc: SyncDocEntry): Outcome {
   return { applied: true, correction };
 }
 
-function applyOne(state: HeadsetState, doc: SyncDocEntry): Outcome {
+function applyOne(state: HeadsetState, doc: SyncDocEntry, docKinds: readonly string[] | undefined): Outcome {
+  // Before the body is looked at (12.2).
+  if (docKinds && !docKinds.includes(kindOf(doc.id))) return { reject: ["unknown-kind", "not served on this link"] };
   if (!parseDocumentId(doc.id)) {
     return { reject: [KNOWN_KINDS.includes(kindOf(doc.id)) ? "invalid" : "unknown-kind", "unusable document id"] };
   }
@@ -127,10 +129,14 @@ function applyOne(state: HeadsetState, doc: SyncDocEntry): Outcome {
 }
 
 /** One `sync.docs` message. A bad document does not stop the rest. */
-export function applyIncoming(state: HeadsetState, docs: readonly SyncDocEntry[]): ReceiveResult {
+export function applyIncoming(
+  state: HeadsetState,
+  docs: readonly SyncDocEntry[],
+  docKinds?: readonly string[],
+): ReceiveResult {
   const result: ReceiveResult = { applied: [], rejected: [], corrections: [] };
   for (const doc of [...docs].sort(compareApplyOrder)) {
-    const outcome = applyOne(state, doc);
+    const outcome = applyOne(state, doc, docKinds);
     if ("reject" in outcome) {
       const [code, message] = outcome.reject;
       result.rejected.push({ id: doc.id, rev: doc.rev, code, message: message.slice(0, protocol.maxRejectMessageLength) });

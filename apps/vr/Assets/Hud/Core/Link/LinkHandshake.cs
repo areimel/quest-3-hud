@@ -11,8 +11,11 @@ namespace Hud.Core
         public string Mode { get; set; } = "";
         public string DeviceId { get; set; } = "";
 
-        /// <summary>The PC that must answer; empty when pairing with a typed code.</summary>
+        /// <summary>The PC or phone that must answer; empty when pairing with a typed code.</summary>
         public string PcId { get; set; } = "";
+
+        /// <summary>The kind of peer this link is for.</summary>
+        public PeerKind Peer { get; set; }
 
         /// <summary>The pairing secret of a QR code or the device secret; null with a typed code.</summary>
         public byte[] Secret { get; set; }
@@ -21,7 +24,7 @@ namespace Hud.Core
         public string Code { get; set; }
     }
 
-    /// <summary>A PC that has proved itself. It holds the device secret: never log it.</summary>
+    /// <summary>A PC or phone that has proved itself. It holds the device secret: never log it.</summary>
     public sealed class LinkWelcome
     {
         public string PcId { get; set; } = "";
@@ -32,6 +35,9 @@ namespace Hud.Core
         /// <summary>The PC's present addresses, best first.</summary>
         public List<string> Addresses { get; set; } = new List<string>();
         public byte[] DeviceSecret { get; set; }
+        public PeerKind Peer { get; set; }
+        /// <summary>The document kinds it says it holds; null for all.</summary>
+        public List<string> DocKinds { get; set; }
     }
 
     /// <summary>The headset's half of the handshake (protocol section 4), without sockets or time.</summary>
@@ -56,6 +62,8 @@ namespace Hud.Core
 
         public string Mode { get { return who.Mode; } }
 
+        public PeerKind Peer { get { return who.Peer; } }
+
         static Task<byte[]> DeriveCodeKey(string code, byte[] salt)
         {
             return Task.Run(() => LinkProof.CodeKey(code, salt));
@@ -77,16 +85,22 @@ namespace Hud.Core
         public LinkEnd OnChallenge(ChallengeMessage challenge)
         {
             if (challenge.Protocol < LinkProtocol.MinVersion || challenge.Protocol > LinkProtocol.Version)
-                return LinkEnd.Failed(LinkErrors.BadMessage);
-            if (!string.IsNullOrEmpty(who.PcId) && !string.Equals(who.PcId, challenge.PcId, StringComparison.Ordinal))
-                return LinkEnd.WrongPc();
+                return LinkEnd.Failed(LinkErrors.BadMessage, who.Peer);
+            // The id decides the kind, not the kind field: the proofs cover the id.
+            PeerKind answered;
+            if (!string.IsNullOrEmpty(who.PcId))
+            {
+                if (!string.Equals(who.PcId, challenge.PcId, StringComparison.Ordinal)) return LinkEnd.WrongPc(who.Peer);
+            }
+            else if (PeerKinds.TryOfId(challenge.PcId, out answered) && answered != who.Peer)
+                return LinkEnd.WrongKind(who.Peer);
 
             byte[] pcNonce, salt = null;
             if (!LinkProof.TryBase64Url(challenge.Nonce, LinkProtocol.NonceBytes, out pcNonce))
-                return LinkEnd.Failed(LinkErrors.BadMessage);
+                return LinkEnd.Failed(LinkErrors.BadMessage, who.Peer);
             bool typed = who.Mode == LinkModes.PairCode;
             if (typed && !LinkProof.TryBase64Url(challenge.CodeSalt, LinkProtocol.CodeSaltBytes, out salt))
-                return LinkEnd.Failed(LinkErrors.BadMessage);
+                return LinkEnd.Failed(LinkErrors.BadMessage, who.Peer);
 
             pcName = challenge.PcName ?? "";
             transcript = new LinkTranscript
@@ -113,7 +127,7 @@ namespace Hud.Core
             if (keyMaterial == null || !keyMaterial.IsCompleted) return null;
             if (keyMaterial.Status != TaskStatus.RanToCompletion || keyMaterial.Result == null)
             {
-                end = LinkEnd.Failed(LinkErrors.Internal);
+                end = LinkEnd.Failed(LinkErrors.Internal, who.Peer);
                 return null;
             }
             proofKey = LinkProof.ProofKey(keyMaterial.Result, transcript.HeadsetNonce, transcript.PcNonce);
@@ -138,6 +152,8 @@ namespace Hud.Core
                 PcName = pcName,
                 Addresses = new List<string>(message.Addresses),
                 Port = message.Port,
+                Peer = who.Peer,
+                DocKinds = message.DocKinds == null ? null : new List<string>(message.DocKinds),
                 DeviceSecret = who.Mode == LinkModes.Resume
                     ? material : LinkProof.DeviceSecret(material, transcript.HeadsetNonce, transcript.PcNonce)
             };

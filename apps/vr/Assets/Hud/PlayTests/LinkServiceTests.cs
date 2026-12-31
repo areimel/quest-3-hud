@@ -6,7 +6,6 @@ using Hud.Core;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Hud.PlayTests
@@ -17,140 +16,22 @@ namespace Hud.PlayTests
     /// </summary>
     public sealed class LinkServiceTests
     {
-        const string PcId = "pc_ffeeddccbbaa9988", DeviceId = "hs_0011223344556677";
+        const string PcId = FakeServer.PcId;
         const string TestId = "link-test";
-        const float TimeoutSeconds = 5f;
         /// <summary>Longer than the service gathers local edits.</summary>
         const float QuietSeconds = 1f;
 
-        /// <summary>A paired headset that has never synced.</summary>
-        sealed class MemoryFiles : ILinkFiles
-        {
-            public PairingRecord Pairing;
-            public SyncIndex Index;
-
-            public bool StateWasLost { get { return false; } }
-            public PairingRecord LoadPairing() { return Pairing; }
-            public bool SavePairing(PairingRecord record) { Pairing = record; return true; }
-            public bool DeletePairing() { Pairing = null; return true; }
-
-            public StoredIndex LoadIndex(out SyncIndex index)
-            {
-                index = new SyncIndex();
-                index.Normalise();
-                return StoredIndex.Missing;
-            }
-
-            public bool SaveIndex(SyncIndex index) { Index = index; return true; }
-            public Dictionary<string, ScanPictureInfo> LoadLacking() { return null; }
-            public bool SaveLacking(Dictionary<string, ScanPictureInfo> lacking) { return true; }
-        }
-
-        /// <summary>The PC and the connection to it in one.</summary>
-        sealed class PcTransport : ILinkTransport
-        {
-            public readonly byte[] Secret = LinkProof.RandomBytes(LinkProtocol.DeviceSecretBytes);
-            public readonly List<LinkMessage> Got = new List<LinkMessage>();
-            readonly byte[] nonce = LinkProof.NewNonce();
-            readonly Queue<TransportEvent> inbox = new Queue<TransportEvent>();
-            HelloMessage hello;
-            int seq;
-
-            public TransportState State { get; private set; }
-
-            public void Connect(Uri uri)
-            {
-                State = TransportState.Open;
-                inbox.Enqueue(TransportEvent.Opened());
-            }
-
-            public void Close(int closeCode) { State = TransportState.Closed; }
-            public void Dispose() { State = TransportState.Closed; }
-
-            public bool TryReceive(out TransportEvent next)
-            {
-                next = inbox.Count > 0 ? inbox.Dequeue() : null;
-                return next != null;
-            }
-
-            void Say(LinkMessage message) { inbox.Enqueue(TransportEvent.Message(LinkMessages.Write(message))); }
-
-            public bool Send(string text)
-            {
-                if (State != TransportState.Open) return false;
-                LinkMessage message;
-                if (LinkMessages.Read(text, out message) != LinkRead.Ok) throw new InvalidOperationException("unreadable");
-                Got.Add(message);
-                switch (message)
-                {
-                    case HelloMessage said:
-                        hello = said;
-                        Say(new ChallengeMessage
-                            { Protocol = 1, PcId = PcId, PcName = "Workshop PC", Nonce = LinkProof.Base64Url(nonce) });
-                        break;
-                    case AuthMessage _:
-                        byte[] theirs;
-                        LinkProof.TryBase64Url(hello.Nonce, LinkProtocol.NonceBytes, out theirs);
-                        byte[] transcript = new LinkTranscript
-                        {
-                            Mode = hello.Mode, DeviceId = hello.DeviceId, PcId = PcId, HeadsetNonce = theirs, PcNonce = nonce
-                        }.ToBytes();
-                        byte[] key = LinkProof.ProofKey(Secret, theirs, nonce);
-                        Say(new WelcomeMessage
-                        {
-                            Proof = LinkProof.Base64Url(LinkProof.PcProof(key, transcript)),
-                            Addresses = new List<string> { "127.0.0.1" }, Port = 1, AppVersion = "0"
-                        });
-                        break;
-                    case PingMessage ping:
-                        Say(new PongMessage { SentMs = ping.SentMs, PcMs = ping.SentMs });
-                        break;
-                    case ManifestMessage manifest:
-                        // This PC holds exactly what the headset does.
-                        Say(new ManifestMessage { Docs = manifest.Docs });
-                        Say(new DoneMessage());
-                        break;
-                    case DocsMessage docs:
-                        Say(new AckMessage { Seq = docs.Seq });
-                        break;
-                }
-                return true;
-            }
-
-            public void SayDocs(params LinkDocument[] docs)
-            {
-                Say(new DocsMessage { Seq = ++seq, Docs = docs.ToList() });
-            }
-
-            public bool Acknowledged { get { return Got.OfType<AckMessage>().Any(ack => ack.Seq == seq); } }
-        }
-
         HudApp app;
         LinkService link;
-        PcTransport pc;
+        FakeServer pc;
 
         [UnitySetUp]
         public IEnumerator LoadScene()
         {
-            // No headset is attached in a test run, so XR start-up messages are expected.
-            LogAssert.ignoreFailingMessages = true;
-            yield return SceneManager.LoadSceneAsync("Hud", LoadSceneMode.Single);
-            yield return null;
-            yield return null;
-            LogAssert.ignoreFailingMessages = false;
-
+            yield return LinkTestRun.LoadScene();
             app = HudApp.Instance;
-            Assert.IsNotNull(app);
-            Assume.That(app.Link.State, Is.EqualTo(LinkStatus.Unpaired), "the developer's own data is paired");
-            pc = new PcTransport();
-            var files = new MemoryFiles
-            {
-                Pairing = new PairingRecord
-                {
-                    PcId = PcId, PcName = "Workshop PC", Addresses = new List<string> { "127.0.0.1" }, Port = 1,
-                    Secret = LinkProof.Base64Url(pc.Secret), DeviceId = DeviceId
-                }
-            };
+            pc = FakeServer.Pc();
+            var files = new MemoryLinkFiles { Pairing = pc.Record() };
             link = new LinkService(app, app.Services, new LinkParts { Files = files, CreateTransport = _ => pc });
         }
 
@@ -161,16 +42,7 @@ namespace Hud.PlayTests
             link = null;
         }
 
-        IEnumerator Until(Func<bool> done, string what)
-        {
-            float end = Time.realtimeSinceStartup + TimeoutSeconds;
-            while (!done())
-            {
-                Assert.Less(Time.realtimeSinceStartup, end, "Waiting for " + what);
-                link.Tick(HudTime.Now);
-                yield return null;
-            }
-        }
+        IEnumerator Until(Func<bool> done, string what) { return LinkTestRun.Until(link, done, what); }
 
         IEnumerator Quiet()
         {

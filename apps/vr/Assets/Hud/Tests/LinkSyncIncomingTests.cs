@@ -135,7 +135,7 @@ namespace Hud.Tests
             GoLive();
             while (content.State.Notes.Lists.Count > 1) content.State.Notes.Lists.RemoveAt(1);
             edits.MarkState();
-            sync.TakeEdits(Utc);
+            hub.TakeEdits(Utc);
             Run(100);
             sent.Clear();
 
@@ -297,7 +297,7 @@ namespace Hud.Tests
             CollectionAssert.AreEqual(new[] { "s1 12" }, asked);
 
             Revision before = edits.Index.Find("scan/s1").Rev;
-            sync.PictureStored("s1", Utc);
+            hub.PictureStored("s1", Utc);
             Assert.AreEqual(before, edits.Index.Find("scan/s1").Rev);
         }
     }

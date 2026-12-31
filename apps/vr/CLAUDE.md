@@ -27,7 +27,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png` and `options-<section>-readings.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png` and `pair-mode-phone.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -38,15 +38,17 @@ Assets/Hud/
               Visor/ (mode ids and rules), Scan/ (detections, target lock, scan timing, catalog,
               server request and reply), Layout/ToolPlane (camera image to tool layer),
               Link/ (pairing payload and proof, messages, sockets, client, revisions and sync, QR decode),
-              Monitor/ (resource feed: catalog, samples, monitor, snapshot)
+              Monitor/ (resource feed: catalog, samples, monitor, snapshot),
+              Phone/ (phone readings, staleness, what to ask for, north, weather's place)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
               Ui/ (themed element factory and instrument kit), Visor/ (rails, materials, mesh subdivision,
               ray-caster, VisorEffects, VisorGlass), EntranceMotion,
               Widgets/ (one file each), Services/, Monitor/ (resource sources, Skins/),
+              Phone/ (phone sources: the link, or a simulated phone),
               Modes/ (IVisorMode, VisorModeRegistry, VisorModeHost),
               Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
-              CatalogPanel, ScanSettingsPage, PairingSettingsPage,
+              CatalogPanel, ScanSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
   Editor/     HudSceneBuilder, BuildScript, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests
@@ -59,8 +61,9 @@ Assets/Hud/
 - Profiles hold arrangement only (theme, follow mode, groups, per-placement options). Notes, the timer, weather location and preferences are shared content in `AppState`. Both autosave to the headset's persistent data folder.
 - `HudApp.Modes` (`VisorModeHost`) holds the one active visor mode; left Y cycles them. Edit mode and emergency alerts suspend a mode. Modes draw on two flat head-locked canvases, `Rig.ToolLayer` (reticle and brackets, no ray) and `Rig.ToolPanel` (readout and catalog, takes the ray), never in `Rig.CentreZone`, which belongs to `AlertOverlay`.
 - `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam.
-- `LinkService` (`HudApp.Link`) pairs with the PC companion and syncs content with it; the wire contract is `docs/companion/protocol.md`. It gets its files and socket from `LinkParts`, which tests fake.
-- `PairMode` reads the PC's QR code. It is not in `VisorModeRegistry`: `PairingSettingsPage` enters it, and it returns to the previous mode.
+- `LinkService` (`HudApp.Link`) holds two links, `Pc` and `Phone`, each with its own pairing, and syncs content with both; the wire contract is `docs/companion/protocol.md` (the phone is section 12). It gets its files and socket from `LinkParts`, which tests fake.
+- `PairMode` reads the PC's or phone's QR code. It is not in `VisorModeRegistry`: `PairingSettingsPage` and `PhoneSettingsPage` enter it, and it returns to the previous mode. The Phone settings page also holds the **Use phone location** and **Use phone north** toggles.
+- `PhoneSensorService` (in `HudServices.CreateAll`) reads an `IPhoneSource` (`LinkPhoneSource` in the app, `SimulatedPhoneSource` in tests) into `PhoneMonitor`. It subscribes only to what the widgets on show want (`PhoneWants`), within the two headset-only toggles, and keeps the corrected north (`NorthCorrection`). `docs/phone-feed.md` describes the feed.
 - `ResourceService` (in `HudServices.CreateAll`) reads the headset once a second through an `IResourceSource` (`QuestResourceSource` on the headset, `SimulatedResourceSource` elsewhere) into `ResourceMonitor`, which keeps the resource feed: `Latest` (typed) and `Json`. The feed stays inside the app; `docs/resource-feed.md` describes it.
 - Saved scans and the server key live in the app's internal no-backup folder on the headset (`HudStorage`), never in `state.json`. The key is bound to the server it was typed for.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
@@ -118,6 +121,8 @@ Assets/Hud/
 - A change applied from the PC must not create a new revision, or it echoes back.
 - `sync.json` is saved only after the content it describes is on disk; otherwise a crash lets old content overwrite the PC's.
 - Never log or show a pairing secret, code, key, proof, nonce, QR text, header or body.
+- Never log a location, or a phone message body. The phone's place lives in `PhonePlace` and never enters `State.Weather`, which is saved and synced.
+- A test that connects a simulated phone must switch `UsePhoneLocation` off or call `WeatherService.UseRequests`, or a real weather request is made.
 - One MonoBehaviour per file, named after its class; widgets and services are plain classes.
 - `Hud.Core` types are created by Newtonsoft JSON through reflection; `Assets/Hud/link.xml` keeps them from being stripped. Persisted types need public get/set properties and a parameterless constructor.
 - Shipped JSON lives in `Resources`, not `StreamingAssets`, because `StreamingAssets` cannot be read with `System.IO` on Android.

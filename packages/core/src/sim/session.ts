@@ -1,9 +1,12 @@
 // One authenticated link: the clock, the manifests, documents both ways and keep-alive (protocol 7).
-import { MESSAGE_TYPES, protocol } from "@quest3hud/schema/contract";
+import { protocol } from "@quest3hud/schema/contract";
+import type { LocationRate, PeerKind, SensorGroup } from "@quest3hud/schema/contract";
 import { compareSendOrder, parseDocumentId } from "@quest3hud/schema/ids";
-import { encodeLinkMessage, parseLinkMessage, utf8ByteLength } from "@quest3hud/schema/link/messages";
-import type { LinkMessage, SyncDocEntry } from "@quest3hud/schema/link/messages";
+import { encodeLinkMessage, isIgnorableMessage, parseLinkMessage, utf8ByteLength } from "@quest3hud/schema/link/messages";
+import type { LinkMessage, SensorsDataMessage, SyncDocEntry } from "@quest3hud/schema/link/messages";
+import { servesDocument } from "@quest3hud/schema/link/phone";
 import { diffManifests, manifestFromWire, manifestToWire } from "@quest3hud/schema/link/revisions";
+import type { Manifest } from "@quest3hud/schema/link/revisions";
 
 import { applyIncoming, missingPictures } from "./receive.ts";
 import type { Rejection } from "./receive.ts";
@@ -17,6 +20,10 @@ export interface SessionHooks {
   changed(ids: string[]): void;
   /** The PC sent `unpair`. */
   unpaired(): void;
+  /** A phone's readings, never to be logged. */
+  sensors(message: SensorsDataMessage): void;
+  /** A phone's wearer pressed Align. */
+  aligned(atMs: number): void;
   /** The PC rejected documents of ours. */
   rejected(docs: readonly Rejection[]): void;
 }
@@ -28,6 +35,11 @@ export interface SessionOptions {
   pictureLink: PictureLink;
   hooks: SessionHooks;
   pingIntervalMs: number;
+  kind: PeerKind;
+  /** The document kinds the server holds; absent means all (12.2). */
+  docKinds: readonly string[] | undefined;
+  /** The offset was measured on a PC: send it as `linkMs` and keep it (12.3). */
+  linkTimeIsOurs: boolean;
 }
 
 interface Sample {
@@ -48,6 +60,7 @@ export class LinkSession {
   #samples: Sample[] = [];
   #seq = 0;
   #manifestSent = false;
+  #subscribed = false;
   #doneSent = false;
   #handling = false;
   #ping: NodeJS.Timeout | undefined;
@@ -57,6 +70,10 @@ export class LinkSession {
   constructor(options: SessionOptions) {
     this.#options = options;
     this.closed = new Promise((resolve) => (this.#resolveClosed = resolve));
+  }
+
+  get kind(): PeerKind {
+    return this.#options.kind;
   }
 
   /** True when everything sent is acknowledged and the PC's first batch has arrived. */
@@ -69,12 +86,13 @@ export class LinkSession {
 
   /** Measures the clock, sends the manifest and then serves the link in the background. */
   async start(): Promise<void> {
-    const { state, pictures, pictureLink } = this.#options;
+    const { state, linkTimeIsOurs } = this.#options;
     for (let n = 0; n < protocol.clockSamplesOnConnect; n++) await this.#sample();
-    state.clockMeasured(bestOf(this.#samples).offset);
-    this.#send({ type: "sync.manifest", docs: manifestToWire(state.manifest()) });
+    // Our own offset still counts as measured, so that the first link stamps what came before it.
+    state.clockMeasured(linkTimeIsOurs ? state.offsetMs : bestOf(this.#samples).offset);
+    this.#send({ type: "sync.manifest", docs: manifestToWire(this.#served(state.manifest())) });
     this.#manifestSent = true;
-    pictures.download(pictureLink, missingPictures(state));
+    this.#downloadPictures();
     this.#ping = setInterval(() => this.#sendPing(), this.#options.pingIntervalMs);
     void this.#serve();
   }
@@ -82,6 +100,17 @@ export class LinkSession {
   /** Sends local changes, all in one message where they fit. Before the manifest it carries them. */
   publish(ids: readonly string[]): void {
     if (this.#manifestSent && !this.#over) this.#sendDocs(ids);
+  }
+
+  /** Replaces the subscription on this link (12.5). */
+  subscribe(groups: SensorGroup[], locationRate?: LocationRate): void {
+    this.#subscribed = true;
+    this.#send({ type: "sensors.sub", groups, ...(locationRate ? { locationRate } : {}) });
+  }
+
+  /** Sends past every filter of the headset, for tests of a server's refusals. */
+  sendRaw(message: LinkMessage): void {
+    this.#send(message);
   }
 
   close(code: number): void {
@@ -103,7 +132,9 @@ export class LinkSession {
   }
 
   #sendPing(): void {
-    this.#send({ type: "ping", sentMs: this.#options.state.headsetNow() });
+    const { state, linkTimeIsOurs } = this.#options;
+    const sentMs = state.headsetNow();
+    this.#send({ type: "ping", sentMs, ...(linkTimeIsOurs ? { linkMs: sentMs + state.offsetMs } : {}) });
   }
 
   #addSample(sentMs: number, pcMs: number): void {
@@ -148,24 +179,25 @@ export class LinkSession {
   #receive(text: string): void {
     const parsed = parseLinkMessage(text);
     if (!parsed.ok) {
-      // An unknown type is ignored; a known one with a bad field ends the link (9).
-      if (parsed.code === "bad-message" && isUnknownType(text)) return;
+      // An unknown type or a bad sensor message is ignored; another bad field ends the link (9, 12.5).
+      if (parsed.code === "bad-message" && isIgnorable(text)) return;
       this.#send({ type: "error", code: parsed.code, message: "The message could not be read." });
       return this.close(parsed.code === "too-large" ? closeCodes.tooLarge : closeCodes.badMessage);
     }
     const { message } = parsed;
-    const { state, hooks, pictures, pictureLink } = this.#options;
+    const { state, hooks, pictures, pictureLink, kind } = this.#options;
     switch (message.type) {
       case "pong": {
         this.#addSample(message.sentMs, message.pcMs);
         const { offset } = bestOf(this.#samples);
-        if (Math.abs(offset - state.offsetMs) > protocol.clockOffsetDeadbandMs) state.clockMeasured(offset);
+        const moved = Math.abs(offset - state.offsetMs) > protocol.clockOffsetDeadbandMs;
+        if (moved && !this.#options.linkTimeIsOurs) state.clockMeasured(offset);
         return;
       }
       case "sync.manifest": {
-        const theirs = manifestFromWire(message.docs);
+        const theirs = this.#served(manifestFromWire(message.docs));
         state.repairRevisions(theirs);
-        const { send } = diffManifests(state.manifest(), theirs);
+        const { send } = diffManifests(this.#served(state.manifest()), theirs);
         this.#sendDocs(send);
         this.#send({ type: "sync.done", count: send.length });
         this.#doneSent = true;
@@ -184,7 +216,14 @@ export class LinkSession {
         for (const doc of message.docs) hooks.log(`sync: the PC rejected ${doc.id} (${doc.code})`);
         return hooks.rejected(message.docs);
       case "pictures.want":
-        return pictures.upload(pictureLink, message.ids);
+        if (this.#serves("scan")) pictures.upload(pictureLink, message.ids);
+        return;
+      case "sensors.data":
+        if (kind === "phone" && this.#subscribed) hooks.sensors(message);
+        return;
+      case "sensors.align":
+        if (kind === "phone") hooks.aligned(message.atMs);
+        return;
       case "unpair":
         hooks.unpaired();
         return this.close(closeCodes.unpaired);
@@ -195,8 +234,8 @@ export class LinkSession {
   }
 
   #receiveDocs(seq: number, docs: readonly SyncDocEntry[]): void {
-    const { state, hooks, pictures, pictureLink } = this.#options;
-    const result = applyIncoming(state, docs);
+    const { state, hooks, docKinds } = this.#options;
+    const result = applyIncoming(state, docs, docKinds);
     if (result.rejected.length > 0) {
       for (const doc of result.rejected) hooks.log(`sync: rejected ${doc.id} (${doc.code})`);
       this.#send({ type: "sync.reject", seq, docs: result.rejected });
@@ -204,16 +243,30 @@ export class LinkSession {
     this.#send({ type: "sync.ack", seq });
     if (result.applied.length > 0) hooks.log(`sync: applied ${result.applied.length} from the PC`);
     this.#sendDocs(result.corrections);
-    pictures.download(pictureLink, missingPictures(state));
+    this.#downloadPictures();
     const changed = [...new Set([...result.applied, ...result.corrections])];
     if (changed.length > 0) hooks.changed(changed);
+  }
+
+  #serves(kind: "scan"): boolean {
+    return this.#options.docKinds?.includes(kind) ?? true;
+  }
+
+  #served(manifest: Manifest): Manifest {
+    const { docKinds } = this.#options;
+    return Object.fromEntries(Object.entries(manifest).filter(([id]) => servesDocument(docKinds, id)));
+  }
+
+  #downloadPictures(): void {
+    const { state, pictures, pictureLink } = this.#options;
+    if (this.#serves("scan")) pictures.download(pictureLink, missingPictures(state));
   }
 
   #sendDocs(ids: readonly string[]): void {
     const { state, hooks } = this.#options;
     const docs: SyncDocEntry[] = ids
       .flatMap((id) => {
-        const stored = parseDocumentId(id) ? state.get(id) : undefined;
+        const stored = parseDocumentId(id) && servesDocument(this.#options.docKinds, id) ? state.get(id) : undefined;
         if (!stored) return [];
         const { rev, deleted, body } = stored;
         return [deleted ? { id: stored.id, rev, deleted } : { id: stored.id, rev, body: state.wireBody(stored.id, body!) }];
@@ -241,10 +294,9 @@ export class LinkSession {
   }
 }
 
-function isUnknownType(text: string): boolean {
+function isIgnorable(text: string): boolean {
   try {
-    const type = (JSON.parse(text) as { type?: unknown } | null)?.type;
-    return typeof type === "string" && !(MESSAGE_TYPES as readonly string[]).includes(type);
+    return isIgnorableMessage(JSON.parse(text));
   } catch {
     return false;
   }

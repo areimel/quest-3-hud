@@ -1,4 +1,6 @@
-import { BatteryMedium, Box, Clock, CloudSun, Compass, Gauge, NotebookText, Timer, type LucideIcon } from "lucide-react";
+import {
+  BatteryMedium, Box, Clock, CloudSun, Compass, Footprints, Gauge, MapPin, NotebookText, Smartphone, Timer, type LucideIcon,
+} from "lucide-react";
 import type { GroupView } from "./groups";
 import type { SectionId, WidgetInfo } from "./types";
 
@@ -11,6 +13,9 @@ const WIDGETS: Record<string, { icon: LucideIcon; description: string }> = {
   weather: { icon: CloudSun, description: "Current weather for your place." },
   heading: { icon: Compass, description: "Which way you are facing." },
   resources: { icon: Gauge, description: "Headset load, memory, temperature and network." },
+  location: { icon: MapPin, description: "Coordinates and altitude from your phone." },
+  motion: { icon: Footprints, description: "Speed and steps from your phone." },
+  phone: { icon: Smartphone, description: "Your phone's battery and signal." },
 };
 
 export const widgetIcon = (id: string): LucideIcon => WIDGETS[id]?.icon ?? Box;

@@ -40,6 +40,8 @@ namespace Hud.Core
         public double Low { get; set; }
         /// <summary>Kilometres per hour.</summary>
         public double WindSpeed { get; set; }
+        /// <summary>Fetched for the paired phone's location. The coordinates themselves are not kept.</summary>
+        public bool FromPhone { get; set; }
 
         /// <summary>Up to 6 hours after the fetch time, in order. Never null.</summary>
         public List<HourForecast> NextHours

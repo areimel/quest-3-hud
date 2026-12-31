@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_channel">Sharing with the headset</string>
+    <string name="service_ready">Ready for the headset</string>
+    <string name="service_sharing">Sharing %1$s</string>
+    <string name="service_stop">Stop</string>
+    <string name="service_group_location">location</string>
+    <string name="service_group_heading">compass</string>
+    <string name="service_group_steps">steps</string>
+    <string name="service_group_battery">battery</string>
+    <string name="service_group_signal">signal</string>
+</resources>

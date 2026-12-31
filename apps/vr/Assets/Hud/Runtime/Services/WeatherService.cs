@@ -8,8 +8,10 @@ namespace Hud
 {
     /// <summary>
     /// Keeps the cached forecast fresh whether or not a weather widget is showing, and runs the place
-    /// search. The search session lives here, so a rebuilt widget comes back as it was. Requests finish through a completion callback rather than a coroutine on the app,
-    /// because the app stops all its coroutines whenever it rebuilds the HUD.
+    /// search. The search session lives here, so a rebuilt widget comes back as it was. Requests finish
+    /// through a completion callback rather than a coroutine on the app, because the app stops all its
+    /// coroutines whenever it rebuilds the HUD. While a paired phone gives a fresh location, the forecast
+    /// is for that place; it is held in memory only and never saved as the wearer's chosen place.
     /// </summary>
     public sealed class WeatherService : IHudService
     {
@@ -23,11 +25,33 @@ namespace Hud
         int requestId;      // only the newest forecast request may write its result
         int searchId;       // likewise for the place search
         static readonly List<PlaceResult> NoResults = new List<PlaceResult>();
+        readonly PhonePlace phonePlace = new PhonePlace();
+        WeatherSettings phoneSettings;    // the chosen settings at the phone's location; null = make again
+        bool moved;         // the phone has moved on since the forecast was fetched
+        Action<string, Action<string>> send;    // the web request, or a test's stand-in
 
         public WeatherService(HudApp app)
         {
             this.app = app;
+            send = Get;
         }
+
+        /// <summary>The place and unit forecasts are fetched for: the chosen ones, or the phone's location.</summary>
+        public WeatherSettings Settings
+        {
+            get
+            {
+                var own = app.State.Weather;
+                if (!phonePlace.InUse) return own;
+                if (phoneSettings == null || phoneSettings.Unit != own.Unit) phoneSettings = phonePlace.Effective(own);
+                return phoneSettings;
+            }
+        }
+
+        public bool UsesPhone { get { return phonePlace.InUse; } }
+
+        /// <summary>Replaces the web request, for tests; null restores the real one.</summary>
+        public void UseRequests(Action<string, Action<string>> replacement) { send = replacement ?? Get; }
 
         /// <summary>The cached forecast, or null if none has been fetched for this place and unit.</summary>
         public WeatherReport Report { get { return app.State.WeatherCache; } }
@@ -47,16 +71,45 @@ namespace Hud
 
         public void Tick(HudTime now)
         {
-            if (IsFetching || !app.State.Weather.HasLocation) return;
+            FollowPhone(now.UtcMs);
+            if (IsFetching || !Settings.HasLocation) return;
             if (LastError != null && Math.Abs(now.UtcMs - lastAttemptMs) < RetryDelayMs) return;
-            if (!WeatherApi.IsStale(app.State.WeatherCache, now.UtcMs)) return;
+            if (!moved && !WeatherApi.IsStale(app.State.WeatherCache, now.UtcMs)) return;
             Fetch(now.UtcMs);
+        }
+
+        /// <summary>
+        /// Takes up or drops the phone's location. Changing between it and the chosen place drops the
+        /// forecast; a phone that has only moved keeps the old one on screen until the new one arrives.
+        /// </summary>
+        void FollowPhone(long nowMs)
+        {
+            bool before = phonePlace.InUse;
+            bool changed;
+            if (app.State.UsePhoneLocation)
+            {
+                var phone = app.Services.Get<PhoneSensorService>();    // registered after this service
+                changed = phone != null
+                    ? phonePlace.Update(phone.Latest.Location, nowMs, phone.IsPaired)
+                    : phonePlace.Clear();
+            }
+            else changed = phonePlace.Clear();
+            if (changed) phoneSettings = null;
+
+            // The second test also catches a cache left from before a restart.
+            var report = app.State.WeatherCache;
+            if (phonePlace.InUse != before || (report != null && report.FromPhone != phonePlace.InUse)) Invalidate();
+            else if (changed)
+            {
+                moved = true;
+                if (IsFetching) Fetch(nowMs);    // the request in flight is for the old place
+            }
         }
 
         /// <summary>Fetches now, replacing any request already in flight.</summary>
         public void Refresh()
         {
-            if (app.State.Weather.HasLocation) Fetch(HudTime.Now.UtcMs);
+            if (Settings.HasLocation) Fetch(HudTime.Now.UtcMs);
         }
 
         public void ToggleUnit()
@@ -74,7 +127,15 @@ namespace Hud
             settings.Latitude = place.Latitude;
             settings.Longitude = place.Longitude;
             settings.HasLocation = true;
-            Invalidate();
+            phoneSettings = null;
+            if (!phonePlace.InUse)
+            {
+                Invalidate();
+                return;
+            }
+            // Saved for later: the forecast on screen is the phone's and stays.
+            app.MarkStateDirty();
+            app.Alerts.Notify("Saved. Using phone location now.");
         }
 
         /// <summary>Takes the place and unit from the paired PC. The forecast is kept if neither changed.</summary>
@@ -84,11 +145,14 @@ namespace Hud
             var settings = app.State.Weather;
             bool same = settings.Unit == incoming.Unit && settings.HasLocation == incoming.HasLocation
                 && settings.Latitude == incoming.Latitude && settings.Longitude == incoming.Longitude;
+            // With the phone's location in use, only the unit bears on the forecast.
+            if (phonePlace.InUse) same = settings.Unit == incoming.Unit;
             settings.PlaceName = incoming.PlaceName;
             settings.Latitude = incoming.Latitude;
             settings.Longitude = incoming.Longitude;
             settings.HasLocation = incoming.HasLocation;
             settings.Unit = incoming.Unit;
+            phoneSettings = null;
             if (same) app.MarkStateDirty();
             else Invalidate();
         }
@@ -106,7 +170,7 @@ namespace Hud
             int id = ++searchId;
             SetSession(true, true, NoResults, null);
 
-            Get(WeatherApi.GeocodingUrl(query), body =>
+            send(WeatherApi.GeocodingUrl(query), body =>
             {
                 if (id != searchId) return;
                 if (body == null)
@@ -153,6 +217,7 @@ namespace Hud
             requestId++;
             IsFetching = false;
             LastError = null;
+            moved = false;
             app.State.WeatherCache = null;
             app.MarkStateDirty();
             Refresh();
@@ -161,11 +226,13 @@ namespace Hud
         void Fetch(long nowUtcMs)
         {
             int id = ++requestId;
-            var unit = app.State.Weather.Unit;
+            var settings = Settings;
+            var unit = settings.Unit;
+            bool fromPhone = UsesPhone;
             IsFetching = true;
             lastAttemptMs = nowUtcMs;
 
-            Get(WeatherApi.ForecastUrl(app.State.Weather), body =>
+            send(WeatherApi.ForecastUrl(settings), body =>
             {
                 if (id != requestId) return;
                 IsFetching = false;
@@ -179,11 +246,14 @@ namespace Hud
                 string error;
                 if (!WeatherApi.TryParseForecast(body, unit, HudTime.Now.UtcMs, out report, out error))
                 {
-                    Debug.LogWarning("[HUD] Weather fetch failed: " + error);
+                    // The server's text can quote the coordinates back, so it stays out for the phone's.
+                    Debug.LogWarning(fromPhone ? "[HUD] Weather fetch failed." : "[HUD] Weather fetch failed: " + error);
                     LastError = BadDataError;
                     return;
                 }
                 LastError = null;
+                moved = false;
+                report.FromPhone = fromPhone;
                 app.State.WeatherCache = report;
                 app.MarkStateDirty();
             });

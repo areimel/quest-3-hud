@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_intro">Pairing links this phone to your headset. They then sync your settings and notes, and the headset can use this phone\'s sensors.</string>
+    <string name="pair_turns_sharing_on">Showing a code also turns sharing on.</string>
+    <string name="pair_show_code">Show pairing code</string>
+    <string name="pair_making_code">Making a code…</string>
+    <string name="pair_failed">The code could not be made. Try again.</string>
+    <string name="pair_no_network">Turn on this phone\'s hotspot, or join the headset\'s Wi-Fi.</string>
+    <string name="pair_qr_description">Pairing QR code</string>
+    <string name="pair_distance">Hold the phone about 25 cm from the headset.</string>
+    <string name="pair_address">Address: %1$s, port %2$d</string>
+    <string name="pair_typed_code">Or type this code on the headset</string>
+    <string name="pair_time_left">Time left: %1$s</string>
+    <string name="pair_new_code_for_qr">For a QR code, cancel and show a new code.</string>
+    <string name="pair_cancel">Cancel</string>
+    <string name="pair_paired_with">Paired with %1$s</string>
+    <string name="pair_connected">Connected now.</string>
+    <string name="pair_not_connected">Not connected now.</string>
+    <string name="pair_forget">Forget headset</string>
+    <string name="pair_forget_title">Forget %1$s?</string>
+    <string name="pair_forget_text">The phone and the headset stop syncing. Your content stays on both.</string>
+    <string name="pair_forget_confirm">Forget</string>
+    <string name="pair_keep">Keep</string>
+    <string name="pair_save_failed">Could not save.</string>
+</resources>

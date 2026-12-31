@@ -4,37 +4,41 @@ using System.Collections.Generic;
 namespace Hud.Core
 {
     /// <summary>
-    /// Keeps the headset's content and the PC's the same over whatever link is up (protocol section 7).
-    /// It outlives links: without one it goes on giving local edits their revisions, and the next
-    /// manifest tells the PC about them.
+    /// Keeps the headset's content and one peer's the same over whatever link is up (protocol sections 7
+    /// and 12). What the links share is in <see cref="LinkHub"/>: local edits get their revisions there,
+    /// link or no link, and the next manifest tells the peer about them.
     /// </summary>
     public sealed class LinkSync
     {
-        /// <summary>One gesture often saves several things, so edits wait a moment for each other.</summary>
-        const long GatherMs = 300;
-
-        readonly LinkEdits edits;
+        readonly LinkHub hub;
         readonly ILinkContent content;
         readonly Action<string> log;
-        readonly LinkIncoming incoming;
 
         Func<LinkMessage, bool> send;
-        LinkOutbox outbox;      // null without a link
-        bool gotManifest, answering, sentDone, gotDone, gathering;
+        LinkOutbox outbox;          // null without a link
+        HashSet<string> kinds;      // what the peer serves; null for all
+        bool gotManifest, answering, sentDone, gotDone, restart;
         int sentBefore;
-        long gatherUntilMs;
-        /// <summary>The clock offset the timer's times last went out under, or would have.</summary>
-        long timerOffsetMs;
 
         /// <param name="log">Given document ids, codes and counts only.</param>
-        public LinkSync(LinkEdits edits, ILinkContent content, ShippedProfiles shipped, Action<string> log)
+        internal LinkSync(LinkHub hub, PeerKind peer, ILinkContent content, Action<string> log)
         {
-            this.edits = edits;
+            this.hub = hub;
+            Peer = peer;
             this.content = content;
             this.log = log;
-            incoming = new LinkIncoming(edits, content, shipped);
-            timerOffsetMs = edits.Index.ClockOffsetMs;
         }
+
+        public PeerKind Peer { get; }
+
+        /// <summary>There is a link, whether or not the first exchange is over.</summary>
+        public bool IsUp { get { return outbox != null; } }
+
+        /// <summary>This peer's clock minus the headset's, whether or not it is the one link time follows.</summary>
+        public long OffsetMs { get; private set; }
+
+        /// <summary>Why <see cref="Tick"/> said that the link must be closed.</summary>
+        public string FailCode { get { return restart ? LinkErrors.Internal : LinkErrors.Timeout; } }
 
         /// <summary>When both sides last agreed, by the headset's clock; 0 if not since the app started.</summary>
         public long LastSyncUtcMs { get; private set; }
@@ -47,45 +51,32 @@ namespace Hud.Core
         /// <summary>A scan arrived whose picture is not here: its id and what the picture must be.</summary>
         public event Action<string, ScanPictureInfo> PictureMissing;
 
+        /// <summary>Whether this peer keeps a copy of the document's kind.</summary>
+        public bool Serves(string documentId)
+        {
+            return kinds == null || kinds.Contains(DocumentIds.KindOf(documentId));
+        }
+
         /// <summary>A link is up and its clock measured: sends the manifest.</summary>
-        public void Start(Func<LinkMessage, bool> sendMessage, long offsetMs, long utcMs)
+        /// <param name="docKinds">From <c>welcome</c>; null when absent.</param>
+        public void Start(Func<LinkMessage, bool> sendMessage, long offsetMs, long utcMs,
+            IEnumerable<string> docKinds = null)
         {
             Stop();
             send = sendMessage;
-            bool first = !edits.Built;
-            edits.Index.ClockOffsetMs = offsetMs;
-            edits.Build(utcMs);
-            TakeEdits(utcMs);       // before the outbox exists, as the manifest covers them
-            if (first) timerOffsetMs = offsetMs;    // the first revisions are made under this one
-            else MoveTimer(offsetMs);
-            outbox = new LinkOutbox(send, log);
-            send(new ManifestMessage { Docs = edits.Index.Manifest(edits.LinkTime(utcMs)) });
-            edits.Unsaved = true;
+            OffsetMs = offsetMs;
+            kinds = PeerKinds.Served(Peer, docKinds);
+            hub.Begin(this, utcMs);
+            outbox = new LinkOutbox(send, log, PeerKinds.NameOf(Peer));
+            LinkEdits edits = hub.Edits;
+            send(new ManifestMessage { Docs = edits.Index.Manifest(edits.LinkTime(utcMs), Serves) });
         }
 
+        /// <summary>The peer's clock has been measured again.</summary>
         public void SetOffset(long offsetMs)
         {
-            edits.Index.ClockOffsetMs = offsetMs;
-            edits.Unsaved = edits.Built;
-            if (MoveTimer(offsetMs) && outbox != null) outbox.AddTogether(new List<string> { DocumentIds.Timer });
-        }
-
-        /// <summary>
-        /// The timer's times go out in the PC's clock but are hashed in the headset's, so a moved offset
-        /// is not seen as an edit and the PC would keep them in the old one. Restamps a timer that is
-        /// counting or has an alert, as an automatic change: an edit made on the PC meanwhile still wins.
-        /// </summary>
-        bool MoveTimer(long offsetMs)
-        {
-            if (Math.Abs(offsetMs - timerOffsetMs) <= TimerEdits.AlertJitterMs) return false;
-            timerOffsetMs = offsetMs;
-            if (!edits.Built || !TimerEdits.HoldsTime(content.Content.State.Timer)) return false;
-            SyncEntry entry = edits.Index.Find(DocumentIds.Timer);
-            if (entry == null || entry.Deleted) return false;
-            // The stored hash is kept, so that an edit still waiting is found as one.
-            edits.Index.Restamp(DocumentIds.Timer, null, 0, edits.Index.DeviceId, entry.Hash);
-            edits.Unsaved = true;
-            return true;
+            OffsetMs = offsetMs;
+            hub.OffsetMeasured(this);
         }
 
         /// <summary>The link is gone.</summary>
@@ -93,31 +84,26 @@ namespace Hud.Core
         {
             outbox = null;
             send = null;
-            gotManifest = answering = sentDone = gotDone = false;
+            gotManifest = answering = sentDone = gotDone = restart = false;
         }
 
-        /// <summary>False when the PC has not acknowledged in time, so the link must be closed (7.4).</summary>
+        /// <summary>
+        /// False when the link must be closed with <see cref="FailCode"/>: the peer has not acknowledged in
+        /// time (7.4), or the manifests must be compared again.
+        /// </summary>
         /// <param name="nowMs">A clock that never goes back.</param>
         public bool Tick(long nowMs, long utcMs)
         {
-            if (edits.Pending)
-            {
-                if (!gathering)
-                {
-                    gathering = true;
-                    gatherUntilMs = nowMs + GatherMs;
-                }
-                else if (nowMs >= gatherUntilMs) TakeEdits(utcMs);
-            }
             if (outbox == null) return true;
+            if (restart) return false;
 
             if (!outbox.Empty)
             {
                 // A body goes out under the revision in the index, so the two must match.
-                TakeEdits(utcMs);
+                hub.TakeEdits(utcMs);
                 HudContent now = content.Content;
                 now.PictureOf = content.PictureOf;
-                outbox.Pump(edits.Index, now, nowMs);
+                outbox.Pump(hub.Edits.Index, now, nowMs);
             }
             if (answering && outbox.Empty)
             {
@@ -129,15 +115,6 @@ namespace Hud.Core
             return !outbox.IsOverdue(nowMs);
         }
 
-        /// <summary>Gives waiting local edits their revisions now, for example before the app is paused.</summary>
-        public void TakeEdits(long utcMs)
-        {
-            gathering = false;
-            List<string> changed = edits.Take(utcMs);
-            if (changed.Contains(DocumentIds.Timer)) timerOffsetMs = edits.Index.ClockOffsetMs;
-            if (outbox != null && changed.Count > 0) outbox.AddTogether(changed);
-        }
-
         /// <summary>Any message after the handshake. Those that are not about syncing are ignored.</summary>
         public void Receive(LinkMessage message, long utcMs)
         {
@@ -147,11 +124,10 @@ namespace Hud.Core
                 case ManifestMessage manifest:
                     if (gotManifest) return;
                     gotManifest = true;
-                    TakeEdits(utcMs);
-                    if (edits.Index.RepairFuture(manifest.Docs, edits.LinkTime(utcMs), edits.Index.DeviceId) > 0)
-                        edits.Unsaved = true;
+                    hub.TakeEdits(utcMs);
+                    hub.Repair(this, manifest.Docs, utcMs);
                     sentBefore = outbox.SentCount;
-                    outbox.AddEach(edits.Index.Missing(manifest.Docs));
+                    outbox.AddEach(hub.Edits.Index.Missing(manifest.Docs, Serves));
                     answering = true;       // Tick sends them, then sync.done
                     break;
                 case DocsMessage docs:
@@ -169,36 +145,44 @@ namespace Hud.Core
                     outbox.Refuse(reject);
                     break;
                 case PicturesWantMessage want:
-                    PicturesWanted?.Invoke(want.Ids);
+                    if (Peer == PeerKind.Pc) PicturesWanted?.Invoke(want.Ids);
                     break;
             }
         }
 
+        /// <summary>Queues together those of the documents that this peer serves; nothing without a link.</summary>
+        internal void Add(List<string> ids)
+        {
+            if (outbox != null) outbox.AddTogether(ids.FindAll(Serves));
+        }
+
+        /// <summary>Has the next <see cref="Tick"/> give the link up, so that it starts again.</summary>
+        internal void Restart()
+        {
+            if (IsUp) restart = true;
+        }
+
         void ReceiveDocs(DocsMessage docs, long utcMs)
         {
-            TakeEdits(utcMs);
-            IncomingResult result = incoming.Apply(docs.Docs, utcMs);
+            hub.TakeEdits(utcMs);
+            var served = new List<LinkDocument>();
+            var unserved = new List<RejectedDocument>();
+            foreach (LinkDocument doc in docs.Docs)
+            {
+                // An id of no known kind is left to the applying, which refuses it too.
+                if (doc.Kind == null || Serves(doc.Id)) served.Add(doc);
+                else unserved.Add(new RejectedDocument
+                    { Id = doc.Id, Rev = doc.Rev, Code = RejectCodes.UnknownKind, Message = "kind not served" });
+            }
+
+            IncomingResult result = hub.Apply(this, served, utcMs);
+            result.Rejected.AddRange(unserved);
             foreach (RejectedDocument doc in result.Rejected)
                 log("Refused " + (DocumentIds.IsValid(doc.Id) ? doc.Id : "a document") + " (" + doc.Code + ")");
             if (result.Rejected.Count > 0) send(new RejectMessage { Seq = docs.Seq, Docs = result.Rejected });
             send(new AckMessage { Seq = docs.Seq });
-            outbox.AddTogether(result.SendBack);
             foreach (var picture in result.MissingPictures) PictureMissing?.Invoke(picture.Key, picture.Value);
             NoteProgress(utcMs);
-        }
-
-        /// <summary>
-        /// A scan's picture has been stored. The document stays the revision it was; its hash is read again.
-        /// </summary>
-        public void PictureStored(string scanId, long utcMs)
-        {
-            TakeEdits(utcMs);
-            string id = DocumentIds.Scan(scanId);
-            SyncEntry entry = edits.Index.Find(id);
-            string hash = edits.HashOf(id);
-            if (entry == null || entry.Deleted || hash == null) return;
-            edits.Index.Accept(id, entry.Rev, false, hash);
-            edits.Unsaved = true;
         }
 
         void NoteProgress(long utcMs)

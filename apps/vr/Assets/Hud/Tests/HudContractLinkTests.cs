@@ -113,11 +113,15 @@ namespace Hud.Tests
                 DocumentIds.ProfileKind, DocumentIds.NotesKind, DocumentIds.Timer, DocumentIds.Weather,
                 DocumentIds.Prefs, DocumentIds.ScanKind
             });
+            Assert.AreEqual((string)protocol["deviceIdPattern"], PeerKinds.DeviceIdPattern);
+            CollectionAssert.AreEqual(Strings(protocol["peerKinds"]), new[] { PeerKinds.PcWire, PeerKinds.PhoneWire });
+            CollectionAssert.AreEqual(Strings(protocol["phoneDocumentKinds"]), PeerKinds.PhoneDocumentKinds);
             var messages = new LinkMessage[]
             {
                 new HelloMessage(), new ChallengeMessage(), new AuthMessage(), new WelcomeMessage(), new PingMessage(),
                 new PongMessage(), new ManifestMessage(), new DocsMessage(), new DoneMessage(), new RejectMessage(),
-                new AckMessage(), new PicturesWantMessage(), new UnpairMessage(), new ErrorMessage()
+                new AckMessage(), new PicturesWantMessage(), new UnpairMessage(), new ErrorMessage(),
+                new SensorsSubMessage(), new SensorsDataMessage(), new SensorsAlignMessage()
             };
             CollectionAssert.AreEquivalent(Strings(protocol["messageTypes"]), messages.Select(m => m.Type));
             CollectionAssert.AreEquivalent(Strings(protocol["handshakeModes"]),

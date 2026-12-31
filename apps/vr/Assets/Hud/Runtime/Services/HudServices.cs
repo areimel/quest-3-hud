@@ -26,6 +26,7 @@ namespace Hud
             services.Add(new DescriberService(app));
             services.Add(new CatalogService(app));
             services.Add(new ResourceService());
+            services.Add(new PhoneSensorService(app, PhoneSources.Create(app)));
             // Last, because it builds on the others, which app.Services cannot give it yet.
             services.Add(new LinkService(app, services, LinkParts.Create()));
             return services;

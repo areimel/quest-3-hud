@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hud_profiles">Profile</string>
+    <string name="hud_profile_active">Active</string>
+    <string name="hud_display">Display</string>
+    <string name="hud_24_hour">24-hour clock</string>
+    <string name="hud_effects">Effects</string>
+    <string name="hud_sound">Sound</string>
+    <string name="hud_bright_room">Bright room</string>
+    <string name="hud_brightness">Brightness</string>
+    <string name="hud_percent">%1$d %%</string>
+    <string name="hud_glow">Glow</string>
+    <string name="hud_texture">Display texture</string>
+    <string name="hud_glass">Glass</string>
+    <string name="hud_motes">Motes</string>
+    <string name="hud_weather">Weather</string>
+    <string name="hud_unit">Unit</string>
+    <string name="hud_place">Place: %1$s</string>
+    <string name="hud_no_place">No place chosen.</string>
+    <string name="hud_place_clear">Clear place</string>
+    <string name="hud_place_field">Place name</string>
+    <string name="hud_search">Search</string>
+    <string name="hud_searching">Searching.</string>
+    <string name="hud_no_results">No place found.</string>
+    <string name="hud_location_note">When the headset uses the phone\'s location, it comes before this place.</string>
+</resources>

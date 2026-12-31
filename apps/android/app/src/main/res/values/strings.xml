@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quest HUD</string>
+
+    <string name="tab_status">Status</string>
+    <string name="tab_hud">HUD</string>
+    <string name="tab_notes">Notes</string>
+    <string name="tab_timer">Timer</string>
+    <string name="tab_pair">Pair</string>
+
+    <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
+    <string name="common_loading">Loading.</string>
+</resources>

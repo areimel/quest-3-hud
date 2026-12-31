@@ -8,8 +8,17 @@ namespace Hud.Core
     {
         public List<RejectedDocument> Rejected { get; } = new List<RejectedDocument>();
 
-        /// <summary>Documents the headset had to change or keep, which go back with a newer revision.</summary>
+        /// <summary>
+        /// Documents the headset had to change or keep, which go back, and on to the other peer, with a
+        /// newer revision.
+        /// </summary>
         public List<string> SendBack { get; } = new List<string>();
+
+        /// <summary>
+        /// Documents and tombstones whose revision was stored exactly as received, also one for a document
+        /// that was never here.
+        /// </summary>
+        public List<string> Applied { get; } = new List<string>();
 
         /// <summary>By scan id: the pictures that are not on the headset, as the documents describe them.</summary>
         public Dictionary<string, ScanPictureInfo> MissingPictures { get; } = new Dictionary<string, ScanPictureInfo>();
@@ -119,7 +128,7 @@ namespace Hud.Core
                     var prefs = HudDocuments.ReadPrefs(doc.Id, doc.Body);
                     if (!IsWanted(doc, prefs)) break;
                     if (target.ApplyPrefs(prefs.Value)) Settle(doc, true);
-                    else SendBack(doc);     // the PC names a profile that is not here
+                    else SendBack(doc);     // the peer names a profile that is not here
                     break;
 
                 case DocumentIds.ScanKind:
@@ -158,7 +167,7 @@ namespace Hud.Core
             }
             if (doc.Deleted)
             {
-                edits.Index.Accept(doc.Id, doc.Rev, true, "");
+                Accept(doc, true, "");
                 return;
             }
             ScanEntry kept = FindScan(target.Content, scan.Entry.Id);
@@ -210,7 +219,7 @@ namespace Hud.Core
                         return;
                 }
             }
-            if (gone) edits.Index.Accept(doc.Id, doc.Rev, true, "");
+            if (gone) Accept(doc, true, "");
             else Reject(doc, RejectCodes.StorageFailed, "could not be deleted");
         }
 
@@ -240,10 +249,17 @@ namespace Hud.Core
         {
             string hash = stored ? edits.HashOf(doc.Id) : null;
             if (hash == null) Reject(doc, RejectCodes.StorageFailed, "could not be saved");
-            else edits.Index.Accept(doc.Id, doc.Rev, false, hash);
+            else Accept(doc, false, hash);
         }
 
-        /// <summary>The headset's copy wins: it gets a revision after the PC's and is sent.</summary>
+        /// <summary>The document is settled as it came.</summary>
+        void Accept(LinkDocument doc, bool deleted, string hash)
+        {
+            edits.Index.Accept(doc.Id, doc.Rev, deleted, hash);
+            result.Applied.Add(doc.Id);
+        }
+
+        /// <summary>The headset's copy wins: it gets a revision after the sender's and is sent.</summary>
         void SendBack(LinkDocument doc)
         {
             string hash = edits.HashOf(doc.Id);

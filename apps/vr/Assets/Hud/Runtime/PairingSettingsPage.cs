@@ -7,8 +7,10 @@ using TMPro;
 namespace Hud
 {
     /// <summary>
-    /// The settings panel's page for the PC: how the link stands, pairing by camera or by typed code,
-    /// reconnecting and forgetting. What is typed stays in memory, and the code is never shown back.
+    /// The pairing rows of the settings panel, for the PC or the phone: how the link stands, pairing by
+    /// camera or by typed code, reconnecting and forgetting. By itself it is the PC's page; the phone's
+    /// (<see cref="PhoneSettingsPage"/>) holds one. What is typed stays in memory, and the code is never
+    /// shown back.
     /// </summary>
     public sealed class PairingSettingsPage : ISettingsPage
     {
@@ -19,39 +21,47 @@ namespace Hud
 
         readonly HudApp app;
         readonly Action refresh;
-        readonly LinkService link;
-        readonly PairingForm form = new PairingForm();
+        readonly LinkPeer peer;
+        readonly string other;   // "PC" or "phone"
+        readonly PairingForm form;
         bool typing;             // the typed-code rows are showing
         bool attempted;          // a typed attempt whose outcome is still worth telling
         bool forgetArmed;        // pairing again needs the PC, so it takes two presses
         string problem;          // what is wrong with what was typed
 
-        /// <param name="service">The app's link unless a test passes another.</param>
+        /// <param name="peer">The app's PC unless another peer is passed.</param>
         /// <remarks>
-        /// Never unsubscribes: the page and the service both live as long as the app, and a redraw
+        /// Never unsubscribes: the page and the peer both live as long as the app, and a redraw
         /// does nothing while the panel is hidden.
         /// </remarks>
-        public PairingSettingsPage(HudApp app, Action refresh, LinkService service = null)
+        public PairingSettingsPage(HudApp app, Action refresh, LinkPeer peer = null)
         {
             this.app = app;
             this.refresh = refresh;
-            link = service ?? app.Link;
-            link.Changed += LinkChanged;
+            this.peer = peer ?? app.Link.Pc;
+            other = PeerKinds.NameOf(this.peer.Kind);
+            form = new PairingForm(this.peer.Kind);
+            this.peer.Changed += LinkChanged;
         }
 
-        public string Title { get { return "PC"; } }
+        public string Title { get { return IsPhone ? "Phone" : "PC"; } }
         public IEnumerable<string> Labels { get { return RowLabels; } }
         public IEnumerable<string> CycleValues { get { return CycledNames; } }
         public IEnumerable<string> SliderValues { get { return Array.Empty<string>(); } }
         public IEnumerable<string> ButtonNames { get { return Array.Empty<string>(); } }
 
-        /// <summary>Cancels a half-made "Forget PC". What was typed stays.</summary>
+        /// <summary>The typed-code rows are showing.</summary>
+        public bool IsTyping { get { return typing; } }
+
+        bool IsPhone { get { return peer.Kind == PeerKind.Phone; } }
+
+        /// <summary>Cancels a half-made "Forget". What was typed stays.</summary>
         public void Disarm() { forgetArmed = false; }
 
         public List<Action<SettingsRows>> Rows()
         {
             Settle();
-            if (link.PcName == null) forgetArmed = false;
+            if (peer.Name == null) forgetArmed = false;
 
             var rows = new List<Action<SettingsRows>>
             {
@@ -72,9 +82,20 @@ namespace Hud
             }
             else
             {
-                rows.Add(r => r.Share(r.Line(), "Pair with PC", PairByCamera));
-                rows.Add(r => r.Share(r.Line(), "Type a code instead", () => SetTyping(true)));
-                if (link.PcName != null) rows.Add(PairedActions);
+                // The phone's page has two rows more, so its two ways in share a line.
+                if (IsPhone)
+                    rows.Add(r =>
+                    {
+                        var line = r.Line();
+                        r.Share(line, "Pair with phone", PairByCamera);
+                        r.Share(line, "Type a code", () => SetTyping(true));
+                    });
+                else
+                {
+                    rows.Add(r => r.Share(r.Line(), "Pair with PC", PairByCamera));
+                    rows.Add(r => r.Share(r.Line(), "Type a code instead", () => SetTyping(true)));
+                }
+                if (peer.Name != null) rows.Add(PairedActions);
             }
             return rows;
         }
@@ -95,14 +116,14 @@ namespace Hud
         void PairedActions(SettingsRows rows)
         {
             var line = rows.Line();
-            if (link.State == LinkStatus.Offline) rows.Share(line, "Reconnect", Reconnect);
+            if (peer.State == LinkStatus.Offline) rows.Share(line, "Reconnect", Reconnect);
 
             // Not a SettingsRows button: that would cancel the confirmation it is asking for.
             bool armed = forgetArmed;
-            var button = app.Ui.Button(line, armed ? "Sure?" : "Forget PC", () =>
+            var button = app.Ui.Button(line, armed ? "Sure?" : "Forget " + other, () =>
             {
                 forgetArmed = !armed;
-                if (armed) link.Forget();
+                if (armed) peer.Forget();
                 refresh();
             }, armed);
             Ui.Layout(button, width: 0f, flexWidth: 1f);
@@ -112,11 +133,11 @@ namespace Hud
 
         string Headline()
         {
-            switch (link.State)
+            switch (peer.State)
             {
                 case LinkStatus.Pairing: return "Pairing...";
-                case LinkStatus.Connecting: return "Connecting to " + link.PcName;
-                case LinkStatus.Connected: return "Connected to " + link.PcName;
+                case LinkStatus.Connecting: return "Connecting to " + peer.Name;
+                case LinkStatus.Connected: return "Connected to " + peer.Name;
                 case LinkStatus.Offline: return "Offline";
                 default: return "Not paired";
             }
@@ -126,23 +147,26 @@ namespace Hud
         {
             if (forgetArmed)
             {
-                string kept = "The PC keeps its copy and the headset keeps its data.";
-                // Without a link the PC is not told.
-                return link.State == LinkStatus.Connected ? kept : kept + " Remove this headset on the PC too.";
+                string kept = "The " + other + " keeps its copy and the headset keeps its data.";
+                // Without a link the other side is not told.
+                return peer.State == LinkStatus.Connected
+                    ? kept : kept + " Remove this headset on the " + other + " too.";
             }
             if (problem != null) return problem;
-            if (link.State == LinkStatus.Pairing) return link.Status().Message ?? "Looking for the PC...";
-            if (attempted && link.Status().Stage == PairStage.Failed && link.Status().Message != null)
-                return link.Status().Message;
+            if (peer.State == LinkStatus.Pairing) return peer.Status().Message ?? "Looking for the " + other + "...";
+            if (attempted && peer.Status().Stage == PairStage.Failed && peer.Status().Message != null)
+                return peer.Status().Message;
 
-            switch (link.State)
+            switch (peer.State)
             {
                 case LinkStatus.Connected:
-                    string synced = PairingForm.LastSync(link.LastSyncUtcMs, HudTime.Now.UtcMs);
-                    return link.UsesFallbackSocket ? synced + " (backup connection)" : synced;
-                case LinkStatus.Offline: return link.Reason;
-                case LinkStatus.Connecting: return PairingForm.LastSync(link.LastSyncUtcMs, HudTime.Now.UtcMs);
-                default: return typing ? "Type what the PC shows." : "Start pairing on the PC first.";
+                    string synced = PairingForm.LastSync(peer.LastSyncUtcMs, HudTime.Now.UtcMs);
+                    return peer.UsesFallbackSocket ? synced + " (backup connection)" : synced;
+                case LinkStatus.Offline: return peer.Reason;
+                case LinkStatus.Connecting: return PairingForm.LastSync(peer.LastSyncUtcMs, HudTime.Now.UtcMs);
+                default:
+                    if (typing) return "Type what the " + other + " shows.";
+                    return IsPhone ? "Turn on sharing in the phone app first." : "Start pairing on the PC first.";
             }
         }
 
@@ -157,10 +181,10 @@ namespace Hud
         void PairByCamera()
         {
             var previous = app.Modes.Current.Id;
-            var service = link;
+            var target = peer;
             app.Edit.Exit();
             app.Modes.Set(new PairMode(previous,
-                (a, idle) => PairSources.Create(idle, service.Pair, service.Status, service.Abort)));
+                (a, idle) => PairSources.Create(idle, target.Pair, target.Status, target.Abort), target.Kind));
         }
 
         void SetTyping(bool on)
@@ -173,8 +197,8 @@ namespace Hud
 
         void Reconnect()
         {
-            link.Reconnect();
-            app.Alerts.Notify("Trying the PC again.");
+            peer.Reconnect();
+            app.Alerts.Notify("Trying the " + other + " again.");
             refresh();
         }
 
@@ -199,7 +223,7 @@ namespace Hud
             refresh();
         }
 
-        /// <summary>Asks the service to pair, if what was typed can be right.</summary>
+        /// <summary>Asks the link to pair, if what was typed can be right.</summary>
         public void Connect()
         {
             // A refused entry is left empty, so its own words stay up rather than "enter it".
@@ -209,7 +233,7 @@ namespace Hud
             {
                 problem = null;
                 attempted = true;
-                link.PairWithCode(form.Address, form.Port, form.Code);
+                peer.PairWithCode(form.Address, form.Port, form.Code);
             }
             refresh();
         }
@@ -232,7 +256,7 @@ namespace Hud
         /// <summary>After a typed pairing succeeded, what was typed is dropped.</summary>
         void Settle()
         {
-            if (!attempted || link.Status().Stage != PairStage.Paired) return;
+            if (!attempted || peer.Status().Stage != PairStage.Paired) return;
             attempted = false;
             typing = false;
             problem = null;

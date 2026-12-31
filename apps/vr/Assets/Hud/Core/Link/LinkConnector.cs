@@ -13,6 +13,12 @@ namespace Hud.Core
         public int Port { get; set; } = LinkProtocol.DefaultPort;
         /// <summary>For pairing: give up after every address was tried once.</summary>
         public bool Once { get; set; }
+
+        /// <summary>
+        /// One more address to try when all of <see cref="Addresses"/> failed, or null: on a phone's
+        /// hotspot the phone is the gateway. The handshake proves who answers, so a wrong one is harmless.
+        /// </summary>
+        public Func<string> LastResort { get; set; }
     }
 
     public enum ConnectorState
@@ -28,8 +34,9 @@ namespace Hud.Core
     }
 
     /// <summary>
-    /// Keeps a link to one PC up: tries its addresses, waits longer after each failure, and stops when
-    /// the PC refuses (protocol 4.5 and 7.6). Polled, like <see cref="LinkClient"/>.
+    /// Keeps a link to one PC or phone up: tries its addresses, waits longer after each failure, and stops
+    /// when the PC refuses (protocol 4.5 and 7.6). A phone's refusal stops it only when the phone has proved
+    /// itself or this is a pairing attempt (section 12.1). Polled, like <see cref="LinkClient"/>.
     /// </summary>
     public sealed class LinkConnector
     {
@@ -43,10 +50,13 @@ namespace Hud.Core
         readonly string deviceName, appVersion;
         LinkTarget target;
         LinkClient client;
-        LinkEnd refusal, failure;   // of this round over the addresses
+        LinkEnd refusal, failure, unreachable;   // of this round over the addresses
         int addressIndex, failures;
+        List<string> round;         // the addresses of this round
+        bool askedLastResort;
         long nowMs, linkedMs, retryMs;
         bool socketWorks;
+        Func<long, long?> linkMs;
 
         /// <param name="createTransport">True for the platform's socket, false for the plain TCP one.</param>
         public LinkConnector(Func<bool, ILinkTransport> createTransport, string deviceName, string appVersion,
@@ -62,6 +72,17 @@ namespace Hud.Core
 
         /// <summary>The plain TCP socket is in use, because the platform's failed.</summary>
         public bool UsesFallback { get; private set; }
+
+        /// <summary><see cref="LinkClient.LinkMs"/> of every client opened from now on, and of the present one.</summary>
+        public Func<long, long?> LinkMs
+        {
+            get { return linkMs; }
+            set
+            {
+                linkMs = value;
+                if (client != null) client.LinkMs = value;
+            }
+        }
 
         /// <summary>The clock offset of the link that is up.</summary>
         public long OffsetMs { get { return client != null ? client.OffsetMs : 0; } }
@@ -121,6 +142,12 @@ namespace Hud.Core
             return State == ConnectorState.Linked && client != null && client.Send(message);
         }
 
+        /// <summary><see cref="LinkClient.PingSoon"/> of the present client, if there is one.</summary>
+        public void PingSoon()
+        {
+            if (client != null) client.PingSoon();
+        }
+
         /// <summary>Ends the present link with an error, after which it is tried again.</summary>
         public void Fail(string code)
         {
@@ -138,17 +165,32 @@ namespace Hud.Core
         void BeginRound()
         {
             addressIndex = 0;
-            refusal = failure = null;
-            if (target.Addresses.Count == 0) GiveUp(LinkEnd.Unreachable(null));
+            refusal = failure = unreachable = null;
+            round = new List<string>(target.Addresses);
+            askedLastResort = false;
+            if (round.Count == 0) AddLastResort();
+            if (round.Count == 0) GiveUp(LinkEnd.Unreachable(null, target.Who.Peer));
             else Open();
+        }
+
+        /// <summary>Asks once a round, and only when the saved addresses are used up.</summary>
+        void AddLastResort()
+        {
+            if (askedLastResort || target.LastResort == null) return;
+            askedLastResort = true;
+            string address;
+            try { address = target.LastResort(); }
+            catch (Exception) { return; }     // the platform could not say, which is the same as not knowing
+            if (PairingPayload.IsLocalIPv4(address) && !round.Contains(address)) round.Add(address);
         }
 
         void Open()
         {
             State = ConnectorState.Trying;
             var handshake = new LinkHandshake(target.Who, codeKey);
-            var next = new LinkClient(CreateTransport(), target.Addresses[addressIndex], target.Port, handshake,
+            var next = new LinkClient(CreateTransport(), round[addressIndex], target.Port, handshake,
                 deviceName, appVersion);
+            next.LinkMs = linkMs;
             next.Welcomed += welcome =>
             {
                 State = ConnectorState.Linked;
@@ -204,9 +246,11 @@ namespace Hud.Core
                 }
                 // Another PC may have taken over this address, so the others still get a chance.
             }
+            if (end.Kind == LinkEndKind.Unreachable) unreachable = end;
             // "Could not reach" says the least, so it does not replace another reason.
             if (failure == null || end.Kind != LinkEndKind.Unreachable) failure = end;
-            if (++addressIndex < target.Addresses.Count)
+            if (++addressIndex >= round.Count) AddLastResort();
+            if (addressIndex < round.Count)
             {
                 Open();
                 return;
@@ -214,7 +258,11 @@ namespace Hud.Core
 
             // A socket class that hangs looks just like a PC that is off, so the two take turns until one works.
             if (!socketWorks) UsesFallback = !UsesFallback;
-            if (refusal != null || target.Once) GiveUp(refusal ?? failure);
+            // A phone's address is not stable and this refusal came before any proof, so it may be a
+            // stranger's: keep trying, and rather say the phone was not reached than repeat it.
+            if (target.Who.Peer == PeerKind.Phone && !target.Once)
+                WaitAfter(failure.Kind == LinkEndKind.Refused && unreachable != null ? unreachable : failure);
+            else if (refusal != null || target.Once) GiveUp(refusal ?? failure);
             else WaitAfter(failure);
         }
 

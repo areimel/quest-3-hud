@@ -30,6 +30,8 @@ export interface StateOptions {
   /** The PC's clock; the headset's is this plus the skew. */
   now?: (() => number) | undefined;
   deviceId?: string | undefined;
+  /** Link time minus this clock, as measured earlier on a paired PC (12.3). */
+  pcOffsetMs?: number | undefined;
 }
 
 function shiftTimer(timer: Timer, byMs: number): Timer {
@@ -40,7 +42,7 @@ function shiftTimer(timer: Timer, byMs: number): Timer {
 export class HeadsetState {
   readonly deviceId: string;
   readonly pictures = new Map<string, Buffer>();
-  /** PC time minus headset time, measured over the link (1, 7.2). */
+  /** Link time minus headset time, measured over the authority's link (1, 7.2, 12.3). */
   offsetMs = 0;
 
   readonly #documents = new Map<string, Stored>();
@@ -54,6 +56,7 @@ export class HeadsetState {
     const skew = options.clockSkewMs ?? 0;
     this.#clock = () => now() + skew;
     this.deviceId = options.deviceId ?? newDeviceId("hs");
+    this.offsetMs = options.pcOffsetMs ?? 0;
     for (const { id, body } of defaultDocuments()) {
       this.#documents.set(foldCase(id), { id, rev: untouchedRevision(this.deviceId), deleted: false, body });
     }

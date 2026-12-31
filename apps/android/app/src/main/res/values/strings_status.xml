@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_share_title">Share with headset</string>
+    <string name="status_off">Off. Nothing is sent to the headset.</string>
+    <string name="status_not_paired">No headset is paired yet. Use the Pair screen.</string>
+    <string name="status_waiting">Waiting for %1$s.</string>
+    <string name="status_syncing">Connected to %1$s. Syncing.</string>
+    <string name="status_synced">Connected to %1$s. Up to date.</string>
+    <string name="status_last_sync_now">Last sync: just now.</string>
+    <string name="status_last_sync_minutes">Last sync: %1$d min ago.</string>
+    <string name="status_last_sync_hours">Last sync: %1$d h ago.</string>
+    <string name="status_last_sync_days">Last sync: %1$d days ago.</string>
+    <string name="status_rejected_title">The headset refused these documents</string>
+    <string name="status_rejected_item">%1$s: %2$s</string>
+    <string name="status_wifi_warning">Other people on this network could read what is sent, because it is not encrypted. Use your own hotspot when away from home.</string>
+
+    <string name="status_align_title">Align north</string>
+    <string name="status_align_hint">Point the phone where you are looking, then press Align.</string>
+    <string name="status_align_button">Align</string>
+    <string name="status_align_needs_heading">Turn on Compass heading first, so the compass is read.</string>
+    <string name="status_align_busy">Reading the compass…</string>
+    <string name="status_align_sent">Request sent. The headset shows the result.</string>
+    <string name="status_align_not_sent">Not connected. Nothing was sent.</string>
+
+    <string name="status_sensors_title">What this phone shares</string>
+    <string name="status_group_location">Location</string>
+    <string name="status_group_heading">Compass heading</string>
+    <string name="status_group_steps">Steps</string>
+    <string name="status_group_battery">Phone battery</string>
+    <string name="status_group_signal">Phone signal</string>
+    <string name="status_used">Used by the headset</string>
+    <string name="status_not_needed">Not needed now</string>
+    <string name="status_asked_but_off">The headset asks for this. It is off.</string>
+
+    <string name="status_reading_off">Off.</string>
+    <string name="status_reading_none">No reading yet.</string>
+    <string name="status_location_none">No position yet.</string>
+    <string name="status_location_position">%1$.5f, %2$.5f</string>
+    <string name="status_location_accuracy">within %1$d m</string>
+    <string name="status_location_altitude">altitude %1$d m</string>
+    <string name="status_location_speed">%1$.1f km/h</string>
+    <string name="status_location_approximate">Approximate location only.</string>
+    <string name="status_heading_none">No compass reading yet.</string>
+    <string name="status_heading_true">%1$d° from true north</string>
+    <string name="status_heading_magnetic">%1$d° from magnetic north</string>
+    <string name="status_heading_poor">Compass accuracy is low.</string>
+    <string name="status_steps_none">No step count yet.</string>
+    <string name="status_steps_count">%1$d steps</string>
+    <string name="status_steps_since">counted since %1$s</string>
+    <string name="status_battery_none">Battery level unknown.</string>
+    <string name="status_battery_percent">%1$d%%</string>
+    <string name="status_battery_charging">charging</string>
+    <string name="status_signal_unknown">Signal unknown.</string>
+    <string name="status_signal_none">No network</string>
+    <string name="status_signal_wifi">Wi-Fi</string>
+    <string name="status_signal_cell">Mobile network</string>
+    <string name="status_signal_generation">%1$s</string>
+    <string name="status_signal_bars">%1$d of 4 bars</string>
+
+    <string name="status_wifi_location_title">Share location on Wi-Fi networks</string>
+    <string name="status_wifi_location_sentence">Others on this Wi-Fi network could read your location.</string>
+    <string name="status_location_withheld">Location is not being shared: this phone is on a Wi-Fi network, not its own hotspot.</string>
+
+    <string name="status_why_location">The headset shows your position, speed and local weather from this phone\'s location.</string>
+    <string name="status_why_steps">The headset shows your step count, so the app needs to read physical activity.</string>
+    <string name="status_why_notifications">A notification shows that sharing is on and lets you stop it.</string>
+    <string name="status_permission_missing">Permission is needed.</string>
+    <string name="status_permission_blocked">Permission was refused. Allow it in the app settings.</string>
+    <string name="status_allow">Allow</string>
+    <string name="status_open_settings">Open app settings</string>
+    <string name="status_continue">Continue</string>
+    <string name="status_not_now">Not now</string>
+</resources>

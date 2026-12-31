@@ -8,8 +8,8 @@ namespace Hud
 {
     /// <summary>
     /// A compass tape that slides as the head turns, with the bearing under its centre marker (over it
-    /// on the sill). "North" is whatever direction the wearer set, because the headset has no real
-    /// compass. Strip sections only.
+    /// on the sill). The headset has no compass of its own: "north" is the direction the wearer set, or
+    /// with a paired phone the one aligned to its compass or found from walking. Strip sections only.
     /// </summary>
     public sealed class HeadingWidget : WidgetBase
     {
@@ -33,15 +33,33 @@ namespace Hud
 
         // One per bearing, so turning never changes any text and allocates nothing.
         readonly Mark[] marks = new Mark[360 / StepDegrees];
-        TMP_Text bearing, cardinal;
+        PhoneSensorService service;
+        TMP_Text bearing, cardinal, source;    // cardinal and source are null where not shown
+        bool builtAlign, builtCaption;
+        NorthSource shownSource;
         RectTransform tape;
         Camera head;
         float tapeHalfWidth, unitsPerDegree, edge;
         int shownBearing;
         string shownCardinal;
 
+        bool AlignShown { get { return service.IsPresent && State.UsePhoneNorth; } }
+
+        bool CaptionShown
+        {
+            get
+            {
+                var from = service.NorthSource;
+                return AlignShown || from == NorthSource.Aligned || from == NorthSource.Walking;
+            }
+        }
+
         protected override void Build()
         {
+            service = Ctx.Service<PhoneSensorService>();
+            builtAlign = AlignShown;
+            builtCaption = CaptionShown;
+            cardinal = source = null;
             shownBearing = -1;
             shownCardinal = null;
             // Everything is measured from the visor's outer edge: the top, or the bottom on the sill.
@@ -68,8 +86,9 @@ namespace Hud
                 marks[i] = CreateMark(i * StepDegrees, gap, letterWidth, letterHeight);
 
             // As long as the height allows, so that the value row below stays inside.
-            float rowHeight = Mathf.Max(Ui.FontSize(TextStyle.Value) * LineRatio, Ui.Theme.ControlHeight);
-            float reach = Mathf.Clamp(Ctx.ContentSize.y - depth - rowHeight, gap, gap * MarkerScale);
+            float rowHeight = Mathf.Max(ValueHeight, Ui.Theme.ControlHeight);
+            float captionHeight = builtCaption ? letterHeight : 0f;
+            float reach = Mathf.Clamp(Ctx.ContentSize.y - depth - rowHeight - captionHeight, gap, gap * MarkerScale);
             var marker = Ui.Tick(Root, true, reach);
             Ui.SetLive(marker.GetComponent<Image>(), true);
             Place(marker, 0f, depth, new Vector2(marker.sizeDelta.x * MarkerWeight, reach));
@@ -81,31 +100,89 @@ namespace Hud
             BuildValueRow(depth + reach);
         }
 
+        /// <summary>With a caption under it the bearing gives up its spare line height: figures have no descenders.</summary>
+        float ValueHeight
+        {
+            get
+            {
+                float font = Ui.FontSize(TextStyle.Value);
+                return builtCaption ? Mathf.Max(font, Ui.Theme.ControlHeight) : font * LineRatio;
+            }
+        }
+
         void BuildValueRow(float depth)
         {
             float gap = Ui.Theme.Gap;
             var button = Ui.Button(Root, "Set north", SetNorth);
-            var size = global::Hud.Ui.Layout(button);
-            float valueHeight = Ui.FontSize(TextStyle.Value) * LineRatio;
-            float rowHeight = Mathf.Max(valueHeight, size.preferredHeight);
-
-            var buttonRect = (RectTransform)button.transform;
-            buttonRect.anchorMin = buttonRect.anchorMax = buttonRect.pivot = new Vector2(1f, edge);
-            buttonRect.sizeDelta = new Vector2(size.preferredWidth, size.preferredHeight);
-            buttonRect.anchoredPosition = new Vector2(0f, FromEdge(depth + (rowHeight - size.preferredHeight) * 0.5f));
+            float buttonHeight = global::Hud.Ui.Layout(button).preferredHeight;
+            float valueHeight = ValueHeight;
+            float rowHeight = Mathf.Max(valueHeight, buttonHeight);
+            float buttonDepth = depth + (rowHeight - buttonHeight) * 0.5f;
+            PlaceButton(button, 1f, buttonDepth);
 
             bearing = Ui.Label(Root, NoBearing, TextStyle.Value, TextAlignmentOptions.Center);
+            bearing.name = "Value bearing";
             // Sized by hand, so the kit's ellipsis would hide the whole value in a font with tall lines.
             bearing.overflowMode = TextOverflowModes.Overflow;
             float valueWidth = bearing.GetPreferredValues("000\u00B0").x;
             float valueDepth = depth + (rowHeight - valueHeight) * 0.5f;
             Place(bearing.rectTransform, 0f, valueDepth, new Vector2(valueWidth + gap, valueHeight));
 
+            float alignWidth = 0f;
+            if (builtAlign)
+            {
+                var align = Ui.Button(Root, "Align", () => service.Align());
+                alignWidth = global::Hud.Ui.Layout(align).preferredWidth;
+                PlaceButton(align, 0f, buttonDepth);
+            }
+
             // Before the value, so the button keeps the whole far end of the row.
-            cardinal = Ui.Label(Root, "", TextStyle.Small, TextAlignmentOptions.Right);
-            float captionWidth = cardinal.GetPreferredValues("NW").x + gap;
-            Place(cardinal.rectTransform, -(valueWidth + captionWidth) * 0.5f - gap, valueDepth,
-                new Vector2(captionWidth, valueHeight));
+            var letters = Ui.Label(Root, "", TextStyle.Small, TextAlignmentOptions.Right);
+            float captionWidth = letters.GetPreferredValues("NW").x + gap;
+            // How far the letters' outer side is from the centre; Align takes the near end of the row.
+            float lettersReach = valueWidth * 0.5f + gap + captionWidth;
+            if (builtAlign && alignWidth + lettersReach > Ctx.ContentSize.x * 0.5f)
+                global::Hud.Ui.Remove(letters.transform);
+            else
+            {
+                cardinal = letters;
+                Place(cardinal.rectTransform, -(valueWidth + captionWidth) * 0.5f - gap, valueDepth,
+                    new Vector2(captionWidth, valueHeight));
+            }
+
+            if (builtCaption) BuildSource(valueDepth + valueHeight);
+        }
+
+        void PlaceButton(Button button, float side, float depth)
+        {
+            var size = global::Hud.Ui.Layout(button);
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(side, edge);
+            rect.sizeDelta = new Vector2(size.preferredWidth, size.preferredHeight);
+            rect.anchoredPosition = new Vector2(0f, FromEdge(depth));
+        }
+
+        /// <summary>Where north came from, under the bearing.</summary>
+        void BuildSource(float depth)
+        {
+            shownSource = service.NorthSource;
+            source = Ui.Label(Root, Describe(shownSource), TextStyle.Small, TextAlignmentOptions.Center);
+            source.name = "Source";
+            source.overflowMode = TextOverflowModes.Overflow;
+            Place(source.rectTransform, 0f, depth,
+                new Vector2(Ctx.ContentSize.x, Ui.FontSize(TextStyle.Small) * LineRatio));
+        }
+
+        string Describe(NorthSource from)
+        {
+            switch (from)
+            {
+                case NorthSource.ByHand: return "North set by hand";
+                case NorthSource.Aligned: return "North from phone";
+                case NorthSource.Walking: return "North from walking";
+                // A north set by hand in an earlier session is still the one drawn.
+                default: return State.NorthYawDegrees != 0f ? "North set by hand" : "North not set";
+            }
         }
 
         Mark CreateMark(int degrees, float tickLength, float letterWidth, float letterHeight)
@@ -153,7 +230,7 @@ namespace Hud
                 return;
             }
 
-            float heading = HeadingMath.Heading(HeadPose.Yaw(head.transform), State.NorthYawDegrees);
+            float heading = HeadingMath.Heading(HeadPose.Yaw(head.transform), service.NorthYawDegrees);
             DrawTape(heading);
 
             // Rounded the same way FormatBearing does it, so the string is only built on a change.
@@ -165,10 +242,20 @@ namespace Hud
             }
 
             string point = HeadingMath.Cardinal(heading);
-            if (point != shownCardinal)
+            if (cardinal != null && point != shownCardinal)
             {
                 shownCardinal = point;
                 cardinal.text = point;
+            }
+        }
+
+        public override void Tick(HudTime now)
+        {
+            if (builtAlign != AlignShown || builtCaption != CaptionShown) Rebuild();
+            else if (source != null && shownSource != service.NorthSource)
+            {
+                shownSource = service.NorthSource;
+                source.text = Describe(shownSource);
             }
         }
 
@@ -184,7 +271,7 @@ namespace Hud
             shownBearing = -1;
             shownCardinal = null;
             bearing.text = NoBearing;
-            cardinal.text = "";
+            if (cardinal != null) cardinal.text = "";
             for (int i = 0; i < marks.Length; i++) marks[i].Root.SetActive(false);
         }
 
@@ -206,11 +293,6 @@ namespace Hud
             }
         }
 
-        void SetNorth()
-        {
-            if (!FindHead()) return;
-            State.NorthYawDegrees = HeadPose.Yaw(head.transform);
-            Ctx.SaveState();
-        }
+        void SetNorth() { service.SetNorthByHand(); }
     }
 }

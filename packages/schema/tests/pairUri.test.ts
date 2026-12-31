@@ -102,6 +102,43 @@ describe("buildPairUri", () => {
   });
 });
 
+describe("phone pairing", () => {
+  interface PhoneCase {
+    name: string;
+    uri: string;
+    expected: { ok: boolean; reason?: string; value?: Record<string, unknown> };
+  }
+  const cases = vectors.phonePairingUris as PhoneCase[];
+  const phone: PairOffer = {
+    ...offer,
+    kind: "phone",
+    pcId: "ph_8899aabbccddeeff",
+    addresses: ["192.168.43.1"],
+    pcName: "Pixel 9",
+  };
+
+  it.each(cases)("$name", ({ uri, expected }) => {
+    const result = parsePairUri(uri);
+    if (!result.ok) return expect(result).toEqual(expected);
+    const { secret, ...value } = result.value;
+    expect({ ok: true, value: { ...value, secretHex: Buffer.from(secret).toString("hex") } }).toEqual(expected);
+  });
+
+  it("writes the documented payloads", () => {
+    expect(buildPairUri(phone)).toBe(cases[0]!.uri);
+    expect(buildPairUri({ ...phone, addresses: longest.addresses, port: longest.port, pcName: "N".repeat(64) })).toBe(cases[1]!.uri);
+  });
+
+  it("gives a PC's offer the kind pc", () => {
+    expect(parsed(buildPairUri({ ...offer, kind: "pc" }))).toMatchObject({ kind: "pc" });
+    expect(buildPairUri({ ...offer, kind: "pc" })).toBe(buildPairUri(offer));
+  });
+
+  it.each<Partial<PairOffer>>([{ kind: "pc" }, { pcId: offer.pcId }])("refuses an id of the other kind %#", (change) => {
+    expect(() => buildPairUri({ ...phone, ...change })).toThrow("invalid pairing offer");
+  });
+});
+
 describe("isLocalHost", () => {
   it.each([
     "10.0.0.0", "10.255.255.255", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1",

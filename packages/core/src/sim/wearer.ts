@@ -3,6 +3,7 @@
 import type { NoteList } from "@quest3hud/schema/documents/notes";
 import type { Prefs } from "@quest3hud/schema/documents/prefs";
 import type { Profile } from "@quest3hud/schema/documents/profile";
+import type { Weather } from "@quest3hud/schema/documents/weather";
 
 import * as edits from "./edits.ts";
 import type { NewScan } from "./edits.ts";
@@ -45,6 +46,10 @@ export abstract class WearerEdits {
 
   setPrefs(change: Partial<Prefs>): boolean {
     return this.publish(edits.setPrefs(this.state, change));
+  }
+
+  setWeather(change: Partial<Weather>): boolean {
+    return this.publish(edits.setWeather(this.state, change));
   }
 
   timerStart(): boolean {

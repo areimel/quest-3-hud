@@ -10,9 +10,9 @@ namespace Hud
         /// <summary>state.json was missing or unreadable when the app started.</summary>
         bool StateWasLost { get; }
         /// <summary>Null when there is no usable pairing.</summary>
-        PairingRecord LoadPairing();
-        bool SavePairing(PairingRecord record);
-        bool DeletePairing();
+        PairingRecord LoadPairing(PeerKind kind);
+        bool SavePairing(PeerKind kind, PairingRecord record);
+        bool DeletePairing(PeerKind kind);
         /// <summary><paramref name="index"/> is never null, and normalised.</summary>
         StoredIndex LoadIndex(out SyncIndex index);
         bool SaveIndex(SyncIndex index);
@@ -27,18 +27,23 @@ namespace Hud
         public ILinkFiles Files;
         /// <summary>True for the platform's socket, false for the plain TCP one.</summary>
         public Func<bool, ILinkTransport> CreateTransport;
+        /// <summary>The network's gateway, or null: where a phone on its own hotspot is. May be null.</summary>
+        public Func<string> Gateway;
 
         public static LinkParts Create()
         {
-            return new LinkParts { Files = new StoredFiles(), CreateTransport = LinkTransports.Create };
+            return new LinkParts
+            {
+                Files = new StoredFiles(), CreateTransport = LinkTransports.Create, Gateway = NetworkGateway.Read
+            };
         }
 
         sealed class StoredFiles : ILinkFiles
         {
             public bool StateWasLost { get { return HudStorage.StateWasLost; } }
-            public PairingRecord LoadPairing() { return HudStorage.LoadPairing(); }
-            public bool SavePairing(PairingRecord record) { return HudStorage.SavePairing(record); }
-            public bool DeletePairing() { return HudStorage.DeletePairing(); }
+            public PairingRecord LoadPairing(PeerKind kind) { return HudStorage.LoadPairing(kind); }
+            public bool SavePairing(PeerKind kind, PairingRecord record) { return HudStorage.SavePairing(kind, record); }
+            public bool DeletePairing(PeerKind kind) { return HudStorage.DeletePairing(kind); }
             public StoredIndex LoadIndex(out SyncIndex index) { return HudStorage.LoadSyncIndex(out index); }
             public bool SaveIndex(SyncIndex index) { return HudStorage.SaveSyncIndex(index); }
             public Dictionary<string, ScanPictureInfo> LoadLacking() { return HudStorage.LoadLackingPictures(); }

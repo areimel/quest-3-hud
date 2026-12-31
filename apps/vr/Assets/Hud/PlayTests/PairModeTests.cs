@@ -20,7 +20,7 @@ namespace Hud.PlayTests
     /// Pair mode in the real scene, with the real QR decoder, a fake camera showing a code and a fake
     /// link: nothing is written and nothing connects. Every test ends in Standard mode.
     /// </summary>
-    public sealed class PairModeTests
+    public sealed partial class PairModeTests
     {
         const string ShotFolder = "Logs/shots";
         const string HudCode =
@@ -45,7 +45,7 @@ namespace Hud.PlayTests
                 Feed = new QrFeed(code);
             }
 
-            public PairMode CreateMode(string previousId)
+            public PairMode CreateMode(string previousId, PeerKind peer = PeerKind.Pc)
             {
                 var decoder = new QrDecoder();
                 return new PairMode(previousId, (app, idle) => new PairSources
@@ -59,7 +59,7 @@ namespace Hud.PlayTests
                     Pair = text => Paired.Add(text),
                     Status = () => Status,
                     Abort = () => Aborted++
-                });
+                }, peer);
             }
         }
 

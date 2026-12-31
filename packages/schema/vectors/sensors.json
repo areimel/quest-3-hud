@@ -1,0 +1,1062 @@
+{
+  "description": "Sensor messages of docs/companion/protocol.md section 12, run by TypeScript, C# and Kotlin. 'expected' is the message without unknown fields, unknown groups and nulls. A message under 'invalid' is dropped and the link stays open. The first case of data.valid is also what the phone server's scripted sensor source sends in the cross-language test, with its own atMs, fixMs and sinceMs.",
+  "sub": {
+    "valid": [
+      {
+        "name": "every group",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "location",
+            "heading",
+            "steps",
+            "battery",
+            "signal"
+          ],
+          "locationRate": "live"
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": [
+            "location",
+            "heading",
+            "steps",
+            "battery",
+            "signal"
+          ],
+          "locationRate": "live"
+        }
+      },
+      {
+        "name": "no rate means live",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ]
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ]
+        }
+      },
+      {
+        "name": "slow location for weather",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ],
+          "locationRate": "slow"
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ],
+          "locationRate": "slow"
+        }
+      },
+      {
+        "name": "an empty list stops the feed",
+        "message": {
+          "type": "sensors.sub",
+          "groups": []
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": []
+        }
+      },
+      {
+        "name": "a rate without location has no effect",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "steps"
+          ],
+          "locationRate": "slow"
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": [
+            "steps"
+          ],
+          "locationRate": "slow"
+        }
+      },
+      {
+        "name": "unknown and repeated groups are ignored",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "battery",
+            "environment",
+            "battery"
+          ]
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": [
+            "battery"
+          ]
+        }
+      },
+      {
+        "name": "null is absent",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ],
+          "locationRate": null
+        },
+        "expected": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ]
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "no groups",
+        "message": {
+          "type": "sensors.sub"
+        }
+      },
+      {
+        "name": "groups is text",
+        "message": {
+          "type": "sensors.sub",
+          "groups": "location"
+        }
+      },
+      {
+        "name": "a group is a number",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "location",
+            1
+          ]
+        }
+      },
+      {
+        "name": "an unknown rate",
+        "message": {
+          "type": "sensors.sub",
+          "groups": [
+            "location"
+          ],
+          "locationRate": "fast"
+        }
+      }
+    ]
+  },
+  "data": {
+    "valid": [
+      {
+        "name": "every group and field",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "no groups",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000
+        }
+      },
+      {
+        "name": "an empty group means its values are unknown",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {}
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {}
+        }
+      },
+      {
+        "name": "position only",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 0,
+            "lon": 0
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 0,
+            "lon": 0
+          }
+        }
+      },
+      {
+        "name": "speed without a position",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "speedMps": 0
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "speedMps": 0
+          }
+        }
+      },
+      {
+        "name": "lowest values",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": -90,
+            "lon": -180,
+            "accuracyM": 0,
+            "altitudeM": -1000,
+            "speedMps": 0,
+            "courseDeg": 0,
+            "fixMs": 0
+          },
+          "heading": {
+            "magneticDeg": 0,
+            "trueDeg": 0,
+            "accuracy": "low"
+          },
+          "steps": {
+            "today": 0,
+            "sinceMs": 0
+          },
+          "battery": {
+            "percent": 0,
+            "charging": true
+          },
+          "signal": {
+            "network": "none",
+            "bars": 0
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": -90,
+            "lon": -180,
+            "accuracyM": 0,
+            "altitudeM": -1000,
+            "speedMps": 0,
+            "courseDeg": 0,
+            "fixMs": 0
+          },
+          "heading": {
+            "magneticDeg": 0,
+            "trueDeg": 0,
+            "accuracy": "low"
+          },
+          "steps": {
+            "today": 0,
+            "sinceMs": 0
+          },
+          "battery": {
+            "percent": 0,
+            "charging": true
+          },
+          "signal": {
+            "network": "none",
+            "bars": 0
+          }
+        }
+      },
+      {
+        "name": "highest values",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 90,
+            "lon": 180,
+            "accuracyM": 100000,
+            "altitudeM": 20000,
+            "speedMps": 500,
+            "courseDeg": 360
+          },
+          "heading": {
+            "magneticDeg": 360,
+            "trueDeg": 360,
+            "accuracy": "medium"
+          },
+          "steps": {
+            "today": 1000000
+          },
+          "battery": {
+            "percent": 100
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "2g",
+            "bars": 4
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 90,
+            "lon": 180,
+            "accuracyM": 100000,
+            "altitudeM": 20000,
+            "speedMps": 500,
+            "courseDeg": 360
+          },
+          "heading": {
+            "magneticDeg": 360,
+            "trueDeg": 360,
+            "accuracy": "medium"
+          },
+          "steps": {
+            "today": 1000000
+          },
+          "battery": {
+            "percent": 100
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "2g",
+            "bars": 4
+          }
+        }
+      },
+      {
+        "name": "Wi-Fi has no generation",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "network": "wifi",
+            "bars": 2
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "network": "wifi",
+            "bars": 2
+          }
+        }
+      },
+      {
+        "name": "unknown fields and groups are ignored",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "battery": {
+            "percent": 50,
+            "volts": 3.9
+          },
+          "environment": {
+            "lux": 120
+          },
+          "note": "x"
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "battery": {
+            "percent": 50
+          }
+        }
+      },
+      {
+        "name": "null is absent",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": null,
+          "heading": {
+            "magneticDeg": 12.5,
+            "trueDeg": null
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "heading": {
+            "magneticDeg": 12.5
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "no version",
+        "message": {
+          "type": "sensors.data",
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "a version this build does not know",
+        "message": {
+          "type": "sensors.data",
+          "v": 2,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "the version as text",
+        "message": {
+          "type": "sensors.data",
+          "v": "1",
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "no time",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "negative time",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": -1,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "time as text",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": "now",
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": 81,
+            "charging": false
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      },
+      {
+        "name": "a group is a list",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": [
+            1,
+            2
+          ]
+        }
+      },
+      {
+        "name": "a group is a number",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "steps": 5
+        }
+      },
+      {
+        "name": "latitude too high",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 90.01,
+            "lon": 0
+          }
+        }
+      },
+      {
+        "name": "longitude too low",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 0,
+            "lon": -180.01
+          }
+        }
+      },
+      {
+        "name": "latitude without longitude",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 10
+          }
+        }
+      },
+      {
+        "name": "longitude without latitude",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lon": 10
+          }
+        }
+      },
+      {
+        "name": "latitude as text",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": "10",
+            "lon": 0
+          }
+        }
+      },
+      {
+        "name": "negative accuracy",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "accuracyM": -1
+          }
+        }
+      },
+      {
+        "name": "altitude too high",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "altitudeM": 20001
+          }
+        }
+      },
+      {
+        "name": "negative speed",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "speedMps": -0.1
+          }
+        }
+      },
+      {
+        "name": "speed too high",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "speedMps": 500.1
+          }
+        }
+      },
+      {
+        "name": "course over 360",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "courseDeg": 360.5
+          }
+        }
+      },
+      {
+        "name": "fractional fix time",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "fixMs": 1.5
+          }
+        }
+      },
+      {
+        "name": "negative heading",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "heading": {
+            "magneticDeg": -1
+          }
+        }
+      },
+      {
+        "name": "heading over 360",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "heading": {
+            "trueDeg": 361
+          }
+        }
+      },
+      {
+        "name": "accuracy in another casing",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "heading": {
+            "accuracy": "High"
+          }
+        }
+      },
+      {
+        "name": "negative steps",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "steps": {
+            "today": -1
+          }
+        }
+      },
+      {
+        "name": "fractional steps",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "steps": {
+            "today": 1.5
+          }
+        }
+      },
+      {
+        "name": "too many steps",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "steps": {
+            "today": 1000001
+          }
+        }
+      },
+      {
+        "name": "battery over 100",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "battery": {
+            "percent": 101
+          }
+        }
+      },
+      {
+        "name": "fractional battery",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "battery": {
+            "percent": 50.5
+          }
+        }
+      },
+      {
+        "name": "charging as text",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "battery": {
+            "charging": "yes"
+          }
+        }
+      },
+      {
+        "name": "five bars",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "bars": 5
+          }
+        }
+      },
+      {
+        "name": "an unknown network",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "network": "wlan"
+          }
+        }
+      },
+      {
+        "name": "an unknown generation",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "network": "cell",
+            "generation": "6g"
+          }
+        }
+      },
+      {
+        "name": "one bad field drops the good groups too",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "location": {
+            "lat": 53.79648,
+            "lon": -1.54785,
+            "accuracyM": 4.5,
+            "altitudeM": 63.2,
+            "speedMps": 1.4,
+            "courseDeg": 271.5,
+            "fixMs": 1798675199600
+          },
+          "heading": {
+            "magneticDeg": 268.25,
+            "trueDeg": 267.5,
+            "accuracy": "high"
+          },
+          "steps": {
+            "today": 4210,
+            "sinceMs": 1798639200000
+          },
+          "battery": {
+            "percent": -1
+          },
+          "signal": {
+            "network": "cell",
+            "generation": "5g",
+            "bars": 3
+          }
+        }
+      }
+    ]
+  },
+  "align": {
+    "valid": [
+      {
+        "name": "align",
+        "message": {
+          "type": "sensors.align",
+          "atMs": 1798675200000
+        },
+        "expected": {
+          "type": "sensors.align",
+          "atMs": 1798675200000
+        }
+      },
+      {
+        "name": "unknown fields are ignored",
+        "message": {
+          "type": "sensors.align",
+          "atMs": 1798675200000,
+          "by": "button"
+        },
+        "expected": {
+          "type": "sensors.align",
+          "atMs": 1798675200000
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "no time",
+        "message": {
+          "type": "sensors.align"
+        }
+      },
+      {
+        "name": "negative time",
+        "message": {
+          "type": "sensors.align",
+          "atMs": -1
+        }
+      },
+      {
+        "name": "time as text",
+        "message": {
+          "type": "sensors.align",
+          "atMs": "now"
+        }
+      }
+    ]
+  }
+}

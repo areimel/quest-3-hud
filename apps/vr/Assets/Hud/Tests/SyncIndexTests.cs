@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Hud.Core;
 using NUnit.Framework;
@@ -14,6 +15,31 @@ namespace Hud.Tests
             var index = new SyncIndex();
             index.Normalise();
             return index;
+        }
+
+        [Test]
+        public void APhonesRevisionIsAccepted()
+        {
+            Assert.AreEqual(IncomingDecision.Apply,
+                NewIndex().Classify("timer", new Revision(1, "ph_ffeeddccbbaa9988"), 900));
+        }
+
+        [Test]
+        public void IdsThatAreNotIncludedAreNeitherListedRepairedNorSent()
+        {
+            SyncIndex index = NewIndex();
+            const long now = 1798675200000, far = now + 3600000;
+            index.Accept("scan/a1", new Revision(far, Headset), false, "a");
+            index.Accept("scan/old", new Revision(1, Headset), true, "");
+            index.Accept("timer", new Revision(far, Headset), false, "b");
+            Predicate<string> noScans = id => !id.StartsWith("scan/", StringComparison.Ordinal);
+            var nothing = new Dictionary<string, Revision>();
+
+            CollectionAssert.AreEqual(new[] { "timer" }, index.Manifest(now, noScans).Keys);
+            Assert.IsNull(index.Find("scan/old"), "old tombstones go whether listed or not");
+            Assert.AreEqual(1, index.RepairFuture(nothing, now, Headset, noScans));
+            Assert.AreEqual(far, index.Find("scan/a1").Rev.T);
+            CollectionAssert.AreEqual(new[] { "timer" }, index.Missing(nothing, noScans));
         }
 
         [Test]

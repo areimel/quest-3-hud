@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timer_reset">Reset</string>
+    <string name="timer_dismiss">Dismiss</string>
+    <string name="timer_mode">Mode</string>
+    <string name="timer_mode_countdown">Countdown</string>
+    <string name="timer_mode_stopwatch">Stopwatch</string>
+    <string name="timer_mode_pomodoro">Pomodoro</string>
+    <string name="timer_length">Length</string>
+    <string name="timer_length_locked">Reset the timer to change its length.</string>
+    <string name="timer_own_length">Own length, such as 5m or 25:00</string>
+    <string name="timer_own_hint">A number alone means seconds.</string>
+    <string name="timer_set">Set</string>
+</resources>

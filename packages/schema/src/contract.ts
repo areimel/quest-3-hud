@@ -18,7 +18,8 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const MESSAGE_TYPES = [
   "hello", "challenge", "auth", "welcome", "ping", "pong", "sync.manifest", "sync.docs",
-  "sync.done", "sync.reject", "sync.ack", "pictures.want", "unpair", "error",
+  "sync.done", "sync.reject", "sync.ack", "pictures.want", "unpair", "error", "sensors.sub",
+  "sensors.data", "sensors.align",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
@@ -37,6 +38,26 @@ export const REJECT_CODES = [
 export type RejectCode = (typeof REJECT_CODES)[number];
 
 export const CLOSE_CODES = raw.protocol.closeCodes;
+
+/** The two kinds of server a headset pairs with (section 12). */
+export const PEER_KINDS = ["pc", "phone"] as const;
+export type PeerKind = (typeof PEER_KINDS)[number];
+/** The document kinds a phone holds (12.2). */
+export const PHONE_DOCUMENT_KINDS = ["profile", "notes", "timer", "weather", "prefs"] as const satisfies readonly DocumentKind[];
+export const SENSOR_GROUPS = ["location", "heading", "steps", "battery", "signal"] as const;
+export type SensorGroup = (typeof SENSOR_GROUPS)[number];
+export const LOCATION_RATES = ["live", "slow"] as const;
+export type LocationRate = (typeof LOCATION_RATES)[number];
+export const COMPASS_ACCURACIES = ["low", "medium", "high"] as const;
+export type CompassAccuracy = (typeof COMPASS_ACCURACIES)[number];
+export const PHONE_NETWORKS = ["none", "wifi", "cell"] as const;
+export type PhoneNetwork = (typeof PHONE_NETWORKS)[number];
+export const PHONE_GENERATIONS = ["2g", "3g", "4g", "5g"] as const;
+export type PhoneGeneration = (typeof PHONE_GENERATIONS)[number];
+/** Operations the Android app offers, by their names in `packages/core`. */
+export const phoneOps: readonly string[] = raw.phoneOps;
+/** Ranges and values of the fields of `sensors.data`, by group. */
+export const sensorFields = raw.sensorFields;
 
 export const TIMER_MODES = ["Countdown", "Stopwatch", "Pomodoro"] as const;
 export const POMODORO_PHASES = ["Work", "Break"] as const;
@@ -80,7 +101,10 @@ export const SLOT_SIZE = raw.flagEnums.SlotSize;
 export const SLOT_FORMS = ["Corner", "Edge", "Strip"] as const;
 export type SlotForm = (typeof SLOT_FORMS)[number];
 
-export const WIDGET_IDS = ["clock", "timers", "battery", "notes", "weather", "heading", "resources"] as const;
+export const WIDGET_IDS = [
+  "clock", "timers", "battery", "notes", "weather", "heading", "resources", "location",
+  "motion", "phone",
+] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
 export interface Size {
