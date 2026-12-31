@@ -25,12 +25,12 @@ GREY = 114
 
 def main():
     parser = argparse.ArgumentParser()
-    for name in ("work", "labels", "photo", "model-out", "reference-out"):
+    for name in ("work", "weights", "labels", "photo", "model-out", "reference-out"):
         parser.add_argument("--" + name, required=True)
     args = parser.parse_args()
 
     os.chdir(args.work)  # the weights and the export land here, not in the repository
-    model = YOLO("yolo11n.pt")
+    model = YOLO(args.weights)  # checked against a pinned SHA-256 by the calling script
     with open(args.labels, encoding="utf-8") as file:
         labels = [line.strip() for line in file.read().splitlines()]
     names = [model.names[i] for i in range(len(model.names))]

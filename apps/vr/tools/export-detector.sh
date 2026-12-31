@@ -18,6 +18,10 @@ ONNXRUNTIME="1.32.0"
 ONNXSLIM="0.1.101"
 PYTHON="${PYTHON:-python3.12}"
 
+# The weights are a pickle, which runs code when loaded, so only this exact file is ever loaded.
+WEIGHTS_URL="https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt"
+WEIGHTS_SHA256="0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+
 WORK="${XDG_CACHE_HOME:-$HOME/.cache}/hud-detector-export"
 VENV="$WORK/venv"
 mkdir -p "$WORK"
@@ -31,9 +35,15 @@ fi
 "$VENV/bin/pip" install --quiet "ultralytics==$ULTRALYTICS" "onnx==$ONNX" \
   "onnxruntime==$ONNXRUNTIME" "onnxslim==$ONNXSLIM"
 
+WEIGHTS="$WORK/yolo11n.pt"
+[ -f "$WEIGHTS" ] || curl --fail --location --silent --show-error -o "$WEIGHTS" "$WEIGHTS_URL"
+# Checked on every run, a cached file included, before Python opens it.
+echo "$WEIGHTS_SHA256  $WEIGHTS" | sha256sum --check --quiet
+
 SCAN="$PWD/Assets/Hud/Resources/hud/scan"
 YOLO_CONFIG_DIR="$WORK/config" "$VENV/bin/python" -I tools/export_detector.py \
   --work "$WORK" \
+  --weights "$WEIGHTS" \
   --labels "$SCAN/labels.txt" \
   --photo "$SCAN/test-photo.jpg" \
   --model-out "$SCAN/detector-yolo11n.onnx" \
