@@ -198,10 +198,20 @@ namespace Hud
             }
             currentBody = Ui.Stretch(Ui.Node(zone, "Alert"));
             var column = ui.Column(ui.Dialog(currentBody), Ui.Spacing, TextAnchor.MiddleCenter);
-            ui.Label(column, current.Value.Title, TextStyle.Title, TextAlignmentOptions.Center, ui.Alert);
+            DrawTitle(ui, column, current.Value.Title);
             var text = ui.Label(column, current.Value.Text, TextStyle.Hero, TextAlignmentOptions.Center);
             text.textWrappingMode = TextWrappingModes.Normal;
             AnimateOnset(Time.unscaledTime - currentSince);
+        }
+
+        /// <summary>The title on a faint strip of the theme's pattern, which adds no height.</summary>
+        static void DrawTitle(Ui ui, RectTransform column, string title)
+        {
+            var strip = ui.Column(column, 0f);
+            var tint = ui.Alert;
+            tint.a = ui.Theme.PatternOpacity;
+            ui.Pattern(strip, ui.Theme.PanelPattern, tint);
+            ui.Label(strip, title, TextStyle.Title, TextAlignmentOptions.Center, ui.Alert);
         }
 
         void DrawLine()

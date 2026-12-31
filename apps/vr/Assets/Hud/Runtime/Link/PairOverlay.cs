@@ -8,7 +8,7 @@ namespace Hud
     public enum PairState { Starting, Looking, Connecting, NotHudCode, Failed, CameraUnavailable }
 
     /// <summary>
-    /// Pair mode's drawing: a bracketed frame with a status above it on the tool layer, and a Cancel
+    /// Pair mode's drawing: a bracketed and marked frame with a status above it on the tool layer, and a Cancel
     /// plate on the tool panel. It owns one node on each and destroys only those.
     /// </summary>
     public sealed class PairOverlay
@@ -79,11 +79,13 @@ namespace Hud
         {
             var frame = Ui.Node(root, "Code frame");
             frame.sizeDelta = new Vector2(FrameSide, FrameSide);
-            float arm = ui.Theme.ControlHeight * BracketShare;
-            ui.Bracket(frame, Corner.TopLeft, arm);
-            ui.Bracket(frame, Corner.TopRight, arm);
-            ui.Bracket(frame, Corner.BottomLeft, arm);
-            ui.Bracket(frame, Corner.BottomRight, arm);
+            ui.Brackets(frame, ui.Theme.ControlHeight * BracketShare);
+            // A registration mark in the middle of each side, as on a scan's lock.
+            for (int side = 0; side <= 1; side++)
+            {
+                var mark = ui.Cross(frame).rectTransform;
+                mark.anchorMin = mark.anchorMax = new Vector2(side, 0.5f);
+            }
 
             brackets = frame.GetComponentsInChildren<Image>(true);
             bracketColors = new Color[brackets.Length];

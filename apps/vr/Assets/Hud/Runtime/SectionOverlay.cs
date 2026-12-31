@@ -7,7 +7,8 @@ namespace Hud
 {
     /// <summary>
     /// What edit mode draws over one section: corner brackets, the section's name and the controls for
-    /// the current state. There is no plate, so the widgets underneath stay visible. It only shows
+    /// the current state. The brackets are live on the section being worked on, and a section that can
+    /// take the moving group has a faint checker. There is no plate, so the widgets underneath stay visible. It only shows
     /// state and passes presses on; <see cref="EditMode"/> holds the state and makes the changes.
     /// </summary>
     public sealed class SectionOverlay
@@ -53,8 +54,7 @@ namespace Hud
             Ui.Clear(Canvas);
             ui = app.Ui;
 
-            float arm = ui.Theme.ControlHeight * BracketShare;
-            foreach (Corner corner in Enum.GetValues(typeof(Corner))) ui.Bracket(Canvas, corner, arm);
+            ui.Brackets(Canvas, ui.Theme.ControlHeight * BracketShare, IsWorkedOn);
 
             float gap = ui.Theme.Gap;
             var content = Ui.Stretch(Ui.Node(Canvas, "Content"), Ui.Padding, gap, Ui.Padding, gap);
@@ -81,7 +81,8 @@ namespace Hud
 
         void DrawName()
         {
-            ui.Label(rows.NewRow(), SectionName(spec.Id), TextStyle.Small);
+            ui.Label(rows.NewRow(), SectionName(spec.Id), TextStyle.Title,
+                color: IsWorkedOn ? ui.LiveColor : (Color?)null);
         }
 
         /// <summary>
@@ -157,7 +158,15 @@ namespace Hud
                 rows.Put("Join " + GroupName(group), () => edit.Join(id), false, stacked);
                 any = true;
             }
-            if (!any) ui.Label(rows.Row, ShortReason(move.Reason), TextStyle.Small);
+            if (any) MarkTarget(); else ui.Label(rows.Row, ShortReason(move.Reason), TextStyle.Small);
+        }
+
+        /// <summary>A faint fill behind everything, so that the places a group can go stand out.</summary>
+        void MarkTarget()
+        {
+            var tint = ui.Primary;
+            tint.a = ui.Theme.PatternOpacity;
+            ui.Pattern(Canvas, PatternKind.Checker, tint);
         }
 
         /// <summary>One choice to a row where the section is tall enough, otherwise side by side.</summary>
@@ -186,6 +195,9 @@ namespace Hud
         }
 
         // ---- Wording ---------------------------------------------------------------------
+
+        /// <summary>Whether the selected group, or the widget being added, belongs to this section.</summary>
+        bool IsWorkedOn { get { return IsHere(edit.Selected) || edit.AddingTo == spec.Id; } }
 
         bool IsHere(WidgetGroup group)
         {

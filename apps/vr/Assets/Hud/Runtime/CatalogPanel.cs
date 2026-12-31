@@ -14,6 +14,10 @@ namespace Hud
         const float Width = HudRig.ToolPanelSize, MaxHeight = HudRig.ToolPanelSize;
         const float Inner = Width - 2f * Ui.Padding;
         const int MaxRows = 4;
+        /// <summary>Arm of the brackets round an entry's picture, as a share of a control's height.</summary>
+        const float PictureArm = 0.3f;
+        /// <summary>Room at the left of a list row, in theme gaps, clear of the button's side tab.</summary>
+        const float TabClearance = 1.5f;
 
         readonly HudApp app;
 
@@ -69,35 +73,36 @@ namespace Hud
             Ui.Clear(root);
 
             float gap = ui.Theme.Gap, rowSize = 2f * ui.Theme.RowHeight;
-            float chrome = 2f * Ui.Padding + ui.Theme.RowHeight + ui.Theme.ControlHeight + 2f * gap;
+            float chrome = ui.DialogChrome + ui.Theme.ControlHeight + gap;
             int rows = Mathf.Clamp(Mathf.FloorToInt((MaxHeight - chrome + gap) / (rowSize + gap)), 1, MaxRows);
             float listHeight = rows * rowSize + (rows - 1) * gap;
             root.sizeDelta = new Vector2(Width, chrome + listHeight);
-
-            var column = ui.Column(ui.Dialog(root), gap);
-            var header = FixedRow(ui, column, ui.Theme.RowHeight);
-            var body = ui.Column(column, gap);
-            Ui.Layout(body, height: listHeight, flexHeight: 0f);
-            var footer = FixedRow(ui, column, ui.Theme.ControlHeight);
 
             ScanEntry entry = openId != null ? catalog.Find(openId) : null;
             if (entry == null)
             {
                 openId = null;
                 armed = false;
-                DrawList(ui, header, body, footer, rowSize, listHeight);
             }
-            else DrawEntry(ui, header, body, footer, entry, listHeight);
+            var dialog = entry == null
+                ? ui.Dialog(root, "Catalog", catalog.Entries.Count + " saved")
+                : ui.Dialog(root, entry.Title, ScanFormat.Facts(
+                    ScanFormat.Confidence(entry.Confidence), ScanFormat.Distance(entry.DistanceMetres)));
+
+            var column = ui.Column(dialog.Content, gap);
+            var body = ui.Column(column, gap);
+            Ui.Layout(body, height: listHeight, flexHeight: 0f);
+            var footer = FixedRow(ui, column, ui.Theme.ControlHeight);
+
+            if (entry == null) DrawList(ui, body, footer, rowSize, listHeight);
+            else DrawEntry(ui, body, footer, entry, listHeight);
         }
 
         // ---- List ------------------------------------------------------------------------
 
-        void DrawList(Ui ui, RectTransform header, RectTransform body, RectTransform footer, float rowSize, float listHeight)
+        void DrawList(Ui ui, RectTransform body, RectTransform footer, float rowSize, float listHeight)
         {
             var entries = catalog.Entries;
-            Line(ui, header, "Catalog", TextStyle.Title);
-            Ui.Spacer(header);
-            Line(ui, header, entries.Count + " saved", TextStyle.Small);
 
             var heights = new float[entries.Count];
             for (int i = 0; i < heights.Length; i++) heights[i] = rowSize;
@@ -126,7 +131,7 @@ namespace Hud
 
             float gap = ui.Theme.Gap, inset = gap * 0.5f, side = rowSize - gap;
             var row = ui.Row(button.transform, gap);
-            Ui.Stretch(row, inset, inset, inset, inset);
+            Ui.Stretch(row, gap * TabClearance, inset, inset, inset);
             ui.Picture(row, catalog.Thumbnail(entry), side, side);
             var text = ui.Column(row, 0f);
             Ui.Layout(text, width: 0f, flexWidth: 1f);
@@ -136,23 +141,21 @@ namespace Hud
 
         // ---- One entry -------------------------------------------------------------------
 
-        void DrawEntry(Ui ui, RectTransform header, RectTransform body, RectTransform footer, ScanEntry entry, float listHeight)
+        void DrawEntry(Ui ui, RectTransform body, RectTransform footer, ScanEntry entry, float listHeight)
         {
-            Ui.Layout(Line(ui, header, entry.Title, TextStyle.Title), width: 0f, flexWidth: 1f);
-
             float side = 3f * ui.Theme.RowHeight;
             var top = ui.Row(body, ui.Theme.Gap);
-            ui.Picture(top, catalog.Thumbnail(entry), side, side);
+            var picture = ui.Picture(top, catalog.Thumbnail(entry), side, side);
+            ui.Brackets(picture, ui.Theme.ControlHeight * PictureArm);
             var facts = ui.Column(top, 0f);
             Ui.Layout(facts, width: 0f, flexWidth: 1f);
             var description = entry.Description;
             float factsHeight = 0f;
             if (description != null) factsHeight += Fact(ui, facts, description.Category);
-            factsHeight += Fact(ui, facts, ScanFormat.Facts(ScanFormat.Confidence(entry.Confidence), ScanFormat.Distance(entry.DistanceMetres)));
             factsHeight += Fact(ui, facts, Date(entry));
             factsHeight += Fact(ui, facts, ScanFormat.Tags(entry.Tags));
 
-            // Four facts can be taller than the picture in a theme with low rows.
+            // The facts can be taller than the picture in a theme with low rows.
             float topHeight = Mathf.Max(side, factsHeight);
             Ui.Layout(top, height: topHeight, flexHeight: 0f);
             float textHeight = listHeight - topHeight - ui.Theme.Gap;

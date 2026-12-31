@@ -8,7 +8,7 @@ namespace Hud
 {
     /// <summary>
     /// The scan mode's line work on the head-locked tool layer: the reticle, a bracket around each
-    /// detected object and a short status under the reticle. It owns one node and destroys only that.
+    /// detected object, registration marks on the locked one and a short status under the reticle. It owns one node and destroys only that.
     /// Everything but <see cref="Draw"/> does nothing while nothing is drawn.
     /// </summary>
     public sealed class ScanOverlay
@@ -127,6 +127,13 @@ namespace Hud
             ui.Bracket(node, Corner.TopRight, arm);
             ui.Bracket(node, Corner.BottomLeft, arm);
             ui.Bracket(node, Corner.BottomRight, arm);
+            // Beside the brackets, never inside them: a mark in the middle of each side of the lock.
+            if (locked)
+                for (int side = 0; side <= 1; side++)
+                {
+                    var mark = ui.Cross(node).rectTransform;
+                    mark.anchorMin = mark.anchorMax = new Vector2(side, 0.5f);
+                }
             var box = new Box { Root = node, Lines = node.GetComponentsInChildren<Image>(true) };
             if (locked) foreach (var line in box.Lines) ui.SetLive(line, true);
             node.gameObject.SetActive(false);

@@ -47,15 +47,18 @@ namespace Hud
             root.sizeDelta = new Vector2(Width, MaxHeight);
             group = root.gameObject.AddComponent<CanvasGroup>();
 
-            var column = ui.Column(ui.Dialog(root), ui.Theme.Gap);
+            string readings = ScanFormat.Facts(
+                ScanFormat.Confidence(result.Confidence), ScanFormat.Distance(result.DistanceMetres));
+            var column = ui.Column(ui.Dialog(root, "Scan result", readings).Content, ui.Theme.Gap);
             ui.Label(column, ScanFormat.Title(result.Label, result.Description), TextStyle.Value);
-            ui.Label(column, Meta(result), TextStyle.Small);
+            string category = result.Description?.Category;
+            if (!string.IsNullOrWhiteSpace(category)) ui.Tag(column, "Category").Value.text = category.Trim();
             ui.Divider(column);
             DrawBody(ui, column, result);
             DrawButtons(ui, column, saved, canSave, canBrowse);
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(column);
-            float height = LayoutUtility.GetPreferredHeight(column) + 2f * Ui.Padding;
+            float height = LayoutUtility.GetPreferredHeight(column) + ui.DialogChrome;
             root.sizeDelta = new Vector2(Width, Mathf.Min(MaxHeight, height));
 
             if (wasHidden)
@@ -87,12 +90,6 @@ namespace Hud
         }
 
         // ---- Drawing ---------------------------------------------------------------------
-
-        static string Meta(ScanResult result)
-        {
-            return ScanFormat.Facts(result.Description?.Category,
-                ScanFormat.Confidence(result.Confidence), ScanFormat.Distance(result.DistanceMetres));
-        }
 
         static void DrawBody(Ui ui, RectTransform column, ScanResult result)
         {
