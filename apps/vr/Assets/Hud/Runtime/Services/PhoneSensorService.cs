@@ -41,6 +41,9 @@ namespace Hud
         /// <summary>The newest readings. Never null, and another object after every change.</summary>
         public PhoneSnapshot Latest { get { return monitor.Latest; } }
 
+        /// <summary>A phone is paired, whether or not it can be reached.</summary>
+        public bool IsPaired { get { return linkState != PhoneLinkState.NotPaired; } }
+
         /// <summary>False means widgets should say there is no phone.</summary>
         public bool IsPresent { get { return presence.IsPresent; } }
 

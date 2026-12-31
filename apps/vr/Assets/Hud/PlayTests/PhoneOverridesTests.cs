@@ -157,6 +157,21 @@ namespace Hud.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator ForgettingThePhoneBringsTheChosenPlaceBackAtOnce()
+        {
+            StartWithChosenPlace();
+            phone.Data = At(10.123456, 20.654321);
+            app.State.UsePhoneLocation = true;
+            phone.Connect();
+            yield return Until(() => weather.UsesPhone, "The phone's location was not taken up.");
+
+            phone.State = PhoneLinkState.NotPaired;
+            yield return Until(() => !weather.UsesPhone, "A forgotten phone still drives the weather.");
+            StringAssert.Contains(Chosen, web.Last);
+            Assert.IsFalse(weather.Report.FromPhone);
+        }
+
+        [UnityTest]
         public IEnumerator APhoneForecastIsDroppedWithoutThePhone()
         {
             StartWithChosenPlace();

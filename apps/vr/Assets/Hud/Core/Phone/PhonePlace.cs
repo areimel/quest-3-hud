@@ -23,8 +23,10 @@ namespace Hud.Core
         public bool InUse { get; private set; }
 
         /// <summary>True if the place appeared, moved or ended.</summary>
-        public bool Update(PhoneLocation fix, long nowMs)
+        /// <param name="paired">With no phone paired the place ends at once, however new its fix.</param>
+        public bool Update(PhoneLocation fix, long nowMs, bool paired = true)
         {
+            if (!paired) return Clear();
             if (IsUsable(fix, nowMs))
             {
                 _fixUtcMs = fix.FixUtcMs;

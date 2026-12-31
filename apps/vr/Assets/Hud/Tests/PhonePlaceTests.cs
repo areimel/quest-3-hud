@@ -80,6 +80,16 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void Update_EndsThePlaceAtOnceWhenNoPhoneIsPaired()
+        {
+            _place.Update(At(53), Now);
+
+            Assert.IsTrue(_place.Update(At(53), Now, false));
+            Assert.IsFalse(_place.InUse);
+            Assert.IsFalse(_place.Update(At(53), Now, false));
+        }
+
+        [Test]
         public void Update_ANewFixInTheSameSpotKeepsThePlaceLonger()
         {
             _place.Update(At(53), Now);

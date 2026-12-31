@@ -816,6 +816,7 @@ Accepted for the MVP. The user documentation should say the first three.
 - **A QR code that is photographed while valid** lets someone pair first. A photo together with a recording of the pairing reveals the device secret, also later.
 - Newest edit wins for a whole document: two edits to one note list made apart keep only the later.
 - A device with a wrong clock distorts which edit counts as newest until its offset is measured.
+- **Two servers with clocks far apart can undo an edit.** When the PC's and the phone's clocks differ by more than the 10-minute future limit, pairing the second server makes the headset lower the revisions that look too far ahead (6.5). If the wearer then edits such a document while the other server is away, that server may on its return restamp its older copy above the edit, and the older copy wins on all three devices. This is accepted for this version; it needs clocks more than 10 minutes apart. The intended fix is for the headset to remember the replaced revision and restamp its own later edit above it.
 
 ## 11. Clarifications
 
@@ -851,6 +852,7 @@ A PC and a headset built before this section keep working with each other. Befor
 - The headset keeps one pairing per kind. Pairing a phone never replaces the PC, nor the reverse. A phone is paired with one headset.
 - Pairing a phone does not touch the scan server settings (step 2 of 3.4), and neither does forgetting one. A phone answers 404 on every HTTP route but `/link`.
 - The phone's address changes between networks. For a phone the headset keeps the last 8 addresses, most recently working first, and merges `welcome.addresses` into them instead of replacing them. When all fail it tries the gateway of its own Wi-Fi network, which on a hotspot is the phone, if that address passes the rule of section 2. The handshake proves whether it is the paired phone.
+- The phone's address is not stable, so a refusal at a remembered address or the gateway that arrives before the server has proved itself, `unknown-device` included, does not stop the headset retrying (unlike 3.5 and 4.5); it waits the reconnect delays and tries again, and reports that the phone could not be reached if another address was merely unreachable. A pairing attempt still ends at the first refusal.
 
 ### 12.2 Served kinds
 

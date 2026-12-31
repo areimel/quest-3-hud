@@ -103,7 +103,7 @@ While **Use phone location** is on, the weather is fetched for the phone's posit
 
 - A fix is used if its accuracy is 5 km or better and it is under 30 minutes old.
 - The place moves, and the forecast is fetched again, only when a fix is more than 2 km from it.
-- 30 minutes after the last usable fix, the chosen place returns. So it does when the toggle is off, or after a restart.
+- 30 minutes after the last usable fix, the chosen place returns. So it does when the toggle is off, or after a restart. Forgetting or unpairing the phone brings the chosen place back at once; the 30 minutes are only for a phone that is paired but silent.
 - The position is never saved as the chosen place.
 
 ## Adding a group

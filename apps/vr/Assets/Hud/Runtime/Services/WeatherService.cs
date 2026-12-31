@@ -89,7 +89,9 @@ namespace Hud
             if (app.State.UsePhoneLocation)
             {
                 var phone = app.Services.Get<PhoneSensorService>();    // registered after this service
-                changed = phonePlace.Update(phone != null ? phone.Latest.Location : null, nowMs);
+                changed = phone != null
+                    ? phonePlace.Update(phone.Latest.Location, nowMs, phone.IsPaired)
+                    : phonePlace.Clear();
             }
             else changed = phonePlace.Clear();
             if (changed) phoneSettings = null;

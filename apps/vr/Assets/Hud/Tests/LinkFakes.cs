@@ -83,6 +83,8 @@ namespace Hud.Tests
         public long ClockAheadMs;
         public Func<long> Clock = () => 0;
 
+        /// <summary>By address: <see cref="RefuseWith"/> for that one alone, as when another device answers there.</summary>
+        public readonly Dictionary<string, string> Refusing = new Dictionary<string, string>();
         /// <summary>By address: the error with which connecting fails.</summary>
         public readonly Dictionary<string, string> Trouble = new Dictionary<string, string>();
         public readonly List<string> Dialled = new List<string>();
@@ -113,7 +115,9 @@ namespace Hud.Tests
             if (message is HelloMessage said)
             {
                 hello = said;
-                if (RefuseWith != null) Say(new ErrorMessage { Code = RefuseWith, Message = "no" });
+                string refusal;
+                if (!Refusing.TryGetValue(from.Uri.Host, out refusal)) refusal = RefuseWith;
+                if (refusal != null) Say(new ErrorMessage { Code = refusal, Message = "no" });
                 else Say(new ChallengeMessage
                 {
                     Protocol = 1, PcId = PcId, PcName = "Workshop PC", Nonce = LinkProof.Base64Url(nonce),

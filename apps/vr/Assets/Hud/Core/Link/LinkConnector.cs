@@ -34,8 +34,9 @@ namespace Hud.Core
     }
 
     /// <summary>
-    /// Keeps a link to one PC up: tries its addresses, waits longer after each failure, and stops when
-    /// the PC refuses (protocol 4.5 and 7.6). Polled, like <see cref="LinkClient"/>.
+    /// Keeps a link to one PC or phone up: tries its addresses, waits longer after each failure, and stops
+    /// when the PC refuses (protocol 4.5 and 7.6). A phone's refusal stops it only when the phone has proved
+    /// itself or this is a pairing attempt (section 12.1). Polled, like <see cref="LinkClient"/>.
     /// </summary>
     public sealed class LinkConnector
     {
@@ -49,7 +50,7 @@ namespace Hud.Core
         readonly string deviceName, appVersion;
         LinkTarget target;
         LinkClient client;
-        LinkEnd refusal, failure;   // of this round over the addresses
+        LinkEnd refusal, failure, unreachable;   // of this round over the addresses
         int addressIndex, failures;
         List<string> round;         // the addresses of this round
         bool askedLastResort;
@@ -164,7 +165,7 @@ namespace Hud.Core
         void BeginRound()
         {
             addressIndex = 0;
-            refusal = failure = null;
+            refusal = failure = unreachable = null;
             round = new List<string>(target.Addresses);
             askedLastResort = false;
             if (round.Count == 0) AddLastResort();
@@ -245,6 +246,7 @@ namespace Hud.Core
                 }
                 // Another PC may have taken over this address, so the others still get a chance.
             }
+            if (end.Kind == LinkEndKind.Unreachable) unreachable = end;
             // "Could not reach" says the least, so it does not replace another reason.
             if (failure == null || end.Kind != LinkEndKind.Unreachable) failure = end;
             if (++addressIndex >= round.Count) AddLastResort();
@@ -256,7 +258,11 @@ namespace Hud.Core
 
             // A socket class that hangs looks just like a PC that is off, so the two take turns until one works.
             if (!socketWorks) UsesFallback = !UsesFallback;
-            if (refusal != null || target.Once) GiveUp(refusal ?? failure);
+            // A phone's address is not stable and this refusal came before any proof, so it may be a
+            // stranger's: keep trying, and rather say the phone was not reached than repeat it.
+            if (target.Who.Peer == PeerKind.Phone && !target.Once)
+                WaitAfter(failure.Kind == LinkEndKind.Refused && unreachable != null ? unreachable : failure);
+            else if (refusal != null || target.Once) GiveUp(refusal ?? failure);
             else WaitAfter(failure);
         }
 

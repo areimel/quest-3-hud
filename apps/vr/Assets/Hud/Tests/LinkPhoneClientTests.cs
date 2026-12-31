@@ -192,6 +192,42 @@ namespace Hud.Tests
             link.Start(Target(LinkModes.Resume));
             Run(500);
             Assert.AreEqual(sentence, ends.Single().Message);
+            Assert.AreEqual(ConnectorState.Waiting, link.State, "no proof yet, so it keeps trying");
+        }
+
+        [Test]
+        public void AStrangersRefusalDoesNotStopTheRetries()
+        {
+            phone.Refusing[Saved] = LinkErrors.UnknownDevice;
+            phone.Trouble[Gateway] = "SocketException ConnectionRefused";
+            LinkTarget target = Target(LinkModes.Resume);
+            target.LastResort = () => Gateway;
+            link.Start(target);
+            Run(500);
+            Assert.AreEqual(ConnectorState.Waiting, link.State);
+            Assert.AreEqual(LinkEndKind.Unreachable, ends.Single().Kind);
+
+            phone.Trouble.Remove(Gateway);     // the phone starts sharing
+            Run(1000);
+            Assert.AreEqual(ConnectorState.Linked, link.State);
+            Assert.AreEqual(Gateway, welcome.Address);
+        }
+
+        [Test]
+        public void APcsRefusalStillStops()
+        {
+            phone.Kind = PeerKind.Pc;
+            phone.PcId = FakePc.Id;
+            phone.Refusing[Saved] = LinkErrors.UnknownDevice;
+            phone.Trouble[Gateway] = "SocketException ConnectionRefused";
+            LinkTarget target = Target(LinkModes.Resume, PeerKind.Pc);
+            target.Addresses.Add(Gateway);
+            link.Start(target);
+            Run(5000);
+
+            Assert.AreEqual(ConnectorState.Stopped, link.State);
+            Assert.AreEqual(LinkEndKind.Refused, ends.Single().Kind);
+            CollectionAssert.AreEqual(new[] { Saved, Gateway }, phone.Dialled);
         }
     }
 }
