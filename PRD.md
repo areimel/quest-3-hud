@@ -243,6 +243,15 @@ The visor has one active **mode**. **Standard** is the HUD as described above. A
 - **Catalog.** A scan can be saved with its picture and looked up later in a logbook; entries can be deleted.
 - The camera and detector run only while Scan mode is on.
 
+**Highlight mode** marks what the headset recognises. Design: `docs/superpowers/specs/2026-12-31-highlight-mode-design.md`.
+- Every recognised person and everyday object in the camera's view gets corner brackets with its class name, and its distance when the depth data gives one. Nothing is aimed or pressed.
+- The marks are pinned in the room, not on the screen, so they stay on their targets when the wearer turns their head. They are the one overlay that is not head-locked.
+- People and animals have a warmer colour and a heavier line than objects. At most 8 marks show at once, living things first.
+- The camera sees less than the wearer does, so things at the edge of view are not marked. The wearer's own hands are not marked.
+- The mode says "person" and never who. It stores, sends and logs no picture.
+- Scan and Highlight share one on-device detector, YOLO11n (Ultralytics, AGPL-3.0; see `apps/vr/Assets/Hud/Licenses/`).
+- Later: marks that follow the exact shape of a thing, motion prediction for walking people, and Scan mode using the same marks.
+
 Later modes (a thermal-style and a night-vision-style look) would draw the camera image through a shader; the headset has no thermal sensor.
 
 ## 7. Technical design
@@ -290,6 +299,7 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 ### 7.4 Data and privacy
 
 - All data stays on the headset, with three exceptions the wearer sets up: a paired PC companion (§11) holds a synced copy of profiles, notes, timer, weather place, preferences and saved scans on that computer; Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
+- Highlight mode uses the camera on the headset only: it stores, sends and logs no picture, and never identifies a person.
 - A paired Android phone holds a synced copy of profiles, notes, timer, weather place and preferences, not scans. Its location and other readings are held on the headset in memory only, never stored, forwarded or logged; the one exception is that the weather request to Open-Meteo carries the phone's position rounded to 2 decimals while the weather follows the phone. The phone link runs on local addresses and is **not encrypted**. Untested on hardware.
 - Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
 - Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
@@ -344,7 +354,7 @@ In rough priority order:
 9. Phone notifications through an Android companion.
 10. Store submission.
 
-The **scanner tool** planned here is now the Scan mode (§6.7). Later visor modes: thermal-style and night-vision-style looks; recognising an object scanned before; brackets pinned to objects in the room.
+The **scanner tool** planned here is now the Scan mode (§6.7). Brackets pinned to things in the room are now the Highlight mode (§6.7). Later visor modes: thermal-style and night-vision-style looks over the whole view; recognising an object scanned before.
 
 Considered and deferred: **layers** (a layer tree over the groups). Groups are enough for now.
 
