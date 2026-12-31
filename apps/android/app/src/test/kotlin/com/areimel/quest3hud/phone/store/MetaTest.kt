@@ -41,6 +41,15 @@ class MetaTest {
     }
 
     @Test
+    fun theUnreadIdsAreKept() {
+        assertEquals(emptySet<String>(), MetaSyncHistory(meta).unreadIds)
+        MetaSyncHistory(meta).unreadIds = setOf("timer", "notes/to-do")
+        assertEquals(setOf("timer", "notes/to-do"), MetaSyncHistory(meta).unreadIds)
+        MetaSyncHistory(meta).unreadIds = emptySet()
+        assertEquals(emptyMap<String, String>(), meta.values)
+    }
+
+    @Test
     fun thePairingComesBackAndCanBeCleared() {
         val store = MetaPairingStore(meta)
         assertNull(store.load())

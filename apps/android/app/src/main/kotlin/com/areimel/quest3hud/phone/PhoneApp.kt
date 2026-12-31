@@ -97,6 +97,11 @@ fun createAppGraph(app: Application): AppGraph {
                         field = value
                         disk.guarded(::logFailure) { saved.everSynced = value }
                     }
+                override var unreadIds: Set<String> = saved.unreadIds
+                    set(value) {
+                        field = value
+                        disk.guarded(::logFailure) { saved.unreadIds = value }
+                    }
             }
             val documents = Documents(database.documents, deviceId, history, clock::now)
             documents.seed()

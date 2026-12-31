@@ -4,6 +4,7 @@ import com.areimel.quest3hud.link.docs.DocumentCodec
 import com.areimel.quest3hud.link.docs.NoteLine
 import com.areimel.quest3hud.link.docs.NoteList
 import com.areimel.quest3hud.link.wire.WireDoc
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,5 +68,59 @@ class FirstSyncTest {
         documents.markSynced()
         assertEquals(Revision(NOW, PHONE), documents.edit("one"))
         assertEquals(Revision(NOW + 1, PHONE), open().edit("two"))
+    }
+
+    private fun unreadable(rev: Revision) = WireDoc(ID, rev, JsonObject(emptyMap()), deleted = false)
+
+    @Test
+    fun editsOfADocumentTheHeadsetCouldNotGiveUsStillLoseToIt() {
+        val theirs = Revision(NOW - 86_400_000, HEADSET)
+        assertTrue(documents.applyRemote(listOf(unreadable(theirs))).single() is ApplyResult.Rejected)
+        documents.markSynced()
+        assertTrue(compareRevisions(theirs, documents.edit("one")) > 0)
+        // Also the edit after it, and after a restart.
+        assertTrue(compareRevisions(theirs, open().edit("two")) > 0)
+    }
+
+    @Test
+    fun aPreSyncEditStaysLowWhenTheHeadsetsVersionCouldNotBeRead() {
+        documents.edit("one")
+        val theirs = Revision(NOW - 86_400_000, HEADSET)
+        documents.applyRemote(listOf(unreadable(theirs)))
+        documents.markSynced()
+        assertTrue(compareRevisions(theirs, documents.edit("two")) > 0)
+    }
+
+    @Test
+    fun onceTheHeadsetsVersionIsReadEditsUseLinkTimeAgain() {
+        documents.applyRemote(listOf(unreadable(Revision(NOW - 2000, HEADSET))))
+        documents.markSynced()
+        documents.applyRemote(listOf(peer("real", Revision(NOW - 1000, HEADSET))))
+        assertEquals(Revision(NOW, PHONE), open().edit("mine"))
+    }
+
+    @Test
+    fun aDeleteFromBeforeTheFirstSyncOutlivesIt() {
+        documents.commit(listOf(DocChange.Delete(ID)))
+        documents.markSynced()
+        // The link may have dropped before the headset got it: the next manifest still lists it.
+        assertTrue(documents.manifest(emptyMap())[ID]?.deleted == true)
+    }
+
+    @Test
+    fun havingSyncedIsWrittenAgainAfterALostWrite() {
+        val saved = MemorySyncHistory()
+        var writes = 0
+        val lossy = object : SyncHistory by saved {
+            override var everSynced: Boolean
+                get() = saved.everSynced
+                set(value) {
+                    if (writes++ > 0) saved.everSynced = value
+                }
+        }
+        val phone = Documents(store, PHONE, lossy) { NOW }
+        phone.markSynced()
+        phone.markSynced()
+        assertTrue(saved.everSynced)
     }
 }

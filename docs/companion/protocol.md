@@ -582,8 +582,8 @@ Next(previous, now, device) = { t: previous == null ? now : max(now, previous.t 
 
 - A tombstone is made **only for a delete seen while the app runs**. A document with a revision entry that is simply absent at startup was lost, not deleted: drop its entry, and the peer will send it again.
 - `timer`, `weather` and `prefs` cannot be deleted. A tombstone for one is rejected with `invalid`.
-- **A refused delete.** A tombstone that wins but cannot be carried out (a shipped profile, the last profile, the last note list) is answered by keeping the local copy, giving it `Next(tombstone's revision, now, own id)` and sending it. No `sync.reject` is sent.
-- Kept for 90 days after `t`, at most 1000, oldest dropped first. A device that stays away longer may bring a deleted document back.
+- **A refused delete.** A tombstone that wins but cannot be carried out (a shipped profile, the last profile, the last note list) is answered by keeping the local copy, giving it `Next(tombstone's revision, now, own id)` and sending it. No `sync.reject` is sent. A shipped profile that the receiver holds no revision for is not a document: the tombstone is ignored.
+- Kept for 90 days after `t`, at most 1000, oldest dropped first. A device that stays away longer may bring a deleted document back. The exception is a phone's tombstone stamped before it had synced (12.1).
 
 ### 6.5 Revisions in the future
 
@@ -850,7 +850,7 @@ A PC and a headset built before this section keep working with each other. Befor
 - The QR payload has an *optional* `k`, written after `i`. Its only value is `phone`; any other value, `pc` and empty included, makes the payload `invalid`. With `k=phone`, `i` must be a `ph_` id; without `k`, a `pc_` id. The 130-character limit holds, which leaves a phone 14 encoded characters for `n` with two addresses of full length.
 - A phone draws the code as large as its screen allows, with error correction M, black on white and a quiet zone of 4 modules, and asks the wearer to hold it about 25 cm from the headset. The 12 cm rule of 3.2 is for the desktop.
 - The addresses in the QR code and in `welcome` come from the phone's hotspot or Wi-Fi interface, never from a mobile-data interface.
-- Until a phone has completed its first sync with a headset (`sync.done` sent both ways), its own edits are stamped `Next(previous, 0, id)`, so `t` = 1, 2 and so on: they beat untouched content (6.3) and lose to any real edit. It keeps its tombstones until then, and remembers that it has synced across restarts and after forgetting the pairing.
+- Until a phone has completed its first sync with a headset (`sync.done` sent both ways), its own edits are stamped `Next(previous, 0, id)`, so `t` = 1, 2 and so on: they beat untouched content (6.3) and lose to any real edit. It keeps its tombstones until then, and remembers that it has synced across restarts and after forgetting the pairing. A document whose headset version the phone refused (before the first sync, or over content the phone never edited) goes on being stamped this way until the phone takes a version of that id. A tombstone stamped this way has no age: the 90-day expiry of 6.4 does not apply to it.
 - The headset keeps one pairing per kind. Pairing a phone never replaces the PC, nor the reverse. A phone is paired with one headset.
 - Pairing a phone does not touch the scan server settings (step 2 of 3.4), and neither does forgetting one. A phone answers 404 on every HTTP route but `/link`.
 - The phone's address changes between networks. For a phone the headset keeps the last 8 addresses, most recently working first, and merges `welcome.addresses` into them instead of replacing them. When all fail it tries the gateway of its own Wi-Fi network, which on a hotspot is the phone, if that address passes the rule of section 2. The handshake proves whether it is the paired phone.
