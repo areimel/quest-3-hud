@@ -87,6 +87,7 @@ Assets/Hud/
 - **Rendering:** this app uses URP. The skill's tested Unity values are for HDRP: treat them as ideas, not start values.
 - **Pictures:** use `tools/test.sh PlayMode` and `tools/screenshot.sh`. Do not copy its `FixedShots.cs` into `Assets/`; it takes over the main camera, which the headset controls.
 - **Sound:** it bans generated sounds, but the alert beep in `AlertOverlay` is generated in code. Leave it unless the owner asks.
+- **Scripts:** ask the owner before running its `fetch_refs.py`, or its `sound_check.py` on downloaded files. They handle untrusted web content without enough checks (addresses, text written to `SOURCES.md`, audio formats passed to `ffmpeg`).
 - For URP setup steps, prefer the Unity skills (`light-scene`, `urp-postprocessing`) when they are installed.
 
 ## Gotchas
