@@ -42,8 +42,8 @@ link/   plain Kotlin/JVM, under link/src/main/kotlin/com/areimel/quest3hud/link/
   docs/      the five document kinds: defaults, cleaning, validation, codec
   store/     DocStore, the in-memory store, revisions
   sync/      sync session, outbox, batching, link clock, sensor feed
-  server/    HTTP and WebSocket server, connections, the test server's main
-  actions/   the phone's edits, one per id in phoneOps, and place search
+  server/    our own TCP accept and request head, WebSocket links, the test server's main
+  actions/   the phone's edits (the ids in phoneOps and screen-only forms), and place search
 app/    Android, under app/src/main/kotlin/com/areimel/quest3hud/phone/
   (root)     PhoneApp builds the one object graph; AppContracts; MainActivity
   net/       picks the addresses the headset is told, watches the network
@@ -61,14 +61,18 @@ app/    Android, under app/src/main/kotlin/com/areimel/quest3hud/phone/
 - **One operation list.** The phone's action ids equal `phoneOps` in the contract and mirror the operations in `packages/core/src/ops` (same input, output and rules).
 - **Never log** a secret, code, proof, QR text, message body or location. `LinkLog` takes ids, codes and counts only. No `toString()` of a body or reading in an exception.
 - **No Google Play Services.** No background-location permission and no phone-state permission.
-- **The service starts only from the app**, never at boot: by the Share with headset switch (showing a pairing code turns it on too), or when the app comes back to the front with the switch left on.
+- **The service starts only from the app**, never at boot: by the Share with headset switch (showing a pairing code turns it on too; sharing turned on only for that stops when the code is cancelled or runs out unused, and is not saved until a headset pairs, `PairingOnlySharing`), or when the app comes back to the front with the switch left on.
 - **A sensor runs only while its group is subscribed**, its switch is on and its permission is held. Steps are the exception: the counter runs while the phone is sharing.
-- **Location is withheld on shared Wi-Fi** unless "Share location on Wi-Fi networks" is on (`locationSharingAllowed`). Joined to Wi-Fi counts as shared, also while the hotspot is on.
+- **Location is withheld on shared Wi-Fi** unless "Share location on Wi-Fi networks" is on (`locationSharingAllowed`). Joined to Wi-Fi counts as shared, also while the hotspot is on. The hotspot counts only on positive evidence: the interface's name (`AddressPicker.HOTSPOT`); anything unsure is shared Wi-Fi.
+- **Screens act on what was seen.** A notes line is changed with `PhoneActions.changeSeenLine`, and a list is renamed or deleted by exact id (`renameListById`, `deleteListById`). The id-or-name lookup is only for the operations.
 - Versions are in `gradle/libs.versions.toml`; compile SDK stays 36.
 - Files stay under about 300 to 400 lines. Extract shared code on the third real repetition.
 
 ## Gotchas
 
+- The server's front door is ours: `FrontDoor.kt` accepts TCP, `RequestHead.kt` reads the request, `Places.kt` shares out sockets and unauthenticated places per address, `OfferedAddresses.kt` refuses addresses the phone does not offer. Ktor only frames the WebSocket after the upgrade. `FrameGuard.kt` applies the frame size limits before Ktor sees a byte, because Ktor's own check passes a 64-bit length with its top bit set. Do not let the HTTP library parse requests again, and do not remove the guard. The accept loop must survive any `Throwable`; a place is claimed before a link is activated and a claim fails if eviction won. `HostileSocketTest`, `FrameLimitTest` and `CrowdTest` hold these down with raw sockets.
+- A test must never hold the store's exclusive lock on one thread while another thread reads the store without a timeout. It deadlocked a test run that held the shared Gradle lock.
+- Wrap Gradle test runs in `timeout`.
 - A store transaction that throws must take back its writes. Android rolls the outer transaction back with a failed nested one, so `TransactionalDocStore` keeps its own undo list per level. `DocStoreContract` is the test both stores pass.
 - `LinkServer` loads the stored pairing in its constructor, so `createAppGraph` builds it on the disk thread while the main thread waits.
 - The clock offset is saved on the disk thread: the clock is read inside database transactions, and writing there could deadlock.
