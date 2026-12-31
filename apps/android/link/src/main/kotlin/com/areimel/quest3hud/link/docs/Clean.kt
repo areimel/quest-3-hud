@@ -2,6 +2,7 @@
 package com.areimel.quest3hud.link.docs
 
 import com.areimel.quest3hud.link.contract.Contract
+import com.areimel.quest3hud.link.contract.MAX_SAFE_INTEGER
 import java.util.Locale
 
 /** Placement options that stay on each side. */
@@ -90,7 +91,7 @@ internal fun cleanNoteList(list: NoteList): NoteList {
 
 internal fun cleanTimer(t: TimerState): TimerState {
     fun length(value: Long) = value.coerceIn(Contract.TimerLimits.MIN_LENGTH_MS, Contract.TIMER_MAX_LENGTH_MS)
-    fun time(value: Long) = value.coerceIn(0, Check.MAX_SAFE)
+    fun time(value: Long) = value.coerceIn(0, MAX_SAFE_INTEGER)
     return t.copy(
         durationMs = length(t.durationMs),
         anchorUtcMs = time(t.anchorUtcMs),

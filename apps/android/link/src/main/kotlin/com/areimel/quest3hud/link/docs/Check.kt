@@ -4,6 +4,7 @@ package com.areimel.quest3hud.link.docs
 
 import com.areimel.quest3hud.link.contract.BadField
 import com.areimel.quest3hud.link.contract.Contract
+import com.areimel.quest3hud.link.contract.MAX_SAFE_INTEGER
 import com.areimel.quest3hud.link.contract.flag
 import com.areimel.quest3hud.link.contract.items
 import com.areimel.quest3hud.link.contract.number
@@ -47,7 +48,7 @@ internal class Check(
 
     fun number(key: String, range: Contract.Range): Double = number(key, range.min, range.max)
 
-    fun whole(key: String, min: Long, max: Long = MAX_SAFE): Long =
+    fun whole(key: String, min: Long, max: Long = MAX_SAFE_INTEGER): Long =
         field(key) { whole(key) }.also { if (it < min || it > max) invalid(key) }
 
     fun text(key: String, max: Int, min: Int = 0): String {
@@ -104,8 +105,4 @@ internal class Check(
     }
 
     fun has(key: String): Boolean = json[key].let { it != null && it !is JsonNull }
-
-    companion object {
-        const val MAX_SAFE = 9007199254740991L
-    }
 }

@@ -52,14 +52,21 @@ const batterySchema = z.object({
   charging: z.boolean().optional(),
 });
 
-const signalSchema = z
-  .object({
+/** Without a mobile network the generation is not looked at, whatever it holds. */
+const withoutIdleGeneration = (group: unknown): unknown => {
+  if (typeof group !== "object" || group === null || Array.isArray(group)) return group;
+  const { generation, ...rest } = group as Record<string, unknown>;
+  return rest.network === "cell" ? group : rest;
+};
+
+const signalSchema = z.preprocess(
+  withoutIdleGeneration,
+  z.object({
     network: z.enum(PHONE_NETWORKS).optional(),
     generation: z.enum(PHONE_GENERATIONS).optional(),
     bars: integer(signal.bars),
-  })
-  // A generation means nothing without a mobile network.
-  .transform(({ generation, ...rest }) => (rest.network === "cell" && generation ? { ...rest, generation } : rest));
+  }),
+);
 
 const isSensorGroup = (name: string): name is SensorGroup => (SENSOR_GROUPS as readonly string[]).includes(name);
 
