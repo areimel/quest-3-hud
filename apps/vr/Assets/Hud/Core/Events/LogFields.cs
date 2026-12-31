@@ -46,6 +46,9 @@ namespace Hud.Core
 
         public int Count { get; private set; }
 
+        /// <summary>How many fields did not fit since the last <see cref="Clear"/>.</summary>
+        public int Dropped { get; private set; }
+
         public LogField this[int i]
         {
             get
@@ -75,11 +78,13 @@ namespace Hud.Core
         {
             Array.Clear(_items, 0, Count);
             Count = 0;
+            Dropped = 0;
         }
 
         private LogFields Add(LogField field)
         {
             if (Count < MaxFields) _items[Count++] = field;
+            else Dropped++;
             return this;
         }
 
