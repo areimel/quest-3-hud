@@ -184,11 +184,11 @@ class NotesHolder(
                 val made = actions.createList(target.text)
                 if (nameState.value?.session == target.session) open(made.id)
             } else {
-                actions.renameList(target.listId, target.text)
+                actions.renameListById(target.listId, target.text)
             }
             answer { null }
         }
     }
 
-    fun deleteList(listId: String): Job = edit { actions.deleteList(listId) }
+    fun deleteList(listId: String): Job = edit { actions.deleteListById(listId) }
 }

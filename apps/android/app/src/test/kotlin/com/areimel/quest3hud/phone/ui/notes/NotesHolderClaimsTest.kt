@@ -73,6 +73,23 @@ class NotesHolderClaimsTest {
     }
 
     @Test
+    fun aDeleteForAListAlreadyGoneDoesNotRemoveOneNamedLikeItsId() = fixture.run {
+        put("other", "shop", y)
+        put("keep", "Keep", x)
+        holder.deleteList("shop").join()
+        assertNotNull("a list named like the id was deleted", fixture.documents.get("notes/other"))
+    }
+
+    @Test
+    fun aRenameForAListAlreadyGoneDoesNotRenameOneNamedLikeItsId() = fixture.run {
+        put("other", "shop", y)
+        holder.startRename(NoteList("shop", "Shop", emptyList()))
+        holder.typeName("Market")
+        holder.saveName()?.join()
+        assertEquals("shop", (fixture.documents.get("notes/other") as NoteList).name)
+    }
+
+    @Test
     fun anOldSaveDoesNotCloseANewerDialog() = fixture.run {
         put("shop", "Shop", x, y)
         val first = seen(0)

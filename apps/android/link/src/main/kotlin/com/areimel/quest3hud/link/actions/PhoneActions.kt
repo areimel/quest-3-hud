@@ -89,6 +89,11 @@ class PhoneActions(
     suspend fun renameList(listId: String, name: String): NoteList = io { renameNoteList(listId, name) }
     suspend fun deleteList(listId: String): NoteList = io { deleteNoteList(listId) }
 
+    /** For a screen, which knows the id: a list that is gone must not be found again by a name like its id. */
+    suspend fun renameListById(listId: String, name: String): NoteList =
+        io { renameNoteList(listId, name, Documents::listById) }
+    suspend fun deleteListById(listId: String): NoteList = io { deleteNoteList(listId, Documents::listById) }
+
     suspend fun timer(): TimerState = io { readTimer() }
     suspend fun startTimer(): TimerState = timerEdit(TimerEngine::start)
     suspend fun pauseTimer(): TimerState = timerEdit(TimerEngine::pause)

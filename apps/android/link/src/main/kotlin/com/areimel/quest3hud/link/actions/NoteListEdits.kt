@@ -31,8 +31,12 @@ internal fun Documents.addList(name: String): NoteList = exclusive {
 }
 
 /** One commit, so that the list and the profiles that show it reach the headset together. */
-internal fun Documents.renameNoteList(idOrName: String, name: String): NoteList = exclusive {
-    val list = findList(idOrName)
+internal fun Documents.renameNoteList(
+    idOrName: String,
+    name: String,
+    read: Documents.(String) -> NoteList = Documents::findList,
+): NoteList = exclusive {
+    val list = read(idOrName)
     val cleaned = freeName(readLists(), name, list.id)
     if (cleaned == list.name) return@exclusive list
     val renamed = list.copy(name = cleaned)
@@ -41,8 +45,11 @@ internal fun Documents.renameNoteList(idOrName: String, name: String): NoteList 
 }
 
 /** The store refuses to delete the last list. */
-internal fun Documents.deleteNoteList(idOrName: String): NoteList = exclusive {
-    val list = findList(idOrName)
+internal fun Documents.deleteNoteList(
+    idOrName: String,
+    read: Documents.(String) -> NoteList = Documents::findList,
+): NoteList = exclusive {
+    val list = read(idOrName)
     commit(listOf(DocChange.Delete("notes/${list.id}")))
     list
 }
