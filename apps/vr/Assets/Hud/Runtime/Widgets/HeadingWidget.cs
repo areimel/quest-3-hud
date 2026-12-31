@@ -19,6 +19,9 @@ namespace Hud
         const float FadeFraction = 0.35f;     // outer part of each half of the tape that fades out
         const float MinorTickRatio = 0.5f;    // of a cardinal or intercardinal tick
         const float LineRatio = 1.25f;        // line height for a font size
+        const float MarkerScale = 1.5f;       // of the theme's gap, the live marker's length
+        const float MarkerWeight = 2f;        // of a tape tick's thickness
+        const float CrossOffset = 2.5f;       // theme gaps from the marker to each registration mark
         const string NoBearing = "---";
 
         struct Mark
@@ -57,14 +60,25 @@ namespace Hud
             tape.gameObject.AddComponent<PatchArea>();
             Place(tape, 0f, 0f, new Vector2(width, depth));
 
+            // The line the marks hang from.
+            var baseline = Ui.Rail(tape).rectTransform;
+            Place(baseline, 0f, 0f, new Vector2(width, baseline.sizeDelta.y));
+
             for (int i = 0; i < marks.Length; i++)
                 marks[i] = CreateMark(i * StepDegrees, gap, letterWidth, letterHeight);
 
-            var marker = Ui.Tick(Root, true, gap);
+            // As long as the height allows, so that the value row below stays inside.
+            float rowHeight = Mathf.Max(Ui.FontSize(TextStyle.Value) * LineRatio, Ui.Theme.ControlHeight);
+            float reach = Mathf.Clamp(Ctx.ContentSize.y - depth - rowHeight, gap, gap * MarkerScale);
+            var marker = Ui.Tick(Root, true, reach);
             Ui.SetLive(marker.GetComponent<Image>(), true);
-            Place(marker, 0f, depth, marker.sizeDelta);
+            Place(marker, 0f, depth, new Vector2(marker.sizeDelta.x * MarkerWeight, reach));
 
-            BuildValueRow(depth + gap);
+            // Registration marks either side fix the eye on where the tape is read.
+            for (int side = -1; side <= 1; side += 2)
+                Place(Ui.Cross(Root, reach).rectTransform, side * gap * CrossOffset, depth, new Vector2(reach, reach));
+
+            BuildValueRow(depth + reach);
         }
 
         void BuildValueRow(float depth)

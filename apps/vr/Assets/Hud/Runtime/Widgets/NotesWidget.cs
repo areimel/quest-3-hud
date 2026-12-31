@@ -19,9 +19,13 @@ namespace Hud
         const string DefaultList = "To-do";
         /// <summary>A plain note's tick, as a share of the tick box's width.</summary>
         const float TickShare = 0.6f;
+        /// <summary>The done gauge's length in list rows, and its thickness in theme gaps.</summary>
+        const float GaugeRows = 2.5f, GaugeGaps = 0.5f;
 
         NoteList list;
         TMP_Text count;
+        RectTransform progress;    // the count over its gauge
+        HudBar progressBar;
         Button clearDone;
         int stamp;
 
@@ -99,7 +103,30 @@ namespace Hud
             var title = Ui.Label(row, list.Name, TextStyle.Title, HudUi.AlignFor(Ctx.Section));
             HudUi.Layout(title, height: Ui.Theme.RowHeight);
             if (State.Notes.ListNames().Count > 1) Ui.Pressable(title, NextList);
-            count = Ui.Label(row, "", TextStyle.Small, HudUi.AlignFor(Ctx.Section));
+            BuildProgress(row);
+            Underline(row);
+        }
+
+        /// <summary>The ticked count over a small gauge of the same, no taller than the header.</summary>
+        void BuildProgress(Transform row)
+        {
+            progress = Ui.Column(row, 0f, RowAnchor);
+            progress.name = "Done";
+            HudUi.Layout(progress, width: Ui.Theme.RowHeight * GaugeRows, flexWidth: 0f, flexHeight: 0f);
+            count = Ui.Label(progress, "", TextStyle.Small, HudUi.AlignFor(Ctx.Section));
+            progressBar = Ui.Bar(progress, Ui.Theme.Gap * GaugeGaps);
+        }
+
+        /// <summary>A hairline between the header and the list, taking no height from either.</summary>
+        void Underline(RectTransform header)
+        {
+            var line = Ui.Divider(header);
+            line.GetComponent<LayoutElement>().ignoreLayout = true;
+            var rt = line.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(0f, -Ui.Theme.Gap * 0.25f);
+            rt.sizeDelta = new Vector2(0f, rt.sizeDelta.y);
         }
 
         void BuildEmpty(Transform column)
@@ -158,6 +185,8 @@ namespace Hud
             int boxes, done;
             NotesView.CountBoxes(list, out boxes, out done);
             count.text = boxes > 0 ? done + "/" + boxes : "";
+            progress.gameObject.SetActive(boxes > 0);
+            progressBar.Set(boxes > 0 ? done / (float)boxes : 0f);
             clearDone.gameObject.SetActive(done > 0);
         }
 

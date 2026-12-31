@@ -2,6 +2,7 @@ using System;
 using Hud.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using HudUi = Hud.Ui;
 
 namespace Hud
@@ -16,10 +17,19 @@ namespace Hud
         const float LineRatio = 1.3f;
         const int MaxDetails = 3;
 
+        /// <summary>One lesser figure: a caption over its value, or a plain line where that is too tall.</summary>
+        struct Detail
+        {
+            public GameObject Root;
+            public TMP_Text Caption, Value;    // Caption is null on a plain line
+            public float Extra;                // the width a tag adds beside its text
+        }
+
         WeatherService service;
 
         TMP_Text place, temperature, condition, message;
-        TMP_Text[] details;
+        Detail[] details;
+        GameObject rule;    // between the temperature and plain lines; tags carry their own tick
 
         // What is on screen, so text is only rebuilt when something changes.
         bool builtLocation, builtReport;
@@ -39,6 +49,7 @@ namespace Hud
             service = Ctx.Service<WeatherService>();
             place = temperature = condition = message = null;
             details = null;
+            rule = null;
             shownMinute = -1;
             builtLocation = State.Weather.HasLocation;
             builtReport = service.Report != null;
@@ -76,7 +87,12 @@ namespace Hud
             var row = Ui.Row(column, Ui.Theme.Gap, Anchor);
             temperature = Ui.Label(row, "", TextStyle.Value, Align);
             condition = Ui.Label(row, "", TextStyle.Small, Align);
-            details = new[] { Ui.Label(row, "", TextStyle.Small, Align) };
+
+            var side = Ui.Column(row, 0f, Anchor);
+            HudUi.Layout(side, flexWidth: 0f);
+            bool tags = Ctx.ContentSize.y >= Ui.Theme.ControlHeight + RowGap + TagHeight;
+            // Aligned left wherever the strip is, so that the tag's tick parts it from the condition.
+            BuildDetails(side, 1, tags, tags ? TextAlignmentOptions.Left : Align);
         }
 
         void BuildCorner()
@@ -100,8 +116,48 @@ namespace Hud
 
             if (side == null) side = Ui.Column(row, 0f, Anchor);
             HudUi.Layout(side, flexWidth: 0f);
-            details = new TMP_Text[Mathf.Clamp(Mathf.FloorToInt(height / line), 1, MaxDetails)];
-            for (int i = 0; i < details.Length; i++) details[i] = Ui.Label(side, "", TextStyle.Small, Align);
+            // Tags only where they hold as many figures as plain lines would.
+            bool tags = height >= MaxDetails * TagHeight + (MaxDetails - 1) * RowGap;
+            if (tags) side.GetComponent<VerticalLayoutGroup>().spacing = RowGap;
+            int count = tags ? MaxDetails : Mathf.Clamp(Mathf.FloorToInt(height / line), 1, MaxDetails);
+            BuildDetails(side, count, tags, Align);
+        }
+
+        float TagHeight { get { return (Ui.FontSize(TextStyle.Small) + Ui.FontSize(TextStyle.Body)) * LineRatio; } }
+
+        void BuildDetails(RectTransform side, int count, bool tags, TextAlignmentOptions align)
+        {
+            details = new Detail[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (!tags)
+                {
+                    var label = Ui.Label(side, "", TextStyle.Small, align);
+                    details[i] = new Detail { Root = label.gameObject, Value = label };
+                    continue;
+                }
+                var tag = Ui.Tag(side, "", TextStyle.Body, align);
+                var tick = tag.Root.Find("Tick").GetComponent<LayoutElement>();
+                details[i] = new Detail
+                {
+                    Root = tag.Root.gameObject, Caption = tag.Caption, Value = tag.Value,
+                    Extra = tick.preferredWidth + Ui.Theme.Gap * 0.5f
+                };
+            }
+            if (!tags) rule = BuildRule(side);
+        }
+
+        /// <summary>A vertical tick in the gap on the temperature's side of the lines, taking no room.</summary>
+        GameObject BuildRule(RectTransform side)
+        {
+            var tick = Ui.Tick(side, true);
+            tick.GetComponent<LayoutElement>().ignoreLayout = true;
+            float edge = Ctx.Anchor == SectionAnchor.Right ? 1f : 0f;
+            tick.anchorMin = new Vector2(edge, 0f);
+            tick.anchorMax = new Vector2(edge, 1f);
+            tick.anchoredPosition = new Vector2((edge * 2f - 1f) * Ui.Theme.Gap * 0.5f, 0f);
+            tick.sizeDelta = new Vector2(tick.sizeDelta.x, 0f);
+            return tick.gameObject;
         }
 
         /// <summary>A muted line that is also the control for changing the place.</summary>
@@ -226,23 +282,38 @@ namespace Hud
 
             int used = 0;
             if (shownError != null || now.UtcMs - report.FetchedUtcMs > WeatherApi.RefreshIntervalMs)
-                AddDetail(ref used, "Updated " + WeatherApi.FormatAge(report.FetchedUtcMs, now.UtcMs), room);
-            AddDetail(ref used, "H " + Degrees(report.High, report.Unit) + "  L " + Degrees(report.Low, report.Unit), room);
-            AddDetail(ref used, "Wind " + Math.Round(report.WindSpeed) + " km/h", room);
+            {
+                string age = WeatherApi.FormatAge(report.FetchedUtcMs, now.UtcMs);
+                AddDetail(ref used, "Updated", age, "Updated " + age, room);
+            }
+            string high = Degrees(report.High, report.Unit), low = Degrees(report.Low, report.Unit);
+            AddDetail(ref used, "H / L", high + " / " + low, "H " + high + "  L " + low, room);
+            string wind = Math.Round(report.WindSpeed) + " km/h";
+            AddDetail(ref used, "Wind", wind, "Wind " + wind, room);
             foreach (var hour in report.NextHours)
             {
                 if (hour.TimeUtcMs <= now.UtcMs) continue;    // an old cache holds past hours
-                AddDetail(ref used, "Rain " + hour.PrecipitationChance + "%", room);
+                string rain = hour.PrecipitationChance + "%";
+                AddDetail(ref used, "Rain", rain, "Rain " + rain, room);
                 break;
             }
-            for (int i = used; i < details.Length; i++) details[i].gameObject.SetActive(false);
+            for (int i = used; i < details.Length; i++) details[i].Root.SetActive(false);
+            if (rule != null) rule.SetActive(used > 0);
         }
 
-        void AddDetail(ref int used, string text, float room)
+        /// <summary>Fills the next slot, if there is one and the figure fits it whole.</summary>
+        void AddDetail(ref int used, string caption, string value, string line, float room)
         {
-            if (used >= details.Length || details[used].GetPreferredValues(text).x > room) return;
-            details[used].text = text;
-            details[used].gameObject.SetActive(true);
+            if (used >= details.Length) return;
+            var detail = details[used];
+            bool tag = detail.Caption != null;
+            string text = tag ? value : line;
+            float width = detail.Value.GetPreferredValues(text).x;
+            if (tag) width = Mathf.Max(width, detail.Caption.GetPreferredValues(caption).x) + detail.Extra;
+            if (width > room) return;
+            if (tag) detail.Caption.text = caption;
+            detail.Value.text = text;
+            detail.Root.SetActive(true);
             used++;
         }
 

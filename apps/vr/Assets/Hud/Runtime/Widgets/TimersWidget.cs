@@ -11,10 +11,15 @@ namespace Hud
     public sealed class TimersWidget : WidgetBase
     {
         const string ShortClock = "00:00";
+        /// <summary>The edge gauge's scale: twelve steps, with a long tick each quarter.</summary>
+        const int ScaleSteps = 12, QuarterSteps = 3;
+        /// <summary>The fill behind a running time, as a multiple of the theme's pattern opacity.</summary>
+        const float PlateStrength = 2.5f;
 
         TimerService timers;
         TMP_Text time, caption, detail;
         HudBar gauge;
+        Image plate;
         Button start, pause, reset, length, mode;
 
         protected override void Build()
@@ -36,6 +41,7 @@ namespace Hud
             caption = Text(column, TextStyle.Small);
             var row = Ui.Row(column, Ui.Theme.Gap, TextAnchor.MiddleCenter);
             time = Text(row, TextStyle.Value);
+            AddPlate(row);
             AddGauge(row, false);
             AddControls(row, row, row);
         }
@@ -46,6 +52,7 @@ namespace Hud
             time = Trim(readout.Value, TextStyle.Hero);
             caption = readout.Caption;
             caption.overflowMode = TextOverflowModes.Overflow;
+            AddPlate(Ui.Row(readout.Root, 0f, HudUi.AnchorFor(Ctx.Section)));
             AddGauge(column, false);
             var row = Ui.Row(column, Ui.Theme.Gap, HudUi.AnchorFor(Ctx.Section));
             AddControls(row, row, row);
@@ -58,14 +65,22 @@ namespace Hud
             var body = Ui.Row(column, Ui.Theme.Gap * 2f, align);
             // Only as tall as the readout, so the gauge matches it.
             HudUi.Layout(body, flexHeight: 0f);
-            AddGauge(body, true);
+            var scale = Ui.Row(body, Ui.Theme.Gap * 0.5f, align);
+            AddGauge(scale, true);
+            var ticks = Ui.Ruler(scale, true, 0f, Ui.Theme.Gap, ScaleSteps, QuarterSteps);
             var side = Ui.Column(body, Ui.Theme.Gap, align);
-            if (Ctx.Anchor == SectionAnchor.Right) gauge.Root.SetAsLastSibling();
+            if (Ctx.Anchor == SectionAnchor.Right)
+            {
+                // Mirrored: the gauge stays outermost.
+                ticks.transform.SetAsFirstSibling();
+                scale.SetAsLastSibling();
+            }
 
             var readout = Ui.Readout(side, "", TextStyle.Hero, HudUi.AlignFor(Ctx.Section));
             time = Trim(readout.Value, TextStyle.Hero);
             caption = readout.Caption;
             caption.overflowMode = TextOverflowModes.Overflow;
+            AddPlate(Ui.Row(readout.Root, 0f, HudUi.AnchorFor(Ctx.Section)));
             detail = Text(side, TextStyle.Small);
             AddControls(Ui.Row(side, 0f, align), Ui.Row(side, 0f, align), Ui.Row(side, 0f, align));
         }
@@ -83,6 +98,20 @@ namespace Hud
             figures.overflowMode = TextOverflowModes.Overflow;
             HudUi.Layout(figures, height: Ui.FontSize(style));
             return figures;
+        }
+
+        /// <summary>
+        /// Moves the time into a box of its own width at the same place in <paramref name="holder"/>'s
+        /// parent, with a halftone fill behind it that shows while the timer runs.
+        /// </summary>
+        void AddPlate(RectTransform holder)
+        {
+            // A strip's holder is the line itself; elsewhere it is a new row that takes the time's place.
+            if (time.transform.parent != holder) holder.SetSiblingIndex(time.transform.GetSiblingIndex());
+            var box = Ui.Row(holder, 0f, HudUi.AnchorFor(Ctx.Section));
+            if (time.transform.parent == holder) box.SetSiblingIndex(time.transform.GetSiblingIndex());
+            time.transform.SetParent(box, false);
+            plate = Ui.Pattern(box, PatternKind.Halftone, Ui.LiveColor);
         }
 
         void AddGauge(Transform parent, bool vertical)
@@ -156,6 +185,10 @@ namespace Hud
 
             if (view.Urgent) Ui.SetAlert(time, true);
             else Ui.SetLive(time, view.Running);
+            var tint = view.Urgent ? Ui.Alert : Ui.LiveColor;
+            tint.a = Ui.Theme.PatternOpacity * PlateStrength;
+            plate.color = tint;
+            plate.enabled = view.Running;
             gauge.SetColor(view.Urgent ? Ui.Alert : view.Running ? Ui.LiveColor : Ui.Primary);
             gauge.Set(view.Progress);
 
