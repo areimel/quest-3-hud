@@ -18,6 +18,7 @@ namespace Hud
         ScanSources sources;
         ScanOverlay overlay;
         ScanReadout readout;
+        DetectorSpeedReadout speed;
         TargetLock targets;
         ScanSession session;
         Texture2D crop;          // picture of the scanned object, owned here
@@ -58,12 +59,15 @@ namespace Hud
             sources = createSources(app);
             overlay = new ScanOverlay(app);
             readout = new ScanReadout(app, Save, OpenCatalog, Dismiss);
+            speed = new DetectorSpeedReadout(app);
+            speed.Attach(app.Input);
             targets = new TargetLock();
             session = new ScanSession(ScanMs);
         }
 
         public void Exit()
         {
+            if (speed != null) speed.Detach();
             HideAll();
             DestroyCrop();
             if (sources != null)
@@ -79,6 +83,7 @@ namespace Hud
             sources = null;
             overlay = null;
             readout = null;
+            speed = null;
             targets = null;
             session = null;
             Result = null;
@@ -91,6 +96,7 @@ namespace Hud
             ICameraFeed feed = sources != null ? sources.Feed : null;
             if (!suspended)
             {
+                if (speed != null) speed.Resume();
                 if (feed != null) feed.Start();
                 return;
             }
@@ -109,12 +115,20 @@ namespace Hud
             if (catalogOpen) sources.Catalog.Redraw();
             else if (Result != null) ShowReadout();
             else overlay.Draw();
+            speed.Draw();
         }
 
         public void Tick(HudTime now)
         {
             if (app == null || suspended) return;
+            Scan(now);
+            // Afterwards, so that a detection finished this frame is counted in it.
+            IObjectDetector detector = sources != null ? sources.Detector : null;
+            speed.Tick(now, detector != null ? detector.ResultId : 0);
+        }
 
+        void Scan(HudTime now)
+        {
             // Read every frame, so that the start of each press is seen.
             bool held = TriggerHeld();
             if (catalogOpen) return;
@@ -258,6 +272,7 @@ namespace Hud
             catalogOpen = false;
             if (overlay != null) overlay.Hide();
             if (readout != null) readout.Hide();
+            if (speed != null) speed.Hide();
             if (sources != null && sources.Catalog != null) sources.Catalog.Hide();
         }
 
