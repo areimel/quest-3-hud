@@ -876,6 +876,7 @@ Link time is the clock of the **authority**: the PC while a PC is paired and `of
 - The phone uses `own clock + linkOffsetMs` for revisions, the future-skew check, tombstone ages and timer times. It stores `linkOffsetMs` and keeps using it while not connected. A new pairing starts at 0.
 - Timer times on the wire are always in link time.
 - When the authority changes (a PC is first measured, forgotten or replaced by another), the headset takes its offset from the new authority's link as soon as it has samples there, at once if that link is up. If the offset moves by more than 1 s, the timer rule of 6.2 applies.
+- A phone whose link time moves by more than 1 s before the manifests are exchanged adds the difference to `anchorUtcMs` and, if not 0, `alertDueUtcMs` of a running or alerting timer that it made and the headset's manifest does not hold at that revision or later, with `previous.t + 1`. Every other timer is the headset's to restamp.
 
 ### 12.4 Forwarding
 

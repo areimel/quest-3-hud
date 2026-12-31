@@ -21,7 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val ALIGN_WANT_MS = 5000L
 internal const val ALIGN_WAIT_MS = 1500L
 
-/** Sends readings while the headset asks for them. Thread-safe; nothing is sent after [stop] returns. */
+/** Sends readings while the headset asks for them, for one link. Thread-safe; [stop] is final. */
 class SensorFeed(
     private val sensors: PhoneSensors,
     private val clock: LinkClock,
@@ -46,6 +46,8 @@ class SensorFeed(
 
     /** Replaces the subscription before it; an empty one stops the feed. */
     fun subscribe(sub: SensorsSub): Unit = synchronized(lock) {
+        // A message still being handled when the link ended must not switch sensors back on.
+        if (stops > 0) return
         subscribed = sub.groups.toSet()
         live = sub.live
         sentFix = false // a new subscription gets the present fix
