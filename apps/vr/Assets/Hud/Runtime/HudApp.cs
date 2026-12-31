@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Hud
 {
@@ -28,6 +29,10 @@ namespace Hud
         public AlertOverlay Alerts { get; private set; }
         public EditMode Edit { get; private set; }
         public VisorModeHost Modes { get; private set; }
+        /// <summary>The rays and landing dots of both controllers and hands.</summary>
+        public HudPointers Pointers { get; private set; }
+        public HudHands Hands { get; private set; }
+        public ControllerModels Controllers { get; private set; }
         /// <summary>The UI kit for the current theme. Replaced on every rebuild.</summary>
         public Ui Ui { get; private set; }
         /// <summary>The same look drawn flat, for the head-locked centre. Also replaced on every rebuild.</summary>
@@ -72,6 +77,11 @@ namespace Hud
             Rig.transform.SetParent(transform, false);
             Rig.Build();
 
+            Pointers = new HudPointers(this);
+            Hands = new HudHands(this);
+            Controllers = new ControllerModels(this);
+            SceneManager.sceneLoaded += OnSceneLoaded;
+
             widgets = new WidgetHost(this);
             Alerts = new AlertOverlay(this);
             Services = HudServices.CreateAll(this);
@@ -91,6 +101,10 @@ namespace Hud
         void OnDestroy()
         {
             Flush();
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            if (Pointers != null) Pointers.Dispose();
+            if (Hands != null) Hands.Dispose();
+            if (Controllers != null) Controllers.Dispose();
             if (Services != null) Services.Dispose();
             if (Modes != null) Modes.Dispose();
             if (widgets != null) widgets.Dispose();
@@ -106,6 +120,7 @@ namespace Hud
             Services.Tick(now);
             Alerts.Tick();
             Edit.Tick();
+            Pointers.Tick();
             Modes.Tick(now);
 
             widgets.Frame(now);
@@ -246,6 +261,7 @@ namespace Hud
             shownThemeId = theme.Id;
             Ui = new Ui(theme, State.Brightness, State.BrightRoom);
             FlatUi = new Ui(theme, State.Brightness, State.BrightRoom, bent: false);
+            ApplyToRig();
 
             widgets.Build(Ui);
             Ui.Clear(Rig.Frame);
@@ -255,6 +271,20 @@ namespace Hud
             nextTick = 0f;
             var handler = Rebuilt;
             if (handler != null) handler();
+        }
+
+        /// <summary>Gives the scene's XR rig the theme's pointers, hands and controllers.</summary>
+        void ApplyToRig()
+        {
+            Pointers.Apply(Ui.Accent);
+            Hands.Apply(Ui.Accent);
+            Controllers.Apply(Ui.Accent);
+        }
+
+        /// <summary>The app outlives a scene, so a rig that arrives with a new one is taken up here.</summary>
+        void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (Ui != null) ApplyToRig();
         }
 
         /// <summary>Fades the widgets back and stops them taking the ray, for edit mode.</summary>
