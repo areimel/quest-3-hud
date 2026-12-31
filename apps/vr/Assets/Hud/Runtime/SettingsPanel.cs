@@ -7,21 +7,19 @@ using UnityEngine;
 namespace Hud
 {
     /// <summary>
-    /// The settings shown in the middle of the view during edit mode (PRD section 6.6): profile,
-    /// theme, follow behaviour, the visor's look, the shared preferences, the scan server and the PC, one
-    /// <see cref="ISettingsPage"/> per page. Every change applies and saves at once.
+    /// The settings shown in the middle of the view during edit mode (PRD section 6.6): profile and
+    /// theme, follow behaviour, the visor's look, its effects, the shared preferences, the scan server
+    /// and the PC, one <see cref="ISettingsPage"/> per page under a title strip. Every change applies
+    /// and saves at once.
     /// </summary>
     public sealed class SettingsPanel
     {
         const float Depth = 0.92f;
         const int SortingOrder = 20;
         const float MaxWidth = 360f;
-
-        /// <summary>
-        /// The page whose height sets where the panel's top edge sits (the look page, whose row
-        /// count never changes). Add new pages after it.
-        /// </summary>
-        const int AnchorPage = 1;
+        /// <summary>A page's dot in the title strip; the current one is a longer bar.</summary>
+        const float PipSize = 5f, CurrentPipWidth = 12f, PipGap = 3f, PipAlpha = 0.45f;
+        static readonly string[] FooterNames = { "Previous", "More", "Done" };
 
         readonly HudApp app;
         readonly Action onDone;
@@ -36,7 +34,10 @@ namespace Hud
             pages = new ISettingsPage[]
             {
                 new ProfileSettingsPage(app, Refresh),
-                new LookSettingsPage(app, Refresh),
+                new MotionSettingsPage(app, Refresh),
+                new DisplaySettingsPage(app, Refresh),
+                new EffectsSettingsPage(app),
+                new GeneralSettingsPage(app),
                 new ScanSettingsPage(app, Refresh),
                 new PairingSettingsPage(app, Refresh)
             };
@@ -72,30 +73,48 @@ namespace Hud
             float labelWidth, controlWidth;
             float width = SettingsRows.Measure(ui, canvas, MaxWidth,
                 pages.SelectMany(p => p.Labels), pages.SelectMany(p => p.CycleValues),
-                pages.SelectMany(p => p.StepperValues), pages.SelectMany(p => p.ButtonNames),
+                pages.SelectMany(p => p.SliderValues), pages.SelectMany(p => p.ButtonNames).Concat(FooterNames),
                 out labelWidth, out controlWidth);
 
-            // Every page is as tall as the longest, so that More and Back stay under the ray. The
-            // top edge stays put when the follow mode adds or removes a row.
+            // Every page is as tall as the longest, so that the footer stays under the ray.
             var content = pages.Select(p => p.Rows()).ToArray();
             int rowCount = content.Max(list => list.Count) + 1;       // and the footer
-            float pitch = SettingsRows.Height(ui);
-            float height = rowCount * pitch + 2f * Ui.Padding;
-            float top = ((content[AnchorPage].Count + 1) * pitch + 2f * Ui.Padding) / 2f;
-            canvas.sizeDelta = new Vector2(width, height + pitch);
+            float height = rowCount * SettingsRows.Height(ui) + ui.DialogChrome;
 
-            var column = SettingsRows.Plate(ui, canvas, new Vector2(width, height), top, pitch);
+            string number = (page + 1) + "/" + pages.Length;
+            var dialog = SettingsRows.Plate(ui, canvas, new Vector2(width, height), pages[page].Title, number);
+            Pips(ui, dialog.Note);
+            var column = ui.Column(dialog.Content, 0f);
             var rows = new SettingsRows(ui, column, labelWidth, controlWidth, Disarm);
             foreach (var row in content[page]) row(rows);
             Ui.Spacer(column);
 
             var footer = rows.Line();
-            rows.Share(footer, page < pages.Length - 1 ? "More" : "Back", () =>
-            {
-                page = (page + 1) % pages.Length;
-                Refresh();
-            });
+            rows.Share(footer, "Previous", () => Turn(-1));
+            rows.Share(footer, "More", () => Turn(1));
             rows.Share(footer, "Done", onDone, true);
+        }
+
+        /// <summary>Moves by one page, round at either end.</summary>
+        void Turn(int step)
+        {
+            page = (page + step + pages.Length) % pages.Length;
+            Refresh();
+        }
+
+        /// <summary>One mark a page beside the number; the current one differs in length and colour.</summary>
+        void Pips(Ui ui, Component note)
+        {
+            var row = ui.Row(note.transform.parent, PipGap, TextAnchor.MiddleRight);
+            row.SetSiblingIndex(note.transform.GetSiblingIndex());
+            var resting = ui.Primary;
+            resting.a *= PipAlpha;
+            for (int i = 0; i < pages.Length; i++)
+            {
+                bool current = i == page;
+                var pip = ui.Block(row, current ? ui.LiveColor : resting);
+                Ui.Layout(pip, width: current ? CurrentPipWidth : PipSize, height: PipSize);
+            }
         }
 
         /// <summary>Cancels every half-made two-press action.</summary>

@@ -20,7 +20,7 @@ namespace Hud.PlayTests
     {
         const string ShotFolder = "Logs/shots";
         const float SettleSeconds = 0.5f;
-        const int PagesBefore = 3;
+        const int PagesBefore = 6;
 
         sealed class MemoryFiles : ILinkFiles
         {
@@ -221,10 +221,13 @@ namespace Hud.PlayTests
             for (int i = 0; i < PagesBefore; i++)
             {
                 yield return null;
+                // One picture of every page on the way, so each can be looked at without a headset.
+                Directory.CreateDirectory(ShotFolder);
+                HudSmokeTests.Capture(app, ShotFolder + "/settings-page-" + (i + 1) + ".png");
                 Press(Panel(app), "Button More");
             }
             yield return null;
-            Assert.IsNotNull(Find(Panel(app), "Button Pair with PC"), "The fourth page should be the PC's.");
+            Assert.IsNotNull(Find(Panel(app), "Button Pair with PC"), "The seventh page should be the PC's.");
         }
 
         /// <summary>Draws a page's rows by themselves, in place of what was there.</summary>

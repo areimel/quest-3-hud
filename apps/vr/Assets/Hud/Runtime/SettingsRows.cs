@@ -13,6 +13,8 @@ namespace Hud
     /// </summary>
     public sealed class SettingsRows
     {
+        const float DisabledAlpha = 0.4f;
+
         readonly Ui ui;
         readonly Transform column;
         readonly float labelWidth, controlWidth;
@@ -30,19 +32,12 @@ namespace Hud
 
         public static float Height(Ui ui) { return ui.Theme.ControlHeight + ui.Theme.Gap; }
 
-        /// <summary>
-        /// The dialog plate, hanging from <paramref name="top"/> above the canvas's middle. Returns the
-        /// column to put rows in.
-        /// </summary>
-        public static RectTransform Plate(Ui ui, RectTransform canvas, Vector2 size, float top, float slack)
+        /// <summary>The titled dialog plate, filling the canvas, which takes <paramref name="size"/>.</summary>
+        public static HudDialog Plate(Ui ui, RectTransform canvas, Vector2 size, string title, string note)
         {
-            canvas.sizeDelta = new Vector2(size.x, size.y + slack);
-            var plate = global::Hud.Ui.Node(canvas, "Plate");
-            plate.anchorMin = plate.anchorMax = new Vector2(0.5f, 0.5f);
-            plate.pivot = new Vector2(0.5f, 1f);
-            plate.anchoredPosition = new Vector2(0f, top);
-            plate.sizeDelta = size;
-            return ui.Column(ui.Dialog(plate), 0f);
+            canvas.sizeDelta = size;
+            var plate = global::Hud.Ui.Stretch(global::Hud.Ui.Node(canvas, "Plate"));
+            return ui.Dialog(plate, title, note);
         }
 
         /// <summary>
@@ -50,7 +45,7 @@ namespace Hud
         /// Leaves <paramref name="canvas"/> empty.
         /// </summary>
         public static float Measure(Ui ui, RectTransform canvas, float maxWidth, IEnumerable<string> labels,
-            IEnumerable<string> cycled, IEnumerable<string> stepped, IEnumerable<string> shared,
+            IEnumerable<string> cycled, IEnumerable<string> slid, IEnumerable<string> shared,
             out float labelWidth, out float controlWidth)
         {
             float gap = ui.Theme.Gap, side = ui.Theme.ControlHeight, edges = 2f * global::Hud.Ui.Padding;
@@ -60,10 +55,10 @@ namespace Hud
 
             labelWidth = Widest(title, labels);
             float cycle = Widest(button, cycled) + 2f * gap;
-            float stepper = Widest(body, stepped) + 2f * (side + gap);
+            float slider = Widest(body, slid) + 2f * (side + gap);
             // A line of three equal buttons must hold its longest name too.
             float line = 3f * (Widest(button, shared) + 2f * gap) + 2f * gap;
-            float inside = Mathf.Max(labelWidth + gap + Mathf.Max(cycle, stepper), line);
+            float inside = Mathf.Max(labelWidth + gap + Mathf.Max(cycle, slider), line);
             float width = Mathf.Min(maxWidth, inside + edges);
             controlWidth = width - edges - labelWidth - gap;
 
@@ -98,11 +93,20 @@ namespace Hud
 
         // ---- Rows ------------------------------------------------------------------------
 
-        /// <summary>A button showing the current value; pressing it moves to the next one.</summary>
-        public void Cycle(string label, string value, Action next, bool emphasised = false)
+        /// <summary>
+        /// A button showing the current value; pressing it moves to the next one. A disabled one is
+        /// dimmed and lets the ray through to the plate.
+        /// </summary>
+        public void Cycle(string label, string value, Action next, bool emphasised = false, bool enabled = true)
         {
-            var button = Press(Labelled(label), value, next, emphasised);
+            var row = Labelled(label);
+            var button = Press(row, value, next, emphasised);
             global::Hud.Ui.Layout(button, width: controlWidth);
+            if (enabled) return;
+            var group = row.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = DisabledAlpha;
+            group.interactable = false;
+            group.blocksRaycasts = false;
         }
 
         /// <summary>An "On" / "Off" button, emphasised while on.</summary>
@@ -111,15 +115,21 @@ namespace Hud
             Cycle(label, on ? "On" : "Off", flip, on);
         }
 
-        /// <summary>A value between - and + buttons. <paramref name="step"/> receives -1 or 1.</summary>
-        public void Stepper(string label, string value, Action<int> step)
+        /// <summary>
+        /// A slider between - and + buttons. <paramref name="commit"/> receives the new value: on release
+        /// of a drag, and at once for a button, which moves one <paramref name="step"/>.
+        /// </summary>
+        public void Slider(string label, float value, float min, float max, float step,
+            Func<float, string> format, Action<float> commit)
         {
             var row = Labelled(label);
             float side = ui.Theme.ControlHeight;
-            global::Hud.Ui.Layout(Press(row, "-", () => step(-1)), width: side);
-            var text = ui.Label(row, value, TextStyle.Body, TextAlignmentOptions.Center);
-            global::Hud.Ui.Layout(text, width: controlWidth - 2f * (side + ui.Theme.Gap));
-            global::Hud.Ui.Layout(Press(row, "+", () => step(1)), width: side);
+            Action<float> apply = changed => { beforePress(); commit(changed); };
+            Action<int> nudge = direction => commit(Mathf.Clamp(value + direction * step, min, max));
+            global::Hud.Ui.Layout(Press(row, "-", () => nudge(-1)), width: side);
+            var slider = ui.Slider(row, min, max, step, value, format, apply);
+            global::Hud.Ui.Layout(slider, width: controlWidth - 2f * (side + ui.Theme.Gap));
+            global::Hud.Ui.Layout(Press(row, "+", () => nudge(1)), width: side);
         }
 
         /// <summary>An unlabelled row, for buttons that share its width.</summary>

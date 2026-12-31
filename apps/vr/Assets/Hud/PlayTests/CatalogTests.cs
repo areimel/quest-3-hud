@@ -207,14 +207,14 @@ namespace Hud.PlayTests
                 settings.ServerUrl = "http://192.168.1.20:8888";
 
                 app.Edit.Enter();
-                for (int i = 0; i < 2; i++)
+                for (int i = 0; i < 5; i++)
                 {
                     yield return null;
                     Press(app.Rig.transform.Find("Visor/Settings"), "Button More");
                 }
                 yield return new WaitForSecondsRealtime(SettleSeconds);
                 Assert.IsNotNull(Find(app.Rig.transform.Find("Visor/Settings"), "Button Test server"),
-                    "The third page should be the scan server's.");
+                    "The sixth page should be the scan server's.");
                 Shot(app, "settings-scan");
             }
             finally
