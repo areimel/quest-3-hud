@@ -19,6 +19,8 @@ namespace Hud
 
         public static HudApp Instance { get; private set; }
 
+        /// <summary>The app-wide event bus.</summary>
+        public HudEvents Events { get; private set; }
         public AppState State { get; private set; }
         public ProfileStore Profiles { get; private set; }
         public ThemeStore Themes { get; private set; }
@@ -67,6 +69,7 @@ namespace Hud
         void Awake()
         {
             Instance = this;
+            Events = new HudEvents();
             State = HudStorage.LoadState();
             Themes = HudStorage.LoadThemes();
             Profiles = HudStorage.LoadProfiles();

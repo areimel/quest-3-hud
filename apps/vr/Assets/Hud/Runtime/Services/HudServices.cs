@@ -20,6 +20,8 @@ namespace Hud
         public static HudServices CreateAll(HudApp app)
         {
             var services = new HudServices();
+            // First, so that what the others log while starting is kept.
+            services.Add(new HudLogService(app));
             services.Add(new TextEntryService());
             services.Add(new TimerService(app));
             services.Add(new WeatherService(app));
@@ -49,10 +51,13 @@ namespace Hud
             for (int i = 0; i < all.Count; i++) all[i].Tick(now);
         }
 
-        /// <summary>Lets the services that hold requests or textures release them.</summary>
+        /// <summary>
+        /// Lets the services that hold requests or textures release them. Last made goes first, so
+        /// the log, which is made first, still records what the others say as they close.
+        /// </summary>
         public void Dispose()
         {
-            for (int i = 0; i < all.Count; i++) (all[i] as IDisposable)?.Dispose();
+            for (int i = all.Count - 1; i >= 0; i--) (all[i] as IDisposable)?.Dispose();
         }
     }
 }

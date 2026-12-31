@@ -11,6 +11,8 @@ namespace Hud
     {
         public static string StatePath { get { return Path.Combine(Application.persistentDataPath, "state.json"); } }
         public static string ProfilesDir { get { return Path.Combine(Application.persistentDataPath, "profiles"); } }
+        /// <summary>The session logs, one file each. Readable over USB, so they hold nothing secret.</summary>
+        public static string LogsDir { get { return Path.Combine(Application.persistentDataPath, "logs"); } }
         /// <summary>The description server's API key, kept apart from state.json, in <see cref="PrivateDir"/>.</summary>
         public static string SecretsPath { get { return Path.Combine(PrivateDir, "scan-secrets.json"); } }
 
