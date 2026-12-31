@@ -40,7 +40,7 @@ namespace Hud
             settings.ServerUrl = UrlOf(address, port);
             settings.Model = ScanSettings.DefaultModel;
             if (!describer.SetApiKey(LinkProof.DescriberKey(deviceSecret)))
-                UnityEngine.Debug.LogWarning("[HUD] The PC's scan server key could not be saved.");
+                HudLog.Warn("link", "The PC's scan server key could not be saved.");
             else if (switchOn) settings.ServerEnabled = true;
             app.MarkStateDirty();
         }

@@ -19,6 +19,8 @@ namespace Hud
         readonly HudApp app;
         readonly PhoneMonitor monitor = new PhoneMonitor();
         readonly List<string> widgetIds = new List<string>();
+        static readonly string[] Groups = { "location", "heading", "steps", "battery", "signal" };
+        readonly bool[] fresh = new bool[Groups.Length];       // as last published, in that order
         PhonePresence presence = new PhonePresence();
         NorthCorrection north;
         IPhoneSource source;
@@ -118,8 +120,27 @@ namespace Hud
                 monitor.Clear();
                 north.ForgetPhone();
             }
+            ReportFeed();
 
             UpdateSubscription(nowMs);
+        }
+
+        /// <summary>Publishes each group that has arrived or gone stale; its name only.</summary>
+        void ReportFeed()
+        {
+            var latest = Latest;
+            Report(0, latest.Location != null);
+            Report(1, latest.Heading != null);
+            Report(2, latest.Steps != null);
+            Report(3, latest.Battery != null);
+            Report(4, latest.Signal != null);
+        }
+
+        void Report(int group, bool isFresh)
+        {
+            if (fresh[group] == isFresh) return;
+            fresh[group] = isFresh;
+            app.Events.Publish(new PhoneFeedChanged(Groups[group], isFresh));
         }
 
         void Receive(long nowMs)
@@ -183,7 +204,7 @@ namespace Hud
 
         void Warn(Exception e)
         {
-            if (!warned) Debug.LogWarning("[HUD] Phone readings failed: " + e.Message);
+            if (!warned) HudLog.Warn("phone", "Phone readings failed: " + e.Message);
             warned = true;
         }
 

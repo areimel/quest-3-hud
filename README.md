@@ -117,4 +117,4 @@ Build notes, the first-run checklist and known limits are in [apps/android/READM
 
 ## Licence
 
-[MIT](LICENSE) for the code in `apps/vr/Assets/Hud`, `apps/vr/tools`, `apps/desktop`, `apps/android` and `packages`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.
+[MIT](LICENSE) for the code in `apps/vr/Assets/Hud`, `apps/vr/tools`, `apps/desktop`, `apps/android` and `packages`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License. The YOLO11n detector model in `apps/vr/Assets/Hud/Resources/hud/scan/` is Ultralytics' and is under AGPL-3.0, not MIT; see `apps/vr/Assets/Hud/Licenses/AGPL-3.0-ultralytics-yolo11n.md`.

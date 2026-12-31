@@ -33,7 +33,7 @@ namespace Hud
                     }
                 }
             }
-            catch (Exception e) { Debug.LogWarning("[HUD] Phone link: no gateway, " + e.GetType().Name); }
+            catch (Exception e) { HudLog.Warn("link", "Phone link: no gateway, " + e.GetType().Name); }
 #endif
             return null;
         }

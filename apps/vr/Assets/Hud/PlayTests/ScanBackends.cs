@@ -17,6 +17,10 @@ namespace Hud.PlayTests
         public static void Require(BackendType backend)
         {
             if (backend != BackendType.GPUCompute) return;
+            // The editor's OpenGL compute gives wrong, changing output for YOLO11n (seen on Mesa radeonsi);
+            // Vulkan, which the headset uses, is right. tools/test.sh runs these on Vulkan.
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.OpenGLCore)
+                Assert.Ignore("GPU compute is not tested on OpenGL; run with -force-vulkan, as tools/test.sh does.");
             if (SystemInfo.supportsComputeShaders && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) return;
             Assert.Ignore("GPU compute is not available here: device " + SystemInfo.graphicsDeviceType
                 + ", compute shaders " + SystemInfo.supportsComputeShaders);

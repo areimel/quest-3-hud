@@ -40,6 +40,8 @@ namespace Hud.Core
         public EffectLevel Motes { get; set; } = EffectLevel.Low;
         public VisorSettings Visor { get; set; } = new VisorSettings();
         public ScanSettings Scan { get; set; } = new ScanSettings();
+        /// <summary>What each thumbstick's menu holds. Headset only, never synced.</summary>
+        public MenuSettings Menus { get; set; } = new MenuSettings();
 
         public TimerState Timer { get; set; } = new TimerState();
         public NotesBook Notes { get; set; } = NotesBook.CreateDefault();
@@ -65,6 +67,8 @@ namespace Hud.Core
             Visor.Clamp();
             if (Scan == null) Scan = new ScanSettings();
             Scan.Normalise();
+            if (Menus == null) Menus = new MenuSettings();
+            Menus.Normalise();
         }
 
         static EffectLevel Known(EffectLevel level, EffectLevel fallback)

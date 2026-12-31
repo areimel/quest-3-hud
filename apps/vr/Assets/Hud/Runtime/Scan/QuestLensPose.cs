@@ -1,4 +1,5 @@
 using System;
+using Hud.Core;
 using UnityEngine;
 
 namespace Hud
@@ -25,7 +26,7 @@ namespace Hud
             }
             catch (Exception e)
             {
-                Debug.LogWarning("Camera pose not read: " + e.Message);
+                HudLog.Warn("camera", "Camera pose not read: " + e.Message);
                 cached = Pose.identity;
             }
             return cached.Value;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Hud.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
@@ -35,7 +36,7 @@ namespace Hud
             }
             if (asset == null)
             {
-                Debug.LogWarning("[HUD] Font '" + name + "' could not be loaded; using the default font.");
+                HudLog.Warn("ui", "Font '" + name + "' could not be loaded; using the default font.");
                 asset = TMP_Settings.defaultFontAsset;
             }
             else

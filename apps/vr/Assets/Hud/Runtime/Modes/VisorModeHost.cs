@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
 
@@ -12,17 +13,27 @@ namespace Hud
     {
         readonly HudApp app;
         readonly IVisorMode[] modes;
-        readonly string[] ids;
+        readonly string[] ids, names;
         bool suspended;
 
         public IVisorMode Current { get; private set; }
+
+        /// <summary>The registered modes' ids, in the order they are cycled.</summary>
+        public IReadOnlyList<string> Ids { get { return ids; } }
+        /// <summary>Their names, in the same order.</summary>
+        public IReadOnlyList<string> Names { get { return names; } }
 
         public VisorModeHost(HudApp app)
         {
             this.app = app;
             modes = VisorModeRegistry.CreateAll();
             ids = new string[modes.Length];
-            for (int i = 0; i < modes.Length; i++) ids[i] = modes[i].Id;
+            names = new string[modes.Length];
+            for (int i = 0; i < modes.Length; i++)
+            {
+                ids[i] = modes[i].Id;
+                names[i] = modes[i].Name;
+            }
 
             Current = modes[0];
             Start();
@@ -47,7 +58,10 @@ namespace Hud
         {
             if (mode == Current) return;
             TryExit(Current);
+            var from = Current.Id;
             Current = mode;
+            // Before the mode starts, so the log has the switch ahead of what follows from it.
+            app.Events.Publish(new ModeChanged(from, mode.Id));
             if (Start()) app.Alerts.Notify(mode.Name);
         }
 
@@ -89,6 +103,7 @@ namespace Hud
             bool wanted = VisorModeRules.Suspended(app.Edit.IsActive, app.Alerts.IsAlerting);
             if (wanted == suspended) return true;
             suspended = wanted;
+            app.Events.Publish(new ModeSuspended(Current.Id, wanted, app.Edit.IsActive, app.Alerts.IsAlerting));
             try { Current.SetSuspended(wanted); }
             catch (Exception e)
             {
@@ -112,8 +127,9 @@ namespace Hud
         /// <summary>Drops a mode that threw and returns to the first. If the first one throws, only logs.</summary>
         void Fail(Exception e)
         {
-            Debug.LogException(e);
+            HudLog.Error("mode", e);
             var failed = Current;
+            app.Events.Publish(new ModeFailed(failed.Id, e.GetType().Name));
             if (failed == modes[0]) return;
             TryExit(failed);
             Current = modes[0];
@@ -124,7 +140,7 @@ namespace Hud
         static void TryExit(IVisorMode mode)
         {
             try { mode.Exit(); }
-            catch (Exception e) { Debug.LogException(e); }
+            catch (Exception e) { HudLog.Error("mode", e); }
         }
     }
 }

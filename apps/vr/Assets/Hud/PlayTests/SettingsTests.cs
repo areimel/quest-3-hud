@@ -13,14 +13,15 @@ using UnityEngine.UI;
 namespace Hud.PlayTests
 {
     /// <summary>
-    /// The settings panel's PC and Phone pages. Nothing is paired and nothing connects: the app's own
+    /// The settings panel's PC, Phone and Logs pages. Nothing is paired and nothing connects: the app's own
     /// link is only looked at, and the paired views run on a link whose files are in memory.
     /// </summary>
     public sealed class SettingsTests
     {
         const string ShotFolder = "Logs/shots";
         const float SettleSeconds = 0.5f;
-        const int PagesBefore = 6;
+        const int PagesBefore = 7;
+        const int LogsPagesBefore = 6;
         const int MaxPhoneRows = 6;
 
         /// <summary>A PC or phone that never answers.</summary>
@@ -195,7 +196,7 @@ namespace Hud.PlayTests
                 Press(Panel(app), "Button More");
                 yield return new WaitForSecondsRealtime(SettleSeconds);
                 Directory.CreateDirectory(ShotFolder);
-                HudSmokeTests.Capture(app, ShotFolder + "/settings-page-8.png");
+                HudSmokeTests.Capture(app, ShotFolder + "/settings-page-9.png");
 
                 foreach (string themeId in app.Themes.Ids)
                 {
@@ -326,6 +327,134 @@ namespace Hud.PlayTests
             }
         }
 
+        [UnityTest]
+        public IEnumerator LogsPage_ShowsTheNewestEntries()
+        {
+            var app = Prepare();
+            try
+            {
+                foreach (string text in new[] { "oldest line", "middle line", "newest line" }) Warn(text);
+                yield return OpenLogs(app);
+                // Opening the panel is itself logged, so under "All" events sit above these lines.
+                Press(Panel(app), "Button All");
+                yield return null;
+                Assert.IsNotNull(Find(Panel(app), "Button Warnings"));
+                Assert.IsTrue(Shows(Panel(app), "newest line"));
+                Assert.IsTrue(Shows(Panel(app), "middle line"));
+
+                Warn("late line");      // the open page redraws by itself
+                yield return new WaitForSecondsRealtime(1f);
+                Assert.IsTrue(Shows(Panel(app), "late line"));
+
+                Directory.CreateDirectory(ShotFolder);
+                HudSmokeTests.Capture(app, ShotFolder + "/settings-logs.png");
+            }
+            finally
+            {
+                app.Edit.Exit();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LogsPage_FilterShowsOnlyErrors()
+        {
+            var app = Prepare();
+            try
+            {
+                Warn("only a warning");
+                LogAssert.Expect(LogType.Error, "[HUD] a real error");
+                HudLog.Error("test", "a real error");
+                yield return OpenLogs(app);
+                Assert.IsTrue(Shows(Panel(app), "only a warning"));
+
+                Press(Panel(app), "Button All");
+                yield return null;
+                Press(Panel(app), "Button Warnings");
+                yield return null;
+                Assert.IsNotNull(Find(Panel(app), "Button Errors"));
+                Assert.IsTrue(Shows(Panel(app), "a real error"));
+                Assert.IsFalse(Shows(Panel(app), "only a warning"));
+            }
+            finally
+            {
+                app.Edit.Exit();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LogsPage_DetailedToggleSticks()
+        {
+            var app = Prepare();
+            var log = app.Services.Get<HudLogService>();
+            bool detailed = log.Detailed;
+            var page = new LogsSettingsPage(app, () => { });
+            var holder = Ui.Node(app.Rig.transform, "Test rows");
+            try
+            {
+                Render(app, page, holder);
+                Switch(holder, "Detailed logging").onClick.Invoke();
+                Assert.AreEqual(!detailed, log.Detailed);
+                Render(app, page, holder);
+                Switch(holder, "Detailed logging").onClick.Invoke();
+                Assert.AreEqual(detailed, log.Detailed);
+                yield return null;
+            }
+            finally
+            {
+                log.Detailed = detailed;
+                Ui.Remove(holder);
+            }
+        }
+
+        /// <summary>Only ever presses once: a second press would delete the developer's own session files.</summary>
+        [UnityTest]
+        public IEnumerator LogsPage_ClearNeedsTwoPresses()
+        {
+            var app = Prepare();
+            var page = new LogsSettingsPage(app, () => { });
+            var holder = Ui.Node(app.Rig.transform, "Test rows");
+            try
+            {
+                Render(app, page, holder);
+                Press(holder, "Button Clear old sessions");
+                Render(app, page, holder);
+                Assert.IsNotNull(Find(holder, "Button Sure?"), "One press should only arm it.");
+                page.Disarm();
+                Render(app, page, holder);
+                Assert.IsNull(Find(holder, "Button Sure?"));
+                Assert.IsNotNull(Find(holder, "Button Clear old sessions"));
+                yield return null;
+            }
+            finally
+            {
+                Ui.Remove(holder);
+            }
+        }
+
+        static void Warn(string text)
+        {
+            LogAssert.Expect(LogType.Warning, "[HUD] " + text);
+            HudLog.Warn("test", text);
+        }
+
+        static IEnumerator OpenLogs(HudApp app)
+        {
+            app.Edit.Enter();
+            for (int i = 0; i < LogsPagesBefore; i++)
+            {
+                yield return null;
+                Press(Panel(app), "Button More");
+            }
+            yield return new WaitForSecondsRealtime(SettleSeconds);
+            Assert.IsNotNull(Find(Panel(app), "Button Mark"), "The seventh page should be the log's.");
+            // The page keeps its filter while the app lives, and the app outlives a test.
+            for (int i = 0; i < 2 && Find(Panel(app), "Button All") == null; i++)
+            {
+                Press(Panel(app), Find(Panel(app), "Button Warnings") != null ? "Button Warnings" : "Button Errors");
+                yield return null;
+            }
+        }
+
         static HudApp Prepare()
         {
             var app = HudApp.Instance;
@@ -350,7 +479,7 @@ namespace Hud.PlayTests
                 Press(Panel(app), "Button More");
             }
             yield return null;
-            Assert.IsNotNull(Find(Panel(app), "Button Pair with PC"), "The seventh page should be the PC's.");
+            Assert.IsNotNull(Find(Panel(app), "Button Pair with PC"), "The eighth page should be the PC's.");
         }
 
         /// <summary>Draws a page's rows by themselves, in place of what was there.</summary>

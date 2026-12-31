@@ -1,0 +1,14 @@
+{
+  "ultralytics": "8.4.270",
+  "boxes": [
+    {
+      "label": "laptop",
+      "classId": 63,
+      "confidence": 0.9397,
+      "x": 0.3769,
+      "y": 0.3917,
+      "width": 0.5606,
+      "height": 0.7827
+    }
+  ]
+}

@@ -209,6 +209,11 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - **Left thumbstick click:** switch to the next profile, in any mode; outside edit mode its name shows briefly under the top strip.
 - **Right thumbstick click:** recentre the HUD in front of the wearer.
 - **Y button (left controller):** switch to the next visor mode (§6.7).
+- **Left thumbstick, tilted:** opens the mode menu, a ring of choices above the stick: Standard, Scan, Tracking, and Thermal and Night vision (both greyed, coming soon). Tilt toward a choice and let go to pick it. Letting go on the current choice or a greyed one does nothing. Tracking is greyed until Highlight mode is built.
+- **Right thumbstick, tilted:** opens the profile menu in the same way, with up to 8 profiles.
+- **Menus** in Settings sets each stick to Modes, Profiles or Off; it is kept on the headset and not synced. Both menus are shut during an alert, and the mode menu in edit mode.
+
+The template rig's stick locomotion (move, turn, teleport) is removed: the HUD never used it and it would fight the menus.
 - **Right trigger, held, in Scan mode:** scan the locked object.
 - The menu button and the right thumbstick click also **acknowledge** an alert.
 - **Normal mode:** trigger presses widget buttons. Each controller and each tracked hand has a pointer: a ray that runs solid all the way to the control it is on, and a small dot that marks where it meets the visor glass, anywhere on the HUD. The dot stays the same apparent size at any distance, is fainter on bare glass than on a control, and shrinks while pressing. Pointed away from the HUD, the ray is only a short faint stub.
@@ -221,13 +226,14 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - Selecting a group offers **Move**, **Earlier** / **Later** (order within the section), **Split** (the last widget becomes its own group) and **Remove**. A group whose widget has options (such as Resources) also offers **Options**, which lists those options in place of the group's actions.
 - After **Move**, each other section offers **Place here** or **Join** (merge into a group there), or says why not.
 
-**Settings** appear in the middle of the view during edit mode, as a titled panel of eight short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
+**Settings** appear in the middle of the view during edit mode, as a titled panel of nine short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
 - **Profile:** profile (with duplicate, rename, and reset or delete) and theme.
 - **Motion:** follow mode, sway strength or lazy dead zone and ease time, distance, size.
 - **Display:** curve radius, brightness, bright room.
 - **Effects:** effects, then glow, display texture, glass and motes, each **off**, **low** or **full** (full by default; motes low). Turning **Effects** off turns them all off.
 - **General:** sound, 12/24 h, °C/°F.
 - **Scan** and **PC**: the server and pairing settings.
+- **Logs**: detailed logging, this session's latest entries with a warnings or errors filter, **Mark** to flag a moment, and clearing old sessions.
 - **Phone**: pairing (by camera or typed code), reconnect, forget, **Use phone location** and **Use phone north**.
 
 Free-form dragging, a layer tree and nested groups are not in this version.
@@ -243,7 +249,16 @@ The visor has one active **mode**. **Standard** is the HUD as described above. A
 - **Catalog.** A scan can be saved with its picture and looked up later in a logbook; entries can be deleted.
 - The camera and detector run only while Scan mode is on.
 
-Later modes (a thermal-style and a night-vision-style look) would draw the camera image through a shader; the headset has no thermal sensor.
+**Highlight mode** marks what the headset recognises. Design: `docs/superpowers/specs/2026-12-31-highlight-mode-design.md`.
+- Every recognised person and everyday object in the camera's view gets corner brackets with its class name, and its distance when the depth data gives one. Nothing is aimed or pressed.
+- The marks are pinned in the room, not on the screen, so they stay on their targets when the wearer turns their head. They are the one overlay that is not head-locked.
+- People and animals have a warmer colour and a heavier line than objects. At most 8 marks show at once, living things first.
+- The camera sees less than the wearer does, so things at the edge of view are not marked. The wearer's own hands are not marked.
+- The mode says "person" and never who. It stores, sends and logs no picture.
+- Scan and Highlight share one on-device detector, YOLO11n (Ultralytics, AGPL-3.0; see `apps/vr/Assets/Hud/Licenses/`).
+- Later: marks that follow the exact shape of a thing, motion prediction for walking people, and Scan mode using the same marks.
+
+Later modes (a thermal-style and a night-vision-style look) would draw the camera image through a shader; the headset has no thermal sensor. Both already have greyed "coming soon" slots in the mode menu.
 
 ## 7. Technical design
 
@@ -290,7 +305,9 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 ### 7.4 Data and privacy
 
 - All data stays on the headset, with three exceptions the wearer sets up: a paired PC companion (§11) holds a synced copy of profiles, notes, timer, weather place, preferences and saved scans on that computer; Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
+- Highlight mode uses the camera on the headset only: it stores, sends and logs no picture, and never identifies a person.
 - A paired Android phone holds a synced copy of profiles, notes, timer, weather place and preferences, not scans. Its location and other readings are held on the headset in memory only, never stored, forwarded or logged; the one exception is that the weather request to Open-Meteo carries the phone's position rounded to 2 decimals while the weather follows the phone. The phone link runs on local addresses and is **not encrypted**. Untested on hardware.
+- The headset keeps a session log for finding faults: app events (such as mode, profile and link changes and button presses), the scanner's lock changes with the detector's class names, speeds, warnings and errors, and Unity's own log lines. The app puts no picture, secret or pairing data, location, note text, message body or address into it. It is kept in the app's data folder on the headset, where it can be read over USB, and only the newest 10 sessions stay. The app sends it nowhere.
 - Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
 - Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
 - Later integrations that need tokens (GitHub) store them only on the headset, never in the repo.
@@ -344,7 +361,7 @@ In rough priority order:
 9. Phone notifications through an Android companion.
 10. Store submission.
 
-The **scanner tool** planned here is now the Scan mode (§6.7). Later visor modes: thermal-style and night-vision-style looks; recognising an object scanned before; brackets pinned to objects in the room.
+The **scanner tool** planned here is now the Scan mode (§6.7). Brackets pinned to things in the room are now the Highlight mode (§6.7). Later visor modes: thermal-style and night-vision-style looks over the whole view (greyed "coming soon" slots already exist in the mode menu); recognising an object scanned before.
 
 Considered and deferred: **layers** (a layer tree over the groups). Groups are enough for now.
 
@@ -381,7 +398,7 @@ These were chosen by the developer and can be changed on review:
 - Profiles hold arrangement only; notes, weather location and preferences are shared across profiles.
 - Automatic saving; edited defaults are replaced by a user copy until reset.
 - Widgets are limited to the section forms they have a layout for.
-- Room-pinned placement is per session; thumbstick clicks switch profile and recentre.
+- Room-pinned placement is per session; thumbstick clicks switch profile and recentre; tilting a stick opens a radial menu (modes left, profiles right).
 - MIT licence.
 
 ## 12. Risks

@@ -25,6 +25,7 @@ namespace Hud
         int ResultId { get; }          // changes with every finished detection
         IReadOnlyList<Detection> Detections { get; }
         string Label(int classId);
+        Texture ResultFrame { get; }   // what the latest result was computed from; null before the first
         void Tick(Texture frame);      // one slice of work
     }
 

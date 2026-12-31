@@ -76,7 +76,7 @@ namespace Hud
                 rects = SectionFlow.Arrange(spec, minSizes);
             }
             if (rects.Length < wanted)
-                Debug.LogWarning("[HUD] " + spec.Id + " in profile '" + app.Active.Id + "' has room for "
+                HudLog.Warn("widgets", spec.Id + " in profile '" + app.Active.Id + "' has room for "
                     + rects.Length + " of its " + wanted + " widgets.");
 
             int before = entries.Count;
@@ -104,7 +104,7 @@ namespace Hud
             }
             catch (Exception e)
             {
-                Debug.LogException(e);
+                HudLog.Error("widgets", e);
                 Dispose(widget);
                 root.SetParent(null, false);
                 UnityEngine.Object.Destroy(root.gameObject);
@@ -132,7 +132,7 @@ namespace Hud
         static void Dispose(WidgetBase widget)
         {
             try { widget.Detach(); }
-            catch (Exception e) { Debug.LogException(e); }
+            catch (Exception e) { HudLog.Error("widgets", e); }
         }
 
         // ---- Running ---------------------------------------------------------------------
@@ -160,11 +160,12 @@ namespace Hud
         }
 
         /// <summary>Hidden rather than left as it was: a stopped clock would be believed.</summary>
-        static void Disable(Entry entry, Exception e)
+        void Disable(Entry entry, Exception e)
         {
             entry.Failed = true;
-            Debug.LogError("[HUD] The " + entry.Name + " widget failed and has been switched off.");
-            Debug.LogException(e);
+            HudLog.Error("widgets", "The " + entry.Name + " widget failed and has been switched off.");
+            app.Events.Publish(new WidgetFailed(entry.Name));
+            HudLog.Error("widgets", e);
             if (entry.Root != null) entry.Root.gameObject.SetActive(false);
         }
 

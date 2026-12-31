@@ -1,6 +1,5 @@
 using System;
 using Hud.Core;
-using UnityEngine;
 
 namespace Hud
 {
@@ -48,7 +47,7 @@ namespace Hud
             index.PcMeasured ??= stored == StoredIndex.Read && pcRecord != null;
             ShippedProfiles shipped = HudStorage.LoadShippedProfiles();
             edits = new LinkEdits(index, stored, files.StateWasLost, shipped, () => content.Content);
-            hub = new LinkHub(edits, content, shipped, text => Debug.Log("[HUD] Link: " + text));
+            hub = new LinkHub(edits, content, shipped, text => HudLog.Info("link", "Link: " + text));
             pictureQueue = new PictureQueue(files.LoadLacking());
             content.Lacking = pictureQueue.Lacking;
             pictures = new LinkPictures(catalog, pictureQueue, id => hub.PictureStored(id, HudTime.Now.UtcMs));
@@ -176,7 +175,7 @@ namespace Hud
                 pictureQueue.Unsaved = !saved;
                 ok &= saved;
             }
-            if (!ok) Debug.LogWarning("[HUD] Link: the sync state could not be saved.");
+            if (!ok) HudLog.Warn("link", "Link: the sync state could not be saved.");
             return ok;
         }
 

@@ -148,6 +148,37 @@ namespace Hud
             return button;
         }
 
+        /// <summary>
+        /// A row of two small lines of text across the panel. Each is cut with an ellipsis to fit,
+        /// so that text never widens the panel.
+        /// </summary>
+        public void Lines(string first, string second)
+        {
+            float width = labelWidth + ui.Theme.Gap + controlWidth, height = Height(ui);
+            var block = ui.Column(Line(), 0f);
+            global::Hud.Ui.Layout(block, width: width, height: height);
+            foreach (var text in new[] { first, second })
+            {
+                var label = ui.Label(block, "", TextStyle.Small);
+                label.overflowMode = TextOverflowModes.Overflow;    // an ellipsis of TMP's own can hide a low line
+                label.text = Fit(label, text ?? "", width);
+                global::Hud.Ui.Layout(label, width: width, height: height / 2f);
+            }
+        }
+
+        static string Fit(TMP_Text probe, string text, float width)
+        {
+            if (probe.GetPreferredValues(text).x <= width) return text;
+            int low = 0, high = text.Length;        // the longest start that fits with the ellipsis
+            while (low < high)
+            {
+                int middle = (low + high + 1) / 2;
+                if (probe.GetPreferredValues(text.Substring(0, middle) + "\u2026").x <= width) low = middle;
+                else high = middle - 1;
+            }
+            return text.Substring(0, low) + "\u2026";
+        }
+
         RectTransform Labelled(string label)
         {
             var row = Line();

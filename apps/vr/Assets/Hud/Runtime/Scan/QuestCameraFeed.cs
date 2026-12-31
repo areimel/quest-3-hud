@@ -64,7 +64,7 @@ namespace Hud
             OpenXRSettings settings = OpenXRSettings.Instance;
             ARCameraFeature feature = settings != null ? settings.GetFeature<ARCameraFeature>() : null;
             if (feature != null) feature.cameraImageSupportEnabled = value;
-            else Debug.LogWarning("The Meta camera feature is missing.");
+            else HudLog.Warn("camera", "The Meta camera feature is missing.");
         }
 
         public void Start()
@@ -79,6 +79,7 @@ namespace Hud
             if (manager == null)
             {
                 Problem = Unavailable;
+                Report("problem");
                 return;
             }
             // Once only: Start follows every alert and edit session, and a refusal should stand.
@@ -135,7 +136,11 @@ namespace Hud
                 cameraOpen = true;
                 waitingSinceMs = now.UtcMs;
             }
-            else if (ScanPermissions.Answered) Problem = Refused;
+            else if (ScanPermissions.Answered && Problem != Refused)
+            {
+                Problem = Refused;
+                Report("denied");
+            }
         }
 
         /// <summary>
@@ -155,12 +160,14 @@ namespace Hud
             waitingSinceMs = now.UtcMs;
             if (restarted)
             {
+                if (Problem == null) Report("problem");
                 Problem = Unavailable;
                 return;
             }
             restarted = true;
             DropConversion();
             Restart(true);
+            Report("restarted");
         }
 
         void Acquire()
@@ -211,7 +218,7 @@ namespace Hud
             if (manager.TryGetIntrinsics(out XRCameraIntrinsics k) && k.resolution.x > 0 && k.focalLength.x > 0f && k.focalLength.y > 0f)
             {
                 lens = CameraLens.From(k.focalLength, k.principalPoint, k.resolution, width, height, pose);
-                Debug.Log($"Camera: image {width}x{height}, calibrated {k.resolution}, focal {k.focalLength}, " +
+                HudLog.Info("camera", $"Camera: image {width}x{height}, calibrated {k.resolution}, focal {k.focalLength}, " +
                     $"centre {k.principalPoint}, position {pose.position.ToString("F4")}, rotation {pose.rotation.eulerAngles}");
             }
             else
@@ -219,9 +226,15 @@ namespace Hud
                 float focal = width * 0.5f / Mathf.Tan(FallbackFov * 0.5f * Mathf.Deg2Rad);
                 lens = CameraLens.From(new Vector2(focal, focal), new Vector2(width / 2f, height / 2f),
                     new Vector2Int(width, height), width, height, pose);
-                Debug.LogWarning($"Camera intrinsics not available; assuming {FallbackFov} degrees across.");
+                HudLog.Warn("camera", $"Camera intrinsics not available; assuming {FallbackFov} degrees across.");
             }
             hasLens = true;
+            Report("opened", width, height);
+        }
+
+        static void Report(string state, int width = 0, int height = 0)
+        {
+            HudApp.Instance?.Events?.Publish(new CameraChanged(state, width, height));
         }
 
         public Texture2D Crop(Detection box)

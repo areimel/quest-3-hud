@@ -19,6 +19,8 @@ namespace Hud
 
         public static HudApp Instance { get; private set; }
 
+        /// <summary>The app-wide event bus.</summary>
+        public HudEvents Events { get; private set; }
         public AppState State { get; private set; }
         public ProfileStore Profiles { get; private set; }
         public ThemeStore Themes { get; private set; }
@@ -29,6 +31,8 @@ namespace Hud
         public AlertOverlay Alerts { get; private set; }
         public EditMode Edit { get; private set; }
         public VisorModeHost Modes { get; private set; }
+        /// <summary>The thumbstick menus, one a controller.</summary>
+        public RadialMenus Menus { get; private set; }
         /// <summary>The rays and landing dots of both controllers and hands.</summary>
         public HudPointers Pointers { get; private set; }
         public HudHands Hands { get; private set; }
@@ -60,6 +64,7 @@ namespace Hud
         public void AddShownWidgetIds(List<string> into) { widgets?.AddShownIds(into); }
 
         WidgetHost widgets;
+        HudReactions reactions;
         bool stateDirty;
         float saveAt, nextTick, profileSaveAt;
         Profile unsavedProfile;     // the last layout that could not be written
@@ -67,6 +72,8 @@ namespace Hud
         void Awake()
         {
             Instance = this;
+            HudLogService.Prepare();
+            Events = new HudEvents();
             State = HudStorage.LoadState();
             Themes = HudStorage.LoadThemes();
             Profiles = HudStorage.LoadProfiles();
@@ -84,15 +91,17 @@ namespace Hud
 
             widgets = new WidgetHost(this);
             Alerts = new AlertOverlay(this);
+            reactions = new HudReactions(this);
             Services = HudServices.CreateAll(this);
 
-            Input = new HudInput();
+            Input = new HudInput(Events);
             Input.NextProfilePressed += NextProfile;
             Input.RecentrePressed += () => { Alerts.Acknowledge(); Rig.Recentre(); };
             Edit = new EditMode(this);
             Input.EditModePressed += () => { Alerts.Acknowledge(); Edit.Toggle(); };
             Modes = new VisorModeHost(this);
             Input.NextModePressed += Modes.Next;
+            Menus = new RadialMenus(this);
 
             Rig.Apply(Active.Follow);
             Rebuild(true);
@@ -106,9 +115,11 @@ namespace Hud
             if (Hands != null) Hands.Dispose();
             if (Controllers != null) Controllers.Dispose();
             if (Services != null) Services.Dispose();
+            if (Menus != null) Menus.Dispose();
             if (Modes != null) Modes.Dispose();
             if (widgets != null) widgets.Dispose();
             if (Input != null) Input.Dispose();
+            if (reactions != null) reactions.Dispose();
             if (Instance == this) Instance = null;
         }
 
@@ -122,6 +133,7 @@ namespace Hud
             Edit.Tick();
             Pointers.Tick();
             Modes.Tick(now);
+            Menus.Tick();
 
             widgets.Frame(now);
             if (Time.unscaledTime >= nextTick)
@@ -136,6 +148,8 @@ namespace Hud
 
         void OnApplicationPause(bool paused)
         {
+            // First, so that it is in the file before the log's flush on PauseChanged.
+            Events.Publish(new AppPaused(paused));
             if (paused)
             {
                 Flush();
@@ -169,7 +183,8 @@ namespace Hud
             }
             if (unsavedProfile != profile)
             {
-                Debug.LogWarning("[HUD] Could not save profile " + profile.Id + " to " + HudStorage.ProfilesDir);
+                HudLog.Warn("app", "Could not save profile " + profile.Id + " to " + HudStorage.ProfilesDir);
+                Events.Publish(new SaveFailed("profile"));
                 if (Alerts != null) Alerts.Notify("Could not save this layout.");
             }
             unsavedProfile = profile;
@@ -190,7 +205,8 @@ namespace Hud
             if (!stateDirty) return;
             // Still dirty, so Update tries again.
             saveAt = Time.unscaledTime + SaveRetrySeconds;
-            Debug.LogWarning("[HUD] Could not save state to " + HudStorage.StatePath);
+            HudLog.Warn("app", "Could not save state to " + HudStorage.StatePath);
+            Events.Publish(new SaveFailed("state"));
         }
 
         // ---- Profiles and themes ---------------------------------------------------------
@@ -202,6 +218,7 @@ namespace Hud
             Active = Profiles.Get(id);
             State.ActiveProfileId = Active.Id;
             MarkStateDirty();
+            Events.Publish(new ProfileChanged(Active.Id));
             Rig.Apply(Active.Follow);
             Rebuild(true);
             if (Edit == null || !Edit.IsActive) Alerts.Notify(Active.Name);
@@ -257,7 +274,7 @@ namespace Hud
             var dials = EffectDials.Resolve(theme, State);
             VisorEffects.Apply(dials);
             Rig.Glass.Apply(theme, dials, State.Brightness);
-            if (animate && shownThemeId != null && shownThemeId != theme.Id) VisorEffects.Kick(0.6f);
+            bool themeChanged = shownThemeId != null && shownThemeId != theme.Id;
             shownThemeId = theme.Id;
             Ui = new Ui(theme, State.Brightness, State.BrightRoom);
             FlatUi = new Ui(theme, State.Brightness, State.BrightRoom, bent: false);
@@ -266,6 +283,8 @@ namespace Hud
             widgets.Build(Ui);
             Ui.Clear(Rig.Frame);
             VisorFrame.Build(Ui, Rig.Frame, widgets.Occupied);
+            // Before the reveal: a theme change's pulse must win over the one an entrance starts.
+            Events.Publish(new AppRebuilt(Active.Id, theme.Id, animate, themeChanged));
             widgets.Reveal(theme, animate);
 
             nextTick = 0f;

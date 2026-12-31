@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Hud.Core;
-using UnityEngine;
 using UnityEngine.Networking;
 
 namespace Hud
@@ -182,7 +181,7 @@ namespace Hud
                 string error;
                 if (!WeatherApi.TryParseGeocoding(body, out places, out error))
                 {
-                    Debug.LogWarning("[HUD] Place search failed: " + error);
+                    HudLog.Warn("weather", "Place search failed: " + error);
                     SetSession(true, false, NoResults, "Search failed.");
                     return;
                 }
@@ -246,8 +245,8 @@ namespace Hud
                 string error;
                 if (!WeatherApi.TryParseForecast(body, unit, HudTime.Now.UtcMs, out report, out error))
                 {
-                    // The server's text can quote the coordinates back, so it stays out for the phone's.
-                    Debug.LogWarning(fromPhone ? "[HUD] Weather fetch failed." : "[HUD] Weather fetch failed: " + error);
+                    // The server's text can quote the coordinates back, so it stays out of the log.
+                    HudLog.Warn("weather", "Weather fetch failed.");
                     LastError = BadDataError;
                     return;
                 }

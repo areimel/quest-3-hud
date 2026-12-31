@@ -1,10 +1,13 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using Hud.Core;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
 
 namespace Hud.PlayTests
 {
@@ -19,6 +22,8 @@ namespace Hud.PlayTests
         const float ShortWait = 0.5f;
         /// <summary>Longer than any theme's entrance.</summary>
         const float SettleSeconds = 1.6f;
+        /// <summary>Longer than the least time between two pulses.</summary>
+        const float PulseGap = 1.2f;
 
         [UnitySetUp]
         public IEnumerator LoadScene()
@@ -180,6 +185,146 @@ namespace Hud.PlayTests
             {
                 app.Modes.Set(VisorModeIds.Standard);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Lock_PublishesAcquiredThenSwitchedThenLost_InOrder()
+        {
+            var app = Prepare();
+            var fakes = new ScanFakes();
+            var seen = new List<string>();
+            var subscription = app.Events.Subscribe<ScanLockChanged>(
+                e => seen.Add(e.Change + " " + e.Reason + " " + e.Label));
+            try
+            {
+                app.Modes.Set(fakes.CreateMode());
+                yield return new WaitForSecondsRealtime(ShortWait);
+
+                // The same box, now taken for another class.
+                var box = fakes.Detector.Boxes[0];
+                box.ClassId = 1;
+                fakes.Detector.Boxes[0] = box;
+                yield return new WaitForSecondsRealtime(ShortWait);
+
+                fakes.Detector.Boxes.Clear();
+                // Longer than the lock's grace period.
+                yield return new WaitForSecondsRealtime(1f);
+
+                CollectionAssert.AreEqual(new[]
+                {
+                    "Acquired None cup",
+                    "Switched ClassChanged book",
+                    "Lost GraceExpired book"
+                }, seen);
+            }
+            finally
+            {
+                subscription.Dispose();
+                app.Modes.Set(VisorModeIds.Standard);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NewLock_StillKicks()
+        {
+            var app = Prepare();
+            var fakes = new ScanFakes();
+            var cup = fakes.Detector.Boxes[0];
+            fakes.Detector.Boxes.Clear();
+            var kicks = new List<float>();
+            Action<float> kicked = kicks.Add;
+            bool effects = app.State.EffectsEnabled;
+            try
+            {
+                app.State.EffectsEnabled = true;
+                app.Rebuild();
+                app.Modes.Set(fakes.CreateMode());
+                // Past the minimum gap after any earlier pulse.
+                yield return new WaitForSecondsRealtime(PulseGap);
+                VisorEffects.Kicked += kicked;
+
+                fakes.Detector.Boxes.Add(cup);
+                yield return new WaitForSecondsRealtime(PulseGap);
+                CollectionAssert.AreEqual(new[] { 0.5f }, kicks, "One pulse for the new lock, and no more while it holds.");
+
+                cup.ClassId = 1;
+                fakes.Detector.Boxes[0] = cup;
+                yield return new WaitForSecondsRealtime(ShortWait);
+                CollectionAssert.AreEqual(new[] { 0.5f, 0.5f }, kicks, "A switched lock pulses again.");
+            }
+            finally
+            {
+                VisorEffects.Kicked -= kicked;
+                app.State.EffectsEnabled = effects;
+                app.Modes.Set(VisorModeIds.Standard);
+                app.Rebuild();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HoldToScan_PublishesPhasesAndCompleted()
+        {
+            var app = Prepare();
+            var fakes = new ScanFakes();
+            var seen = new List<string>();
+            var phases = app.Events.Subscribe<ScanPhaseChanged>(e => seen.Add(e.From + ">" + e.To));
+            var completed = app.Events.Subscribe<ScanCompleted>(
+                e => seen.Add("completed " + e.Label + " " + (e.Distance > 0f)));
+            try
+            {
+                app.Modes.Set(fakes.CreateMode());
+                yield return new WaitForSecondsRealtime(ShortWait);
+                fakes.TriggerHeld = true;
+                yield return new WaitForSecondsRealtime(2f);
+
+                CollectionAssert.AreEqual(new[]
+                {
+                    "searching>locked", "locked>scanning", "scanning>complete", "completed cup True"
+                }, seen);
+            }
+            finally
+            {
+                phases.Dispose();
+                completed.Dispose();
+                app.Modes.Set(VisorModeIds.Standard);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DetailedOff_PublishesNoDetectorResult()
+        {
+            var app = Prepare();
+            var fakes = new ScanFakes();
+            var log = app.Services.Get<HudLogService>().Recent;
+            bool detailed = HudLog.Detailed;
+            try
+            {
+                HudLog.Detailed = false;
+                int before = log.Version;
+                app.Modes.Set(fakes.CreateMode());
+                yield return new WaitForSecondsRealtime(ShortWait);
+                Assert.Greater(fakes.Detector.ResultId, 0, "The detector should have run.");
+                Assert.IsFalse(Logged(log, before, "detector.result"));
+
+                HudLog.Detailed = true;
+                before = log.Version;
+                yield return Frames(3);
+                Assert.IsTrue(Logged(log, before, "detector.result"), "With detail on, each result is logged.");
+            }
+            finally
+            {
+                HudLog.Detailed = detailed;
+                app.Modes.Set(VisorModeIds.Standard);
+            }
+        }
+
+        /// <summary>Whether such an event was written after the buffer had this version.</summary>
+        static bool Logged(LogBuffer log, int since, string name)
+        {
+            int written = Mathf.Min(log.Version - since, log.Count);
+            for (int i = 0; i < written; i++)
+                if (log.FromNewest(i).Event == name) return true;
+            return false;
         }
 
         static HudApp Prepare()
