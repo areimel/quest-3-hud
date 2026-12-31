@@ -13,6 +13,8 @@ import java.util.Locale
 
 private const val MAX_LINES = Contract.NotesLimits.MAX_LINES_PER_LIST
 
+val NoteList.isFull: Boolean get() = lines.size >= MAX_LINES
+
 /** Every list, by name ignoring case, then by id. */
 internal fun Documents.readLists(): List<NoteList> {
     val collator = Collator.getInstance(Locale.ENGLISH).apply { strength = Collator.SECONDARY }
@@ -26,12 +28,21 @@ internal fun Documents.findList(idOrName: String): NoteList {
     val name = Text.joined(idOrName, Contract.NotesLimits.MAX_NAME_LENGTH)
     return lists.firstOrNull { Text.sameIgnoringCase(it.id, idOrName) }
         ?: lists.firstOrNull { name.isNotEmpty() && Text.sameIgnoringCase(it.name, name) }
-        ?: throw Refused("There is no list called \"$idOrName\".")
+        ?: throw noList(idOrName)
 }
 
+/** The list with exactly that id, as a screen names it: a deleted list's id is never taken for a name. */
+internal fun Documents.listById(id: String): NoteList = get("notes/$id") as? NoteList ?: throw noList(id)
+
+private fun noList(called: String) = Refused("There is no list called \"$called\".")
+
 /** Reads one list, edits its lines and stores it only when something changed. */
-private fun Documents.editLines(listId: String, change: (NoteList) -> List<NoteLine>): NoteList = exclusive {
-    val list = findList(listId)
+private fun Documents.editLines(
+    listId: String,
+    read: Documents.(String) -> NoteList = Documents::findList,
+    change: (NoteList) -> List<NoteLine>,
+): NoteList = exclusive {
+    val list = read(listId)
     val next = DocumentCodec.clean(list.copy(lines = change(list))) as NoteList
     if (next != DocumentCodec.clean(list)) put("notes/${next.id}", next)
     next
@@ -48,23 +59,35 @@ private fun requireCheckbox(line: NoteLine) {
 
 private fun cleanLineText(text: String) = Text.joined(text, Contract.NotesLimits.MAX_LINE_LENGTH)
 
+private fun changedText(text: String): String = cleanLineText(text).ifEmpty {
+    throw Refused("A line cannot be blank. Remove it instead.")
+}
+
+private fun NoteList.inserted(at: Int, line: NoteLine): List<NoteLine> {
+    if (isFull) throw Refused("The list is full: it holds at most $MAX_LINES lines.")
+    if (at !in 0..lines.size) throw Refused("The list \"$name\" has no position $at.")
+    return lines.toMutableList().also { it.add(at, line) }
+}
+
 /** `index` null appends. */
-internal fun Documents.insertLine(listId: String, text: String, isCheckbox: Boolean, index: Int?): NoteList =
-    editLines(listId) { list ->
-        val cleaned = cleanLineText(text)
-        if (cleaned.isEmpty()) throw Refused("The line has no text.")
-        if (list.lines.size >= MAX_LINES) throw Refused("The list is full: it holds at most $MAX_LINES lines.")
-        val at = index ?: list.lines.size
-        if (at !in 0..list.lines.size) throw Refused("The list \"${list.name}\" has no position $at.")
-        list.lines.toMutableList().also { it.add(at, NoteLine(cleaned, isCheckbox, false)) }
-    }
+internal fun Documents.insertLine(
+    listId: String, text: String, isCheckbox: Boolean, index: Int?,
+    read: Documents.(String) -> NoteList = Documents::findList,
+): NoteList = editLines(listId, read) { list ->
+    val cleaned = cleanLineText(text)
+    if (cleaned.isEmpty()) throw Refused("The line has no text.")
+    list.inserted(index ?: list.lines.size, NoteLine(cleaned, isCheckbox, false))
+}
+
+/** Puts a removed line back as it was, at its old place or the end. */
+internal fun Documents.reinsertLine(listId: String, index: Int, line: NoteLine): NoteList =
+    editLines(listId, Documents::listById) { it.inserted(index.coerceIn(0, it.lines.size), line) }
 
 internal fun Documents.changeLine(
     listId: String, index: Int, text: String?, isCheckbox: Boolean?, done: Boolean?,
 ): NoteList = editLines(listId) { list ->
     val current = list.lineAt(index)
-    val cleaned = if (text == null) current.text else cleanLineText(text)
-    if (cleaned.isEmpty()) throw Refused("A line cannot be blank. Remove it instead.")
+    val cleaned = if (text == null) current.text else changedText(text)
     val line = NoteLine(cleaned, isCheckbox ?: current.isCheckbox, done ?: current.done)
     if (done == true) requireCheckbox(line)
     list.replaced(index, line)
@@ -81,5 +104,24 @@ internal fun Documents.dropLine(listId: String, index: Int): NoteList = editLine
     list.lines.filterIndexed { at, _ -> at != index }
 }
 
-internal fun Documents.dropDone(listId: String): NoteList =
-    editLines(listId) { list -> list.lines.filterNot { it.isCheckbox && it.done } }
+internal fun Documents.dropDone(listId: String, read: Documents.(String) -> NoteList = Documents::findList): NoteList =
+    editLines(listId, read) { list -> list.lines.filterNot { it.isCheckbox && it.done } }
+
+/** Finds the seen line and changes it in one exclusive step, so that a sync cannot move the lines between. */
+internal fun Documents.editSeenLine(listId: String, seen: SeenLine, change: LineChange): LineAt = exclusive {
+    var found: LineAt? = null
+    editLines(listId, Documents::listById) { list ->
+        val at = seen.positionIn(list.lines)
+        val line = list.lines[at]
+        found = LineAt(at, line)
+        when (change) {
+            is LineChange.Rewrite -> list.replaced(at, line.copy(text = changedText(change.text)))
+            is LineChange.Tick -> {
+                requireCheckbox(line)
+                list.replaced(at, line.copy(done = change.done))
+            }
+            LineChange.Remove -> list.lines.filterIndexed { i, _ -> i != at }
+        }
+    }
+    checkNotNull(found)
+}

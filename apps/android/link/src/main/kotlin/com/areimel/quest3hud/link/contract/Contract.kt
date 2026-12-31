@@ -136,7 +136,8 @@ object Contract {
     /** The operations the phone offers. */
     val phoneOps = listOf(
         "profiles.list", "profiles.activate", "prefs.get", "prefs.set", "weather.get", "weather.searchPlaces",
-        "weather.setPlace", "weather.clearPlace", "weather.setUnit", "notes.lists", "notes.get", "notes.addLine",
+        "weather.setPlace", "weather.clearPlace", "weather.setUnit", "notes.lists", "notes.get", "notes.createList",
+        "notes.renameList", "notes.deleteList", "notes.addLine",
         "notes.setLine", "notes.toggleLine", "notes.removeLine", "notes.clearDone", "timer.get", "timer.start",
         "timer.pause", "timer.reset", "timer.acknowledge", "timer.setMode", "timer.setCountdown",
     )
