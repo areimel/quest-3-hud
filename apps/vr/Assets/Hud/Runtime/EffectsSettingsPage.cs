@@ -4,10 +4,13 @@ using Hud.Core;
 
 namespace Hud
 {
-    /// <summary>The settings panel's page for the visor's effects: the master switch and each one's strength.</summary>
+    /// <summary>
+    /// The settings panel's page for the visor's effects (the master switch and each one's strength),
+    /// and for the controllers' haptics.
+    /// </summary>
     public sealed class EffectsSettingsPage : ISettingsPage
     {
-        static readonly string[] RowLabels = { "Effects", "Glow", "Display texture", "Glass", "Motes" };
+        static readonly string[] RowLabels = { "Effects", "Glow", "Display texture", "Glass", "Motes", "Haptics" };
         static readonly string[] CycledNames = { "Off", "Low", "Full" };
 
         readonly HudApp app;
@@ -39,7 +42,12 @@ namespace Hud
                 rows => Level(rows, "Glow", state.Glow, level => state.Glow = level),
                 rows => Level(rows, "Display texture", state.DisplayTexture, level => state.DisplayTexture = level),
                 rows => Level(rows, "Glass", state.Glass, level => state.Glass = level),
-                rows => Level(rows, "Motes", state.Motes, level => state.Motes = level)
+                rows => Level(rows, "Motes", state.Motes, level => state.Motes = level),
+                rows => rows.Toggle("Haptics", state.HapticsEnabled, () =>
+                {
+                    state.HapticsEnabled = !state.HapticsEnabled;
+                    CommitState();
+                })
             };
         }
 

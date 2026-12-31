@@ -261,6 +261,33 @@ namespace Hud.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator TheEffectsPageSwitchesHaptics()
+        {
+            var app = Prepare();
+            var state = app.State;
+            bool haptics = state.HapticsEnabled;
+            var page = new EffectsSettingsPage(app);
+            var holder = Ui.Node(app.Rig.transform, "Test rows");
+            try
+            {
+                CollectionAssert.Contains(page.Labels, "Haptics");
+                Render(app, page, holder);
+                Switch(holder, "Haptics").onClick.Invoke();
+                Assert.AreEqual(!haptics, state.HapticsEnabled);
+                Render(app, page, holder);
+                Switch(holder, "Haptics").onClick.Invoke();
+                Assert.AreEqual(haptics, state.HapticsEnabled);
+                yield return null;
+            }
+            finally
+            {
+                state.HapticsEnabled = haptics;
+                app.MarkStateDirty();
+                Ui.Remove(holder);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ForgettingThePhoneTakesTwoPresses()
         {
             var app = Prepare();

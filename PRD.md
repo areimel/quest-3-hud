@@ -211,7 +211,10 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - **Y button (left controller):** switch to the next visor mode (§6.7).
 - **Right trigger, held, in Scan mode:** scan the locked object.
 - The menu button and the right thumbstick click also **acknowledge** an alert.
-- **Normal mode:** the ray appears only when a controller is pointed at a widget; trigger presses widget buttons.
+- **Normal mode:** trigger presses widget buttons. Each controller and each tracked hand has a pointer: a ray that runs solid all the way to the control it is on, and a small dot that marks where it meets the visor glass, anywhere on the HUD. The dot stays the same apparent size at any distance, is fainter on bare glass than on a control, and shrinks while pressing. Pointed away from the HUD, the ray is only a short faint stub.
+- **Feedback:** a light tick when the ray enters a control and a firmer pulse on press (controllers only). **Haptics** in Settings switches both off; it is kept on the headset and not synced.
+- **Controllers shown:** Meta's own Touch Plus models, with the printed button labels; buttons, triggers and sticks move, and a small glow marks each control a thumb or finger rests on. The models are Meta's files, fetched by `apps/vr/tools/fetch-meta-controllers.sh` and never committed; without them a generic controller is shown.
+- **Hands:** when the controllers are put down, tracked hands are drawn in translucent grey with a light outline, and point and pinch at the HUD with the same ray and dot. The shortcuts above stay on the controllers.
 
 **Edit mode** works on groups. Widgets dim and each widget section gets corner brackets, its name and its controls.
 - **Add** puts a widget that fits into the section as a new group.
@@ -332,7 +335,7 @@ If Phase 1 fails on Linux, work stops and the owner chooses between running Unit
 In rough priority order:
 1. GitHub PR and CI status widget (personal access token).
 2. PC companion additions: CPU/GPU/RAM, build status, media controls; Mac and Windows builds; a documentation website. The Android companion's first version exists (untested on hardware); camera video, notifications, media, calendar, phone input and alarms are still later.
-3. Hand tracking: pinch to interact, palm gesture for edit mode.
+3. Hand tracking: a palm gesture for edit mode and the other shortcuts (pinch to interact is in, see §6.6); hands drawn around a held controller; the headset's own hand mesh.
 4. Three more themes; user-editable theme colours.
 5. Home Assistant / MQTT panel; 3D-printer progress.
 6. Calendar agenda through a web API.

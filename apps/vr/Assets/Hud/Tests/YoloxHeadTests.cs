@@ -78,6 +78,9 @@ namespace Hud.Tests
 
             Assert.Throws<ArgumentException>(
                 () => YoloxHead.Expand(new float[raw.Length - 1], Size, Classes, into));
+            // A recycled GPU buffer is longer than the output; it must be refused, not half read.
+            Assert.Throws<ArgumentException>(
+                () => YoloxHead.Expand(new float[raw.Length + 1], Size, Classes, into));
             Assert.Throws<ArgumentException>(
                 () => YoloxHead.Expand(raw, Size, Classes, new float[into.Length + 1]));
             Assert.Throws<ArgumentException>(() => YoloxHead.Expand(raw, 64, Classes, into));

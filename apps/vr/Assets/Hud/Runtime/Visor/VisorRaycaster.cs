@@ -50,6 +50,53 @@ namespace Hud
                 new Vector3(u / VisorSurface.UnitsPerMetre, v / VisorSurface.UnitsPerMetre, depth));
         }
 
+        /// <summary>The part of the glass the sections cover, kept so the cursor allocates nothing each frame.</summary>
+        static readonly FlatRect GlassArea = SectionLayout.Bounds(SectionFlow.Gap);
+
+        /// <summary>
+        /// Where a world ray meets the visor glass inside the HUD's area, whatever is drawn there. The
+        /// normal points to the wearer's side. False while the HUD is drawn flat.
+        /// </summary>
+        public static bool TryGlassHit(Vector3 origin, Vector3 direction, out Vector3 worldPosition, out Vector3 worldNormal)
+        {
+            worldPosition = worldNormal = Vector3.zero;
+            if (Radius <= 0f) return false;
+
+            Vector3 from = WorldToSurface.MultiplyPoint3x4(origin);
+            Vector3 along = WorldToSurface.MultiplyVector(direction);
+            FlatRect area = GlassArea;
+            float scale = LayoutScale();
+            // As for a button: a hand held low can reach the HUD only on the ray's way out of the glass.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float u, v, distance;
+                if (!VisorSurface.Raycast(ToCore(from), ToCore(along), 0f, Radius, pass == 1, out u, out v, out distance)) continue;
+                if (Mathf.Abs(u - area.X * scale) > area.Width * 0.5f * scale
+                    || Mathf.Abs(v - area.Y * scale) > area.Height * 0.5f * scale) continue;
+
+                Vector3 bent = from + along.normalized * distance;
+                worldPosition = SurfaceToWorld.MultiplyPoint3x4(bent);
+                worldNormal = SurfaceToWorld.MultiplyVector(new Vector3(0f, 0f, -Radius) - bent).normalized;
+                return true;
+            }
+            return false;
+        }
+
+        static float maxScale = 1f, maxScaleRadius;
+
+        /// <summary>The size the sections are laid out at: the profile's setting, held back as the rig does.</summary>
+        static float LayoutScale()
+        {
+            var app = HudApp.Instance;
+            if (app == null || app.Active == null) return 1f;
+            if (maxScaleRadius != Radius)
+            {
+                maxScaleRadius = Radius;
+                maxScale = SectionLayout.MaxScale(Radius);
+            }
+            return Mathf.Min(app.Active.Follow.Scale, maxScale);
+        }
+
         public override void Raycast(PointerEventData eventData, List<RaycastResult> resultAppendList)
         {
             var tracked = eventData as TrackedDeviceEventData;
