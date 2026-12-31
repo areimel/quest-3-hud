@@ -79,6 +79,7 @@ namespace Hud
             if (manager == null)
             {
                 Problem = Unavailable;
+                Report("problem");
                 return;
             }
             // Once only: Start follows every alert and edit session, and a refusal should stand.
@@ -135,7 +136,11 @@ namespace Hud
                 cameraOpen = true;
                 waitingSinceMs = now.UtcMs;
             }
-            else if (ScanPermissions.Answered) Problem = Refused;
+            else if (ScanPermissions.Answered && Problem != Refused)
+            {
+                Problem = Refused;
+                Report("denied");
+            }
         }
 
         /// <summary>
@@ -155,12 +160,14 @@ namespace Hud
             waitingSinceMs = now.UtcMs;
             if (restarted)
             {
+                if (Problem == null) Report("problem");
                 Problem = Unavailable;
                 return;
             }
             restarted = true;
             DropConversion();
             Restart(true);
+            Report("restarted");
         }
 
         void Acquire()
@@ -222,6 +229,12 @@ namespace Hud
                 Debug.LogWarning($"Camera intrinsics not available; assuming {FallbackFov} degrees across.");
             }
             hasLens = true;
+            Report("opened", width, height);
+        }
+
+        static void Report(string state, int width = 0, int height = 0)
+        {
+            HudApp.Instance?.Events?.Publish(new CameraChanged(state, width, height));
         }
 
         public Texture2D Crop(Detection box)

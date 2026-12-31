@@ -127,6 +127,7 @@ namespace Hud
             if (current.HasValue) current = null;
             else unseen = null;
             Redraw();
+            app.Events.Publish(new AlertAcknowledged(true));
             if (seen.Value.OnAcknowledged != null) seen.Value.OnAcknowledged();
         }
 
@@ -155,7 +156,8 @@ namespace Hud
         {
             current = message;
             currentSince = Time.unscaledTime;
-            VisorEffects.Kick(1f);
+            // Only alerts come here, never notices, so each one is urgent.
+            app.Events.Publish(new AlertRaised(true));
             DrawAlert();
             if (app.State.SoundEnabled) audio.PlayOneShot(Beep(), 0.6f);
             Pulse(XRNode.LeftHand);

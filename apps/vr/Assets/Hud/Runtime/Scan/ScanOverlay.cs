@@ -179,7 +179,6 @@ namespace Hud
             if (targets.LockId != lockId)
             {
                 lockId = targets.LockId;
-                VisorEffects.Kick(0.5f);
                 settleStart = Time.unscaledTime;
             }
             if (!Place(box, targets.Target, view)) return;

@@ -47,7 +47,10 @@ namespace Hud
         {
             if (mode == Current) return;
             TryExit(Current);
+            var from = Current.Id;
             Current = mode;
+            // Before the mode starts, so the log has the switch ahead of what follows from it.
+            app.Events.Publish(new ModeChanged(from, mode.Id));
             if (Start()) app.Alerts.Notify(mode.Name);
         }
 
@@ -89,6 +92,7 @@ namespace Hud
             bool wanted = VisorModeRules.Suspended(app.Edit.IsActive, app.Alerts.IsAlerting);
             if (wanted == suspended) return true;
             suspended = wanted;
+            app.Events.Publish(new ModeSuspended(Current.Id, wanted, app.Edit.IsActive, app.Alerts.IsAlerting));
             try { Current.SetSuspended(wanted); }
             catch (Exception e)
             {
@@ -114,6 +118,7 @@ namespace Hud
         {
             Debug.LogException(e);
             var failed = Current;
+            app.Events.Publish(new ModeFailed(failed.Id, e.GetType().Name));
             if (failed == modes[0]) return;
             TryExit(failed);
             Current = modes[0];

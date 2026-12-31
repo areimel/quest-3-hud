@@ -19,6 +19,7 @@ namespace Hud
         ScanOverlay overlay;
         ScanReadout readout;
         DetectorSpeedReadout speed;
+        ScanReporter reporter;
         TargetLock targets;
         ScanSession session;
         Texture2D crop;          // picture of the scanned object, owned here
@@ -61,6 +62,7 @@ namespace Hud
             readout = new ScanReadout(app, Save, OpenCatalog, Dismiss);
             speed = new DetectorSpeedReadout(app);
             speed.Attach(app.Input);
+            reporter = new ScanReporter(app);
             targets = new TargetLock();
             session = new ScanSession(ScanMs);
         }
@@ -84,6 +86,7 @@ namespace Hud
             overlay = null;
             readout = null;
             speed = null;
+            reporter = null;
             targets = null;
             session = null;
             Result = null;
@@ -104,7 +107,8 @@ namespace Hud
             if (feed != null) feed.Stop();
             boxesCurrent = false;
             HideAll();
-            if (targets != null) targets.Clear();
+            if (targets != null && reporter != null) reporter.Clear(targets);
+            else if (targets != null) targets.Clear();
             // A finished scan is kept, so its readout comes back on resume.
             if (session != null && Result == null) session.Dismiss();
         }
@@ -147,14 +151,16 @@ namespace Hud
             }
 
             feed.Tick(now);
+            reporter.Problems(feed, detector);
             string problem = feed.Problem ?? detector.Problem;
             if (problem == null && !feed.IsReady) problem = "Starting the camera";
             if (problem != null)
             {
                 overlay.ShowMessage(problem);
-                targets.Clear();
+                reporter.Clear(targets);
                 boxesCurrent = false;
                 session.Tick(false, false, now.UtcMs);
+                reporter.Phase(session.Phase, targets.LockId);
                 return;
             }
 
@@ -166,6 +172,8 @@ namespace Hud
                 float x, y;
                 ToolPlane.Aim(feed.View, out x, out y);
                 targets.Update(detector.Detections, x, y, now.UtcMs);
+                reporter.Result(detector, now.UtcMs);
+                reporter.Lock(targets, detector);
             }
 
             // A lock that jumps to another object counts as lost for one tick, which resets the scan.
@@ -173,6 +181,7 @@ namespace Hud
             lastLockId = targets.LockId;
 
             session.Tick(hasTarget, held, now.UtcMs);
+            reporter.Phase(session.Phase, targets.LockId);
             if (session.Phase == ScanPhase.Complete)
             {
                 Finish();
@@ -189,7 +198,9 @@ namespace Hud
         public void Save()
         {
             if (Result == null || saved || sources.Save == null) return;
-            if (!sources.Save(Result, crop))
+            bool ok = sources.Save(Result, crop);
+            app.Events.Publish(new ScanSaved(ok));
+            if (!ok)
             {
                 app.Alerts.Notify("Could not save this scan.");
                 return;
@@ -216,7 +227,7 @@ namespace Hud
             Result = null;
             saved = false;
             boxesCurrent = false;
-            targets.Clear();
+            reporter.Clear(targets);
             session.Dismiss();
             if (!suspended && !catalogOpen) overlay.Draw();
         }
@@ -245,6 +256,7 @@ namespace Hud
                 Confidence = target.Confidence,
                 DistanceMetres = sources.Distance != null ? sources.Distance(target) : 0f
             };
+            reporter.Completed(result);
             DestroyCrop();
             crop = sources.Feed.Crop(target);
             saved = false;

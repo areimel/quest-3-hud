@@ -160,10 +160,11 @@ namespace Hud
         }
 
         /// <summary>Hidden rather than left as it was: a stopped clock would be believed.</summary>
-        static void Disable(Entry entry, Exception e)
+        void Disable(Entry entry, Exception e)
         {
             entry.Failed = true;
             Debug.LogError("[HUD] The " + entry.Name + " widget failed and has been switched off.");
+            app.Events.Publish(new WidgetFailed(entry.Name));
             Debug.LogException(e);
             if (entry.Root != null) entry.Root.gameObject.SetActive(false);
         }

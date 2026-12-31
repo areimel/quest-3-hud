@@ -155,7 +155,8 @@ namespace Hud.PlayTests
     {
         static readonly string[] Labels = { "cup", "book", "potted plant" };
 
-        readonly Detection[] detections =
+        /// <summary>What every pass finds; a test may change it.</summary>
+        public readonly List<Detection> Boxes = new List<Detection>
         {
             new Detection { ClassId = 0, X = 0.5f, Y = 0.652f, Width = 0.16f, Height = 0.22f, Confidence = 0.87f },
             new Detection { ClassId = 1, X = 0.25f, Y = 0.55f, Width = 0.2f, Height = 0.15f, Confidence = 0.7f },
@@ -164,7 +165,7 @@ namespace Hud.PlayTests
 
         public string Problem { get { return null; } }
         public int ResultId { get; private set; }
-        public IReadOnlyList<Detection> Detections { get { return detections; } }
+        public IReadOnlyList<Detection> Detections { get { return Boxes; } }
         public string Label(int classId) { return Labels[classId]; }
         public Texture ResultFrame { get; private set; }
         public void Tick(Texture frame) { ResultFrame = frame; ResultId++; }

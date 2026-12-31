@@ -34,6 +34,7 @@ namespace Hud
         readonly LinkConnector connector;
         PairingRecord record;       // null when not paired
         bool pairing, stopped = true, online = true;
+        bool linkUp;                // as last published
         long networkAtMs;
 
         /// <param name="kind">What this pairing is with.</param>
@@ -51,7 +52,7 @@ namespace Hud
             this.scanServer = scanServer;
             connector = new LinkConnector(parts.CreateTransport, SystemInfo.deviceModel, Application.version);
             connector.Welcomed += Welcomed;
-            connector.Ready += () => Up?.Invoke();
+            connector.Ready += RaiseUp;
             connector.ClockMoved += () => ClockMoved?.Invoke();
             connector.Received += Receive;
             connector.Ended += LinkEnded;
@@ -125,7 +126,7 @@ namespace Hud
                 Refuse("Try again.");
                 return;
             }
-            Down?.Invoke();
+            RaiseDown();
             pairing = true;
             Attempt = new PairStatus(PairStage.Connecting);
             Log("pairing");
@@ -196,6 +197,7 @@ namespace Hud
                 pairing = false;
                 Attempt = new PairStatus(PairStage.Paired, "Paired with " + NameOf(record));
                 scanServer?.Point(welcome.Address, welcome.Port, welcome.DeviceSecret, true);
+                Publish(new LinkPaired(PeerKinds.WireOf(kind), true));
             }
             else if (describes) scanServer.Follow(welcome.Address, welcome.Port, welcome.DeviceSecret);
             Log("connected");
@@ -213,12 +215,13 @@ namespace Hud
         void Unpair()
         {
             connector.Stop(LinkClose.Unpaired);
-            Down?.Invoke();
+            RaiseDown();
             scanServer?.Clear(record);
             if (!files.DeletePairing(kind)) Debug.LogWarning(Prefix + "the pairing file could not be removed.");
             record = null;
             DocKinds = null;
             Reason = null;
+            Publish(new LinkPaired(PeerKinds.WireOf(kind), false));
             PairingGone?.Invoke();
             Log("unpaired");
         }
@@ -270,7 +273,7 @@ namespace Hud
             stopped = true;
             if (pairing) FailAttempt("Pairing stopped when the app was paused.");
             connector.Stop(LinkClose.Normal);
-            Down?.Invoke();
+            RaiseDown();
         }
 
         /// <summary>The app ends: lets go of the socket at once.</summary>
@@ -279,7 +282,7 @@ namespace Hud
             stopped = true;
             pairing = false;
             connector.Drop();
-            Down?.Invoke();
+            RaiseDown();
         }
 
         /// <summary>Tries now instead of waiting, also after the peer refused.</summary>
@@ -292,6 +295,7 @@ namespace Hud
         {
             if (!(message is UnpairMessage))
             {
+                if (message is DoneMessage done) Publish(new LinkSynced(PeerKinds.WireOf(kind), done.Count));
                 Received?.Invoke(message);
                 return;
             }
@@ -300,9 +304,28 @@ namespace Hud
             UnpairedByPeer?.Invoke(name);
         }
 
+        // ---- Telling
+
+        void RaiseUp()
+        {
+            linkUp = true;
+            Publish(new LinkChanged(PeerKinds.WireOf(kind), true));
+            Up?.Invoke();
+        }
+
+        /// <summary><see cref="Down"/> is raised also without a link; only a link that was up is published.</summary>
+        void RaiseDown()
+        {
+            if (linkUp) Publish(new LinkChanged(PeerKinds.WireOf(kind), false));
+            linkUp = false;
+            Down?.Invoke();
+        }
+
+        static void Publish<T>(in T e) where T : struct, IHudEvent { HudApp.Instance?.Events?.Publish(in e); }
+
         void LinkEnded(LinkEnd end)
         {
-            Down?.Invoke();
+            RaiseDown();
             // While the peer is off, every retry ends the same way: once is enough for the log.
             if (pairing || end.Message != Reason) Log("ended, " + end.Detail);
             if (pairing) FailAttempt(end.Message);

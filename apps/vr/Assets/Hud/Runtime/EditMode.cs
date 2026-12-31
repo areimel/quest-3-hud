@@ -58,6 +58,7 @@ namespace Hud
         {
             if (IsActive) return;
             IsActive = true;
+            app.Events.Publish(new EditModeChanged(true));
             ResetSelection();
             shownProfile = app.Active;
             // An empty notice clears a profile name still showing, which would sit over the overlays.
@@ -77,6 +78,7 @@ namespace Hud
         {
             if (!IsActive) return;
             IsActive = false;
+            app.Events.Publish(new EditModeChanged(false));
             ResetSelection();
             app.SetWidgetsDimmed(false);
             app.Rig.Frozen = false;
