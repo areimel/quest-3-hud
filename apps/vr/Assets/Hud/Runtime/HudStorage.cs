@@ -100,7 +100,7 @@ namespace Hud
             StateWasLost = !HudJson.TryReadFile(StatePath, out state, out error);
             if (StateWasLost)
             {
-                KeepUnreadableState(error);
+                KeepUnreadableState();
                 state = new AppState();
             }
             state.Normalise();
@@ -108,13 +108,14 @@ namespace Hud
         }
 
         /// <summary>Notes and the timer live in this file, so one that cannot be read is kept, not overwritten.</summary>
-        static void KeepUnreadableState(string error)
+        static void KeepUnreadableState()
         {
             try
             {
                 if (!File.Exists(StatePath)) return;
                 File.Copy(StatePath, Path.ChangeExtension(StatePath, ".bad"), true);
-                HudLog.Warn("storage", "Could not read state.json (" + error + "). A copy was kept as state.bad.");
+                // The reason is left out: a JSON error can quote the value it tripped on, such as a note.
+                HudLog.Warn("storage", "Could not read state.json. A copy was kept as state.bad.");
             }
             catch (IOException e) { HudLog.Warn("storage", "Could not read or copy state.json: " + e.Message); }
             catch (UnauthorizedAccessException e) { HudLog.Warn("storage", "Could not read or copy state.json: " + e.Message); }

@@ -245,8 +245,8 @@ namespace Hud
                 string error;
                 if (!WeatherApi.TryParseForecast(body, unit, HudTime.Now.UtcMs, out report, out error))
                 {
-                    // The server's text can quote the coordinates back, so it stays out for the phone's.
-                    HudLog.Warn("weather", fromPhone ? "Weather fetch failed." : "Weather fetch failed: " + error);
+                    // The server's text can quote the coordinates back, so it stays out of the log.
+                    HudLog.Warn("weather", "Weather fetch failed.");
                     LastError = BadDataError;
                     return;
                 }

@@ -6,7 +6,6 @@ using Hud.Core;
 using Unity.InferenceEngine;
 using Unity.Jobs;
 using UnityEngine;
-using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
 namespace Hud

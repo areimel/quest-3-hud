@@ -81,7 +81,7 @@ namespace Hud.PlayTests
         }
 
         [Test]
-        public void Pause_FlushesEverythingQueued()
+        public void Flush_WritesEverythingQueued()
         {
             Start();
             for (int i = 0; i < 200; i++) HudLog.Info("test", "entry " + i);

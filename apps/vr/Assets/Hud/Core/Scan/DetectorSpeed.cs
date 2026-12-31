@@ -11,7 +11,8 @@ namespace Hud.Core
     {
         private const long ResultWindowMs = 5000;
         private const long FrameWindowMs = 1000;
-        private const float LongFrameShare = 1.5f;
+        /// <summary>A frame longer than this many target frames counts as long.</summary>
+        public const float LongFrameFactor = 1.5f;
         private const int FrameCapacity = 512;
         private const int ResultCapacity = 256;
 
@@ -25,7 +26,7 @@ namespace Hud.Core
 
         public DetectorSpeed(float targetFrameMs)
         {
-            longFrameMs = targetFrameMs * LongFrameShare;
+            longFrameMs = targetFrameMs * LongFrameFactor;
         }
 
         /// <summary>Frames longer than one and a half times the target since <see cref="Reset"/>.</summary>

@@ -135,7 +135,8 @@ namespace Hud.Core
             {
                 if (ExistingIndex() != null)
                 {
-                    Warn("Could not read " + IndexFile + " (" + error + ").");
+                    // The reason is left out: a JSON error can quote the value it tripped on, such as a note.
+                    Warn("Could not read " + IndexFile + ".");
                     mustKeepIndex = !KeepIndex();
                 }
                 return new ScanCatalog();

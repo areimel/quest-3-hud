@@ -69,6 +69,12 @@ namespace Hud
 
         public void Exit()
         {
+            // Said before the parts go, so the log never shows a lock or a scan left open.
+            if (reporter != null && targets != null)
+            {
+                reporter.Clear(targets);
+                reporter.Phase(ScanPhase.Searching, targets.LockId);
+            }
             if (speed != null) speed.Detach();
             HideAll();
             DestroyCrop();

@@ -19,6 +19,8 @@ namespace Hud
         const long SummaryMs = 5000;
 
         readonly DetectorSpeed speed = new DetectorSpeed(TargetFrameMs);
+        /// <summary>Every frame since the last summary; the readout's own figures look back one second.</summary>
+        readonly FramePeriod period = new FramePeriod(TargetFrameMs);
         readonly DetectorSpeedLine line;
         readonly HudEvents events;
         HudInput input;
@@ -48,7 +50,9 @@ namespace Hud
         /// <summary>Called every frame the mode is on show, with the detector's latest result id.</summary>
         public void Tick(HudTime now, int resultId)
         {
-            speed.Frame(now.UtcMs, Time.unscaledDeltaTime * 1000f);
+            float frameMs = Time.unscaledDeltaTime * 1000f;
+            speed.Frame(now.UtcMs, frameMs);
+            period.Add(frameMs);
             if (resultId != lastResultId)
             {
                 lastResultId = resultId;
@@ -66,7 +70,14 @@ namespace Hud
         public void Hide() { line.Hide(); }
 
         /// <summary>Starts measuring afresh, so that a pause is not counted as long frames.</summary>
-        public void Resume() { speed.Reset(); lastTextMs = summaryMs = 0; }
+        public void Resume() { Restart(); }
+
+        void Restart()
+        {
+            speed.Reset();
+            period.Reset();
+            lastTextMs = summaryMs = 0;
+        }
 
         void Summarise(long nowMs)
         {
@@ -74,8 +85,9 @@ namespace Hud
             if (nowMs - summaryMs < SummaryMs) return;
             summaryMs = nowMs;
             var budget = DetectorBudget.Shared;
-            events.Publish(new DetectorSpeedSummary(speed.ResultsPerSecond(nowMs), speed.FrameMs(nowMs),
-                speed.WorstFrameMs(nowMs), speed.LongFrames, budget.Layers, budget.Milliseconds));
+            events.Publish(new DetectorSpeedSummary(speed.ResultsPerSecond(nowMs), period.MeanMs,
+                period.WorstMs, period.LongFrames, budget.Layers, budget.Milliseconds));
+            period.Reset();
         }
 
         void StepBudget()
@@ -86,8 +98,7 @@ namespace Hud
                 if (presets[i].Layers == DetectorBudget.Shared.Layers) current = i;
             DetectorBudget.Shared = presets[(current + 1) % presets.Length];
             events.Publish(new DetectorBudgetChanged(DetectorBudget.Shared.Layers, DetectorBudget.Shared.Milliseconds));
-            speed.Reset();
-            lastTextMs = summaryMs = 0;
+            Restart();
         }
     }
 }
