@@ -83,6 +83,12 @@ namespace Hud
                     WidgetOption.Choice(ResourcesWidget.SkinKey, "Skin", ResourceSkins.DefaultName, ResourceSkins.Names),
                     WidgetOption.Many(ResourcesWidget.ShowKey, "Readings", ResourceCatalog.Ids, ResourceLabels()),
                 }),
+            new WidgetDefinition("location", "Location", () => new LocationWidget(),
+                corner: new Vector2(220f, 116f), strip: new Vector2(320f, 76f)),
+            new WidgetDefinition("motion", "Motion", () => new MotionWidget(),
+                corner: new Vector2(200f, 100f), strip: new Vector2(300f, 100f)),
+            new WidgetDefinition("phone", "Phone", () => new PhoneWidget(),
+                corner: new Vector2(200f, 100f), strip: new Vector2(300f, 84f)),
         };
 
         /// <summary>A method, so that it is ready whenever the list above is made.</summary>

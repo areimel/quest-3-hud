@@ -13,37 +13,17 @@ using UnityEngine.UI;
 namespace Hud.PlayTests
 {
     /// <summary>
-    /// The settings panel's PC page. Nothing is paired and nothing connects: the app's own link is only
-    /// looked at, and the paired view runs on a link whose files are in memory.
+    /// The settings panel's PC and Phone pages. Nothing is paired and nothing connects: the app's own
+    /// link is only looked at, and the paired views run on a link whose files are in memory.
     /// </summary>
     public sealed class SettingsTests
     {
         const string ShotFolder = "Logs/shots";
         const float SettleSeconds = 0.5f;
         const int PagesBefore = 6;
+        const int MaxPhoneRows = 6;
 
-        sealed class MemoryFiles : ILinkFiles
-        {
-            public PairingRecord Pairing;
-
-            public bool StateWasLost { get { return false; } }
-            public PairingRecord LoadPairing() { return Pairing; }
-            public bool SavePairing(PairingRecord record) { Pairing = record; return true; }
-            public bool DeletePairing() { Pairing = null; return true; }
-
-            public StoredIndex LoadIndex(out SyncIndex index)
-            {
-                index = new SyncIndex();
-                index.Normalise();
-                return StoredIndex.Missing;
-            }
-
-            public bool SaveIndex(SyncIndex index) { return true; }
-            public Dictionary<string, ScanPictureInfo> LoadLacking() { return null; }
-            public bool SaveLacking(Dictionary<string, ScanPictureInfo> lacking) { return true; }
-        }
-
-        /// <summary>A PC that never answers.</summary>
+        /// <summary>A PC or phone that never answers.</summary>
         sealed class SilentTransport : ILinkTransport
         {
             public TransportState State { get; private set; }
@@ -166,7 +146,7 @@ namespace Hud.PlayTests
         public IEnumerator ForgettingThePcTakesTwoPresses()
         {
             var app = Prepare();
-            var files = new MemoryFiles
+            var files = new MemoryLinkFiles
             {
                 Pairing = new PairingRecord
                 {
@@ -180,7 +160,7 @@ namespace Hud.PlayTests
             };
             var link = new LinkService(app, app.Services,
                 new LinkParts { Files = files, CreateTransport = _ => new SilentTransport() });
-            var page = new PairingSettingsPage(app, () => { }, link);
+            var page = new PairingSettingsPage(app, () => { }, link.Pc);
             var holder = Ui.Node(app.Rig.transform, "Test rows");
             try
             {
@@ -194,6 +174,122 @@ namespace Hud.PlayTests
                 Assert.AreEqual(LinkStatus.Unpaired, link.State);
                 Render(app, page, holder);
                 Assert.IsNull(Find(holder, "Button Forget PC"));
+                yield return null;
+            }
+            finally
+            {
+                Ui.Remove(holder);
+                link.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ThePhonePageBuildsInEveryTheme()
+        {
+            var app = Prepare();
+            Assume.That(app.Link.Phone.State, Is.EqualTo(LinkStatus.Unpaired), "the developer's own data is paired");
+            string original = app.Active.ThemeId;
+            try
+            {
+                yield return OpenPage(app);
+                Press(Panel(app), "Button More");
+                yield return new WaitForSecondsRealtime(SettleSeconds);
+                Directory.CreateDirectory(ShotFolder);
+                HudSmokeTests.Capture(app, ShotFolder + "/settings-page-8.png");
+
+                foreach (string themeId in app.Themes.Ids)
+                {
+                    app.SetTheme(themeId);
+                    yield return null;
+                    Assert.IsNotNull(Find(Panel(app), "Button Pair with phone"), themeId);
+                    Assert.IsTrue(Shows(Panel(app), "Phone location"), themeId);
+                    Assert.IsTrue(Shows(Panel(app), "Phone north"), themeId);
+                    Press(Panel(app), "Button Type a code");
+                    yield return null;
+                    Assert.IsNotNull(Find(Panel(app), "Button Connect"), themeId);
+                    Assert.IsFalse(Shows(Panel(app), "Phone location"), "Typing hides the switches.");
+                    Press(Panel(app), "Button Use the camera");
+                    yield return null;
+                }
+
+                app.SetTheme(original);
+                Press(Panel(app), "Button Type a code");
+                yield return new WaitForSecondsRealtime(SettleSeconds);
+                HudSmokeTests.Capture(app, ShotFolder + "/settings-phone.png");
+                Press(Panel(app), "Button Use the camera");
+            }
+            finally
+            {
+                app.Edit.Exit();
+                app.SetTheme(original);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator BothPhoneSwitchesFlipAndAreRestored()
+        {
+            var app = Prepare();
+            var state = app.State;
+            bool location = state.UsePhoneLocation, north = state.UsePhoneNorth;
+            var page = new PhoneSettingsPage(app, () => { });
+            var holder = Ui.Node(app.Rig.transform, "Test rows");
+            try
+            {
+                Render(app, page, holder);
+                Switch(holder, "Phone location").onClick.Invoke();
+                Assert.AreEqual(!location, state.UsePhoneLocation);
+                Assert.AreEqual(north, state.UsePhoneNorth);
+                Render(app, page, holder);
+                Switch(holder, "Phone location").onClick.Invoke();
+                Assert.AreEqual(location, state.UsePhoneLocation);
+
+                Render(app, page, holder);
+                Switch(holder, "Phone north").onClick.Invoke();
+                Assert.AreEqual(!north, state.UsePhoneNorth);
+                Render(app, page, holder);
+                Switch(holder, "Phone north").onClick.Invoke();
+                Assert.AreEqual(north, state.UsePhoneNorth);
+                yield return null;
+            }
+            finally
+            {
+                state.UsePhoneLocation = location;
+                state.UsePhoneNorth = north;
+                app.MarkStateDirty();
+                Ui.Remove(holder);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ForgettingThePhoneTakesTwoPresses()
+        {
+            var app = Prepare();
+            var files = new MemoryLinkFiles { PhonePairing = FakeServer.Phone().Record() };
+            var link = new LinkService(app, app.Services,
+                new LinkParts { Files = files, CreateTransport = _ => new SilentTransport() });
+            var page = new PhoneSettingsPage(app, () => { }, link.Phone);
+            var holder = Ui.Node(app.Rig.transform, "Test rows");
+            try
+            {
+                Render(app, page, holder);
+                Assert.IsTrue(Shows(holder, "Connecting to Pocket phone"));
+                Assert.LessOrEqual(page.Rows().Count, MaxPhoneRows);
+                Press(holder, "Button Forget phone");
+                Assert.IsNotNull(files.PhonePairing, "One press should only arm it.");
+                Render(app, page, holder);
+                Press(holder, "Button Sure?");
+                Assert.IsNull(files.PhonePairing);
+                Assert.AreEqual(LinkStatus.Unpaired, link.Phone.State);
+                Render(app, page, holder);
+                Assert.IsNull(Find(holder, "Button Forget phone"));
+                Assert.LessOrEqual(page.Rows().Count, MaxPhoneRows);
+
+                Press(holder, "Button Type a code");
+                Assert.IsTrue(page.Pairing.IsTyping);
+                Assert.LessOrEqual(page.Rows().Count, MaxPhoneRows);
+                page.Pairing.Connect();
+                Render(app, page, holder);
+                Assert.IsTrue(Shows(holder, PairingForm.NeedAddressFor(PeerKind.Phone)));
                 yield return null;
             }
             finally
@@ -251,6 +347,15 @@ namespace Hud.PlayTests
             var button = Find(parent, name);
             Assert.IsNotNull(button, "There is no '" + name + "' to press.");
             button.onClick.Invoke();
+        }
+
+        /// <summary>The On / Off button on the row with this label.</summary>
+        static Button Switch(Transform parent, string label)
+        {
+            foreach (var text in parent.GetComponentsInChildren<TMP_Text>())
+                if (text.text == label) return text.transform.parent.GetComponentInChildren<Button>();
+            Assert.Fail("There is no '" + label + "' row.");
+            return null;
         }
 
         static bool Shows(Transform parent, string text)
