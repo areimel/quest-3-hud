@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ERROR_CODES, MESSAGE_TYPES, REJECT_CODES, CLOSE_CODES, protocol } from "../src/contract.ts";
 import {
-  ERROR_CLOSE_CODES, encodeLinkMessage, linkMessageSchema, parseLinkMessage, utf8ByteLength,
+  ERROR_CLOSE_CODES, encodeLinkMessage, isIgnorableMessage, linkMessageSchema, parseLinkMessage, utf8ByteLength,
   type LinkMessage,
 } from "../src/link/messages.ts";
+import handshake from "../vectors/handshake.json" with { type: "json" };
+import sensors from "../vectors/sensors.json" with { type: "json" };
 
-// Each example is copied from docs/companion/protocol.md section 9, numbered as there. The two
+// Each example is copied from docs/companion/protocol.md section 9, numbered as there (16 is the
+// first valid sensors.data vector, which holds the same values). The two
 // placeholders "<43 characters of base64url>" are replaced by a 43-character value, the length
 // the protocol gives for a 32-byte proof.
 const PROOF = "A".repeat(43);
@@ -28,6 +31,9 @@ const EXAMPLES: [number, string][] = [
   [12, `{ "type": "pictures.want", "ids": ["3f2a9c0e5b7d4e1f8a6b0c9d8e7f6a5b"] }`],
   [13, `{ "type": "unpair" }`],
   [14, `{ "type": "error", "code": "bad-proof", "message": "The proof was wrong.", "attemptsLeft": 2 }`],
+  [15, `{ "type": "sensors.sub", "groups": ["location", "heading", "steps", "battery", "signal"], "locationRate": "live" }`],
+  [16, JSON.stringify(sensors.data.valid[0]!.message)],
+  [17, `{ "type": "sensors.align", "atMs": 1798675200000 }`],
 ];
 
 /** Section 4.5, with the close code each error ends the socket with. */
@@ -44,7 +50,11 @@ const example = (number: number): Record<string, unknown> => {
 
 /** Fields that protocol section 9 marks as optional. Every other field must be present. */
 const OPTIONAL_FIELDS: Record<string, string[]> = {
-  challenge: ["codeSalt"],
+  challenge: ["codeSalt", "kind"],
+  welcome: ["docKinds"],
+  ping: ["linkMs"],
+  "sensors.sub": ["locationRate"],
+  "sensors.data": ["location", "heading", "steps", "battery", "signal"],
   error: ["attemptsLeft", "protocolMin", "protocolMax"],
 };
 
@@ -314,6 +324,44 @@ describe("the union", () => {
       const result = linkMessageSchema.safeParse({ type });
       const typeIssues = result.success ? [] : result.error.issues.filter((issue) => issue.path[0] === "type");
       expect(typeIssues, type).toHaveLength(0);
+    }
+  });
+});
+
+describe("phone message vectors", () => {
+  const cases = handshake.phoneMessages as { name: string; message: Record<string, unknown>; ok: boolean }[];
+
+  it.each(cases)("$name", ({ message, ok }) => {
+    const parsed = parseLinkMessage(JSON.stringify(message));
+    expect(parsed.ok).toBe(ok);
+    if (!parsed.ok) return;
+    const present = Object.fromEntries(Object.entries(message).filter(([, value]) => value !== null));
+    expect(parsed.message).toEqual(present);
+  });
+});
+
+describe("null fields", () => {
+  it("are absent at the top level of any message", () => {
+    const message = { ...example(14), attemptsLeft: null, protocolMin: null };
+    expect(parseLinkMessage(JSON.stringify(message)).ok).toBe(true);
+  });
+
+  it("are left alone inside a document body", () => {
+    const body = { id: "bench", name: null };
+    const parsed = parseLinkMessage(JSON.stringify(docsWith({ body })));
+    expect(parsed.ok && parsed.message.type === "sync.docs" && parsed.message.docs[0]?.body).toEqual(body);
+  });
+});
+
+describe("isIgnorableMessage", () => {
+  it("is true for an unknown type and a sensor message", () => {
+    expect(isIgnorableMessage({ type: "sync.unknown" })).toBe(true);
+    expect(isIgnorableMessage({ type: "sensors.data", v: 9 })).toBe(true);
+  });
+
+  it("is false for a malformed known message and for what is no message", () => {
+    for (const value of [{ type: "ping" }, null, 5, "sensors.data", [], {}, { type: 1 }]) {
+      expect(isIgnorableMessage(value), JSON.stringify(value)).toBe(false);
     }
   });
 });

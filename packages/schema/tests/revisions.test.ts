@@ -30,8 +30,23 @@ function manifest(entries: Record<string, { t: number; d: string; deleted?: bool
   return out;
 }
 
+interface CompareCase {
+  name: string;
+  local: { rev: Revision; deleted: boolean } | null;
+  incoming: { rev: Revision; deleted: boolean };
+  winner: string;
+}
+
+interface NextCase {
+  name: string;
+  previous: Revision | null;
+  nowMs: number;
+  device: string;
+  expected: Revision;
+}
+
 describe("revision vectors: compare", () => {
-  for (const c of vectors.compare) {
+  for (const c of [...vectors.compare, ...vectors.phoneCompare] as CompareCase[]) {
     it(c.name, () => {
       const local = c.local ? stored(c.local.rev.t, c.local.rev.d, c.local.deleted) : null;
       const incoming = { id: "notes/bench", rev: rev(c.incoming.rev.t, c.incoming.rev.d), deleted: c.incoming.deleted };
@@ -45,7 +60,7 @@ describe("revision vectors: compare", () => {
 });
 
 describe("revision vectors: next", () => {
-  for (const c of vectors.next) {
+  for (const c of [...vectors.next, ...vectors.phoneNext] as NextCase[]) {
     it(c.name, () => {
       const previous = c.previous ? rev(c.previous.t, c.previous.d) : null;
       expect(nextRevision(c.nowMs, c.device, previous)).toEqual(c.expected);

@@ -1,6 +1,6 @@
 // Document ids (protocol 5.1), the order of documents in a batch (7.3, 7.4) and device ids.
 import { DOCUMENT_KINDS, limits, protocol } from "./contract.ts";
-import type { DocumentKind } from "./contract.ts";
+import type { DocumentKind, PeerKind } from "./contract.ts";
 import { equalsIgnoreCase, lowerInvariant, unique } from "./text.ts";
 
 /** Kinds with one document each, whose id is the kind itself. */
@@ -96,7 +96,12 @@ export function newProfileId(name: string, takenIds: Iterable<string>): string {
   );
 }
 
-export type DevicePrefix = "hs" | "pc";
+export type DevicePrefix = "hs" | "pc" | "ph";
+
+/** The id prefix of a server of this kind. */
+export function peerPrefix(kind: PeerKind): DevicePrefix {
+  return kind === "phone" ? "ph" : "pc";
+}
 
 export function isDeviceId(value: string, prefix?: DevicePrefix): boolean {
   return DEVICE_ID.test(value) && (prefix === undefined || value.startsWith(`${prefix}_`));

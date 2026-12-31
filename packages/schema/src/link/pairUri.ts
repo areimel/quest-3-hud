@@ -1,12 +1,16 @@
 // Pure (no Node imports): the QR payload, the typed code and the local-address rule,
 // docs/companion/protocol.md sections 2 and 3. Errors never contain the secret or a code.
 import { protocol } from "../contract.ts";
-import { isDeviceId } from "../ids.ts";
+import type { PeerKind } from "../contract.ts";
+import { isDeviceId, peerPrefix } from "../ids.ts";
 
 export interface PairOffer {
   /** One or two local IPv4 addresses, best first. */
   addresses: string[];
   port: number;
+  /** The server offering: absent means "pc". */
+  kind?: PeerKind;
+  /** The server's device id, of the prefix of `kind`. */
   pcId: string;
   /** Empty when unknown. */
   pcName: string;
@@ -15,7 +19,7 @@ export interface PairOffer {
 
 export type PairUriFailure = "not-pairing" | "version-unsupported" | "invalid";
 export type PairUriResult =
-  | { ok: true; value: PairOffer & { version: 1 } }
+  | { ok: true; value: PairOffer & { version: 1; kind: PeerKind } }
   | { ok: false; reason: PairUriFailure };
 
 /** Four plain decimal numbers. Short, octal and hex spellings are refused. */
@@ -86,7 +90,7 @@ function isPairAddress(address: string): boolean {
   return bytes !== null && isLocalIpv4(bytes);
 }
 
-function areOfferFieldsValid(addresses: string[], port: number, pcId: string): boolean {
+function areOfferFieldsValid(addresses: string[], port: number, pcId: string, kind: PeerKind): boolean {
   return (
     addresses.length >= 1 &&
     addresses.length <= 2 &&
@@ -94,7 +98,7 @@ function areOfferFieldsValid(addresses: string[], port: number, pcId: string): b
     Number.isInteger(port) &&
     port >= 1 &&
     port <= 65535 &&
-    isDeviceId(pcId, "pc")
+    isDeviceId(pcId, peerPrefix(kind))
   );
 }
 
@@ -112,11 +116,11 @@ function decodeSecret(text: string): Uint8Array | null {
 
 /** The QR payload. The name is shortened by whole code points until the payload fits. */
 export function buildPairUri(offer: PairOffer): string {
-  const { addresses, port, pcId, secret } = offer;
-  if (!areOfferFieldsValid(addresses, port, pcId) || secret.length !== protocol.pairingSecretBytes) {
+  const { addresses, port, pcId, secret, kind = "pc" } = offer;
+  if (!areOfferFieldsValid(addresses, port, pcId, kind) || secret.length !== protocol.pairingSecretBytes) {
     throw new RangeError("invalid pairing offer");
   }
-  const head = `${protocol.pairUriScheme}://pair?v=1&a=${addresses.join(",")}&p=${port}&i=${pcId}`;
+  const head = `${protocol.pairUriScheme}://pair?v=1&a=${addresses.join(",")}&p=${port}&i=${pcId}${kind === "phone" ? "&k=phone" : ""}`;
   const tail = `&s=${encodeSecret(secret)}`;
   // A lone surrogate cannot be percent-encoded, so it is dropped.
   const name = Array.from(offer.pcName).filter((char) => !/^[\ud800-\udfff]$/.test(char));
@@ -168,11 +172,14 @@ export function parsePairUri(uri: string): PairUriResult {
   const port = /^[0-9]{1,5}$/.test(portText) ? Number(portText) : 0;
   const pcId = params.get("i") ?? "";
   const pcName = decodeName(params.get("n") ?? "");
+  // A PC's offer has no `k`; writing it, even as `k=pc`, is not allowed.
+  const k = params.get("k");
+  const kind: PeerKind | null = k === undefined ? "pc" : k === "phone" ? "phone" : null;
   const secret = decodeSecret(params.get("s") ?? "");
-  if (!areOfferFieldsValid(addresses, port, pcId) || pcName === null || secret === null) {
+  if (kind === null || !areOfferFieldsValid(addresses, port, pcId, kind) || pcName === null || secret === null) {
     return fail("invalid");
   }
-  return { ok: true, value: { version: 1, addresses, port, pcId, pcName, secret } };
+  return { ok: true, value: { version: 1, kind, addresses, port, pcId, pcName, secret } };
 }
 
 /**
