@@ -27,6 +27,8 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
 
+On the headset the app is called **VR HUD - dev** and is listed under Library > Unknown Sources (not with Store apps). `Editor/AppIdentity.cs` sets that name and the icon on every APK build, from `Assets/Hud/Icon/` (source: Iconify `fluent:headset-vr-24-filled`, MIT). Change them there, not in Player Settings. Keep the application id `com.areimel.quest3hud`: a new id installs a second app without the saved settings and pairings.
+
 Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png` and `pair-mode-phone.png`, on a flat grey stand-in for the room.
 
 ## Architecture
@@ -50,7 +52,7 @@ Assets/Hud/
               Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
               CatalogPanel, ScanSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
-  Editor/     HudSceneBuilder, BuildScript, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
+  Editor/     HudSceneBuilder, BuildScript, AppIdentity, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests
   Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector.onnx, labels.txt)
 ```

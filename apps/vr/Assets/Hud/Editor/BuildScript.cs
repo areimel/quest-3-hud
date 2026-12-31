@@ -18,6 +18,7 @@ namespace Hud.Editor
         public static void BuildAndroid()
         {
             ScanBuildSettings.Apply();
+            AppIdentity.Apply();
 
             string output = Argument("-buildOutput") ?? DefaultOutput;
             bool development = Environment.GetCommandLineArgs().Contains("-hudDevelopment");

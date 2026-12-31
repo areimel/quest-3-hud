@@ -13,6 +13,7 @@ args=(test . --mode "$mode" --output "$out" --timeout 1800)
 [ -n "$filter" ] && args+=(--filter "$filter")
 unity "${args[@]}" -- -buildTarget Android > "$log" 2>&1
 code=$?
+tools/clean_settings.sh
 grep -E "error CS[0-9]+" "$log" | sort -u | head -40
 python3 tools/test_summary.py "$out" || code=1
 exit $code

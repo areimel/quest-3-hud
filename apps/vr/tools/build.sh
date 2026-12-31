@@ -11,6 +11,7 @@ unity build . --target Android --execute-method Hud.Editor.BuildScript.BuildAndr
   --output Builds/quest3hud.apk --android-debug-key --allow-dirty-build --no-provenance \
   --log-file "$log" --no-tail --timeout 3600 "${extra[@]}"
 code=$?
+tools/clean_settings.sh
 grep -E "error CS[0-9]+|\[HUD\] Build|BuildFailedException|Error building Player" "$log" | sort -u | head -40
 [ $code -eq 0 ] && ls -lh Builds/quest3hud.apk
 exit $code
