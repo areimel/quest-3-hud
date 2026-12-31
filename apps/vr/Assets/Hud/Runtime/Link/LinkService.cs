@@ -44,6 +44,8 @@ namespace Hud
             // A new index comes with a new device id, but the peers know this headset by the old one.
             PairingRecord known = pcRecord ?? phoneRecord;
             if (stored != StoredIndex.Read && known != null) index.DeviceId = known.DeviceId;
+            // A file from before this was kept: its offset counts as the PC's if a PC is paired.
+            index.PcMeasured ??= stored == StoredIndex.Read && pcRecord != null;
             ShippedProfiles shipped = HudStorage.LoadShippedProfiles();
             edits = new LinkEdits(index, stored, files.StateWasLost, shipped, () => content.Content);
             hub = new LinkHub(edits, content, shipped, text => Debug.Log("[HUD] Link: " + text));
@@ -54,8 +56,8 @@ namespace Hud
             var pc = new LinkConnection(parts, PeerKind.Pc, pcRecord, index.DeviceId,
                 new LinkScanServer(app, services.Get<DescriberService>()));
             var phone = new LinkConnection(parts, PeerKind.Phone, phoneRecord, index.DeviceId, null);
-            // A phone that sets link time itself must not be told it: it would measure itself.
-            phone.LinkMs = utcMs => hub.Authority == PeerKind.Phone ? (long?)null : edits.LinkTime(utcMs);
+            // A phone is told link time only when it is the PC's: its own it would only measure again.
+            phone.LinkMs = utcMs => hub.ClockSource == PeerKind.Pc ? edits.LinkTime(utcMs) : (long?)null;
             hub.LinkTimeMoved += phone.PingSoon;
             Pc = new LinkPeer(PeerKind.Pc, pc, hub.Pc);
             Phone = new PhoneLink(phone, hub.Phone);
@@ -104,7 +106,7 @@ namespace Hud
 
         // ---- Wiring
 
-        /// <summary>Link time is the PC's clock while one is paired, otherwise the phone's.</summary>
+        /// <summary>The PC sets link time while one is paired, otherwise the phone: <see cref="LinkHub.ClockSource"/>.</summary>
         void SetAuthority() { hub.Authority = Pc.IsPaired ? PeerKind.Pc : PeerKind.Phone; }
 
         void PicturesUp()

@@ -205,12 +205,48 @@ namespace Hud.Tests
             link.Start(target);
             Run(500);
             Assert.AreEqual(ConnectorState.Waiting, link.State);
-            Assert.AreEqual(LinkEndKind.Unreachable, ends.Single().Kind);
+            Assert.AreEqual(LinkEndKind.Refused, ends.Single().Kind);
 
             phone.Trouble.Remove(Gateway);     // the phone starts sharing
             Run(1000);
             Assert.AreEqual(ConnectorState.Linked, link.State);
             Assert.AreEqual(Gateway, welcome.Address);
+        }
+
+        /// <summary>The gateway is a guess, not an address of the phone: at home it is the router.</summary>
+        [TestCase(LinkErrors.UnknownDevice, "The phone no longer knows this headset. Pair again.")]
+        [TestCase(LinkErrors.BadProof, "Pair again.")]
+        public void AnUnreachableGatewayDoesNotHideThePhonesRefusal(string code, string sentence)
+        {
+            phone.Refusing[Saved] = code;
+            phone.Trouble[Gateway] = "SocketException ConnectionRefused";
+            LinkTarget target = Target(LinkModes.Resume);
+            target.LastResort = () => Gateway;
+            link.Start(target);
+            Run(500);
+
+            CollectionAssert.AreEqual(new[] { Saved, Gateway }, phone.Dialled);
+            Assert.AreEqual(sentence, ends.Single().Message);
+            Assert.AreEqual(ConnectorState.Waiting, link.State, "still unproven, so it keeps trying");
+            Run(1000);
+            Assert.AreEqual(4, phone.Dialled.Count);
+        }
+
+        /// <summary>The phone may be at the address that did not answer, and the refusal a stranger's.</summary>
+        [Test]
+        public void AnUnreachableSavedAddressStillOutweighsARefusal()
+        {
+            const string other = "192.168.1.31";
+            phone.Refusing[Saved] = LinkErrors.UnknownDevice;
+            phone.Trouble[other] = phone.Trouble[Gateway] = "SocketException ConnectionRefused";
+            LinkTarget target = Target(LinkModes.Resume);
+            target.Addresses.Add(other);
+            target.LastResort = () => Gateway;
+            link.Start(target);
+            Run(500);
+
+            Assert.AreEqual(LinkEndKind.Unreachable, ends.Single().Kind);
+            Assert.AreEqual(ConnectorState.Waiting, link.State);
         }
 
         [Test]

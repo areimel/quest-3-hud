@@ -17,6 +17,8 @@ namespace Hud.PlayTests
         public PairingRecord Pairing { get; set; }
         public PairingRecord PhonePairing { get; set; }
         public SyncIndex Index;
+        /// <summary>What an earlier run saved; null for none.</summary>
+        public SyncIndex Stored;
 
         public bool StateWasLost { get { return false; } }
 
@@ -33,6 +35,11 @@ namespace Hud.PlayTests
 
         public StoredIndex LoadIndex(out SyncIndex index)
         {
+            if (Stored != null)
+            {
+                index = Stored;
+                return StoredIndex.Read;
+            }
             index = new SyncIndex();
             index.Normalise();
             return StoredIndex.Missing;
@@ -55,6 +62,10 @@ namespace Hud.PlayTests
         /// <summary>The key material in every mode: the device secret, or a QR code's secret.</summary>
         public byte[] Secret = LinkProof.RandomBytes(LinkProtocol.DeviceSecretBytes);
         public List<string> DocKinds;
+        /// <summary>Nothing listens: connecting fails.</summary>
+        public bool Off;
+        /// <summary>Links, but never sends its manifest, so there is no sync.</summary>
+        public bool Mute;
         public readonly List<LinkMessage> Got = new List<LinkMessage>();
         readonly byte[] nonce = LinkProof.NewNonce();
         readonly Queue<TransportEvent> inbox = new Queue<TransportEvent>();
@@ -77,6 +88,12 @@ namespace Hud.PlayTests
                 { DocKinds = new List<string>(PeerKinds.PhoneDocumentKinds) };
         }
 
+        public static FakeServer OtherPhone()
+        {
+            return new FakeServer(PeerKind.Phone, "ph_0123456789abcdef", "New phone", 3)
+                { DocKinds = new List<string>(PeerKinds.PhoneDocumentKinds) };
+        }
+
         /// <summary>What a headset that has paired with this one keeps.</summary>
         public PairingRecord Record()
         {
@@ -92,6 +109,12 @@ namespace Hud.PlayTests
         public void Connect(Uri uri)
         {
             inbox.Clear();
+            if (Off)
+            {
+                State = TransportState.Closed;
+                inbox.Enqueue(TransportEvent.Closed(0, "SocketException ConnectionRefused"));
+                return;
+            }
             State = TransportState.Open;
             inbox.Enqueue(TransportEvent.Opened());
         }
@@ -140,6 +163,7 @@ namespace Hud.PlayTests
                     Say(new PongMessage { SentMs = ping.SentMs, PcMs = ping.SentMs });
                     break;
                 case ManifestMessage manifest:
+                    if (Mute) break;
                     Say(new ManifestMessage { Docs = manifest.Docs });
                     Say(new DoneMessage());
                     break;

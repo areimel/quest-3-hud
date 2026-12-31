@@ -817,6 +817,7 @@ Accepted for the MVP. The user documentation should say the first three.
 - Newest edit wins for a whole document: two edits to one note list made apart keep only the later.
 - A device with a wrong clock distorts which edit counts as newest until its offset is measured.
 - **Two servers with clocks far apart can undo an edit.** When the PC's and the phone's clocks differ by more than the 10-minute future limit, pairing the second server makes the headset lower the revisions that look too far ahead (6.5). If the wearer then edits such a document while the other server is away, that server may on its return restamp its older copy above the edit, and the older copy wins on all three devices. This is accepted for this version; it needs clocks more than 10 minutes apart. The intended fix is for the headset to remember the replaced revision and restamp its own later edit above it.
+- **The headset names itself before the server has proved itself.** Every `hello`, also on `resume` to a remembered address or the gateway, carries the headset's `deviceId`, device model and app version, so whatever answers there learns them. The `deviceId` is stable and required, so it can identify this headset across networks.
 
 ## 11. Clarifications
 
@@ -853,7 +854,7 @@ A PC and a headset built before this section keep working with each other. Befor
 - The headset keeps one pairing per kind. Pairing a phone never replaces the PC, nor the reverse. A phone is paired with one headset.
 - Pairing a phone does not touch the scan server settings (step 2 of 3.4), and neither does forgetting one. A phone answers 404 on every HTTP route but `/link`.
 - The phone's address changes between networks. For a phone the headset keeps the last 8 addresses, most recently working first, and merges `welcome.addresses` into them instead of replacing them. When all fail it tries the gateway of its own Wi-Fi network, which on a hotspot is the phone, if that address passes the rule of section 2. The handshake proves whether it is the paired phone.
-- The phone's address is not stable, so a refusal at a remembered address or the gateway that arrives before the server has proved itself, `unknown-device` included, does not stop the headset retrying (unlike 3.5 and 4.5); it waits the reconnect delays and tries again, and reports that the phone could not be reached if another address was merely unreachable. A pairing attempt still ends at the first refusal.
+- The phone's address is not stable, so a refusal at a remembered address or the gateway that arrives before the server has proved itself, `unknown-device` included, does not stop the headset retrying (unlike 3.5 and 4.5); it waits the reconnect delays and tries again, and reports that the phone could not be reached if a remembered address was merely unreachable. A gateway that does not answer does not count: when every remembered address answered with a refusal, the headset reports the refusal. A pairing attempt still ends at the first refusal.
 
 ### 12.2 Served kinds
 
@@ -865,7 +866,7 @@ A PC and a headset built before this section keep working with each other. Befor
 
 ### 12.3 One link time
 
-Link time is the clock of the **authority**: the PC whenever a PC is paired, connected or not; otherwise the phone. The headset keeps **one** stored `offsetMs`, and only measurements on the authority's link change it (7.2). It measures the other link too, but does not use the result while that peer is not the authority.
+Link time is the clock of the **authority**: the PC while a PC is paired and `offsetMs` has been measured on its link, connected or not; otherwise the phone. The headset keeps **one** stored `offsetMs`, and only measurements on the authority's link change it (7.2). It measures the other link too, but does not use the result while that peer is not the authority.
 
 - `ping` has an *optional* `linkMs`: the headset's `linkNow` at the moment of `sentMs`. The headset sends it on **every ping to the phone while a PC is paired and `offsetMs` has been measured on the PC's link**, and otherwise leaves it out. It never sends it to a PC, which ignores it.
 - `pong.pcMs` is always the server's own unadjusted clock.
@@ -874,7 +875,7 @@ Link time is the clock of the **authority**: the PC whenever a PC is paired, con
   - with it: `sample = linkMs − own clock`. It adopts the sample if this is the first ping of the connection or the ping before had no `linkMs`; otherwise only if it differs from `linkOffsetMs` by more than `clockOffsetDeadbandMs`.
 - The phone uses `own clock + linkOffsetMs` for revisions, the future-skew check, tombstone ages and timer times. It stores `linkOffsetMs` and keeps using it while not connected. A new pairing starts at 0.
 - Timer times on the wire are always in link time.
-- When the authority changes (a PC is paired or forgotten), the headset takes its offset from the new authority's link as soon as it has samples there, at once if that link is up. If the offset moves by more than 1 s, the timer rule of 6.2 applies.
+- When the authority changes (a PC is first measured, forgotten or replaced by another), the headset takes its offset from the new authority's link as soon as it has samples there, at once if that link is up. If the offset moves by more than 1 s, the timer rule of 6.2 applies.
 
 ### 12.4 Forwarding
 
@@ -900,8 +901,9 @@ An invalid one is **dropped whole, and the link stays open**; this is the except
 **`sensors.data`** (phone → headset) is sent only while the subscription is not empty, at most once every `sensorIntervalMs`. `v` (`sensorDataVersion`) and `atMs`, the phone's own clock, are required. Every group, and every field in a group, is optional.
 
 - A group that is present replaces the whole group held before; a field missing from it is unknown. An empty group says that all of it is unknown, for example after a permission was withdrawn.
-- A group that is absent changes nothing. The headset treats a group as unknown when it has not arrived for `sensorStaleAfterMs` by the headset's own clock.
+- A group that is absent changes nothing. The headset treats a group as unknown when it has not arrived for `sensorStaleAfterMs` by the headset's own clock. The time counts from when the message was received, not from when it was processed.
 - So the phone repeats the latest reading of every wanted group in each message, sent every `sensorIntervalMs`, also when nothing changed. The exception: when only `location` is wanted, at the `"slow"` rate, it may send only on a new fix. The weather's use of a fix does not follow the staleness rule.
+- The headset does not show a position as current when its fix is more than three times `slowLocationIntervalMs` old. A position repeated without `fixMs` keeps the time it first arrived.
 - The phone leaves out a value it does not have, one that is not finite, and one outside the range below; it never cuts one to fit. It rounds integer fields.
 - `lat` and `lon` come together: one without the other is invalid.
 - The phone may repeat an old position, and `fixMs` says how old: the age is `atMs − fixMs`. It leaves out `speedMps` and `courseDeg` when the fix is older than `sensorMotionMaxAgeMs`.
@@ -926,4 +928,4 @@ An invalid one is **dropped whole, and the link stays open**; this is the except
 
 The step counter counts only while registered, so it may stay registered while the phone is sharing, whatever the subscription.
 
-**`sensors.align`** (phone → headset) is sent once when the wearer presses Align on the phone. `atMs` is the phone's clock. The phone does not repeat it, nor send it later if the link is down. If the subscription is not empty, its next `sensors.data` carries `heading` when it has a reading, wanted or not. The headset acts only if "Use phone north" is on and it holds a `heading` with a bearing that arrived within `sensorStaleAfterMs`; it tells the wearer the result either way.
+**`sensors.align`** (phone → headset) is sent once when the wearer presses Align on the phone. `atMs` is the phone's clock. The phone does not repeat it, nor send it later if the link is down. If the subscription is not empty, the phone first sends a `sensors.data` carrying `heading`, wanted or not, waiting up to 1.5 s for a reading, and then sends `sensors.align`. With an empty subscription it sends only `sensors.align`, and no `sensors.data`. The headset acts only if "Use phone north" is on and it holds a `heading` with a bearing that arrived within `sensorStaleAfterMs`; it tells the wearer the result either way.

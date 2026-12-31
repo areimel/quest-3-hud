@@ -50,7 +50,8 @@ namespace Hud.Core
         readonly string deviceName, appVersion;
         LinkTarget target;
         LinkClient client;
-        LinkEnd refusal, failure, unreachable;   // of this round over the addresses
+        LinkEnd refusal, failure;   // of this round over the addresses
+        LinkEnd unreachable;        // of this round, at an address the target remembers
         int addressIndex, failures;
         List<string> round;         // the addresses of this round
         bool askedLastResort;
@@ -246,7 +247,8 @@ namespace Hud.Core
                 }
                 // Another PC may have taken over this address, so the others still get a chance.
             }
-            if (end.Kind == LinkEndKind.Unreachable) unreachable = end;
+            // The last resort is only a guess at where the peer is, so finding nothing there says nothing.
+            if (end.Kind == LinkEndKind.Unreachable && target.Addresses.Contains(round[addressIndex])) unreachable = end;
             // "Could not reach" says the least, so it does not replace another reason.
             if (failure == null || end.Kind != LinkEndKind.Unreachable) failure = end;
             if (++addressIndex >= round.Count) AddLastResort();
@@ -259,7 +261,8 @@ namespace Hud.Core
             // A socket class that hangs looks just like a PC that is off, so the two take turns until one works.
             if (!socketWorks) UsesFallback = !UsesFallback;
             // A phone's address is not stable and this refusal came before any proof, so it may be a
-            // stranger's: keep trying, and rather say the phone was not reached than repeat it.
+            // stranger's: keep trying, and if a remembered address gave no answer, say that the phone was not
+            // reached rather than repeat it.
             if (target.Who.Peer == PeerKind.Phone && !target.Once)
                 WaitAfter(failure.Kind == LinkEndKind.Refused && unreachable != null ? unreachable : failure);
             else if (refusal != null || target.Once) GiveUp(refusal ?? failure);

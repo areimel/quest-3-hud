@@ -52,6 +52,14 @@ namespace Hud.Core
             foreach (string id in ids) groups.Add(new List<string> { id });
         }
 
+        /// <summary>Forgets that these documents wait to be sent. What went out stays unacknowledged.</summary>
+        public void Remove(List<string> ids)
+        {
+            var gone = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+            foreach (List<string> group in groups) group.RemoveAll(gone.Contains);
+            groups.RemoveAll(group => group.Count == 0);
+        }
+
         /// <summary>Sends one message, if anything is waiting.</summary>
         /// <param name="content">With <see cref="HudContent.PictureOf"/> set.</param>
         /// <param name="nowMs">A clock that never goes back.</param>

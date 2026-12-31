@@ -44,9 +44,15 @@ namespace Hud.Core
         public event Action LinkTimeMoved;
 
         /// <summary>
-        /// Whose clock link time is: the PC's while one is paired, linked or not, otherwise the phone's.
-        /// Only that peer's measurements move the stored offset.
+        /// Whose clock link time is now. Only that peer's measurements move the stored offset. The PC's
+        /// counts once it has been measured on the PC's link; until then, and without a PC, the phone's.
         /// </summary>
+        public PeerKind ClockSource
+        {
+            get { return authority == PeerKind.Pc && Edits.Index.PcMeasured == true ? PeerKind.Pc : PeerKind.Phone; }
+        }
+
+        /// <summary>Which peer is to set link time: the PC while one is paired, linked or not.</summary>
         public PeerKind Authority
         {
             get { return authority; }
@@ -54,7 +60,8 @@ namespace Hud.Core
             {
                 if (value == authority) return;
                 authority = value;
-                if (Of(value).IsUp) AdoptOffset(Of(value).OffsetMs);
+                if (value == PeerKind.Phone) Edits.Index.PcMeasured = false;
+                if (Of(value).IsUp) OffsetMeasured(Of(value));
                 LinkTimeMoved?.Invoke();
             }
         }
@@ -64,7 +71,8 @@ namespace Hud.Core
         {
             bool first = !Edits.Built;
             long before = Edits.Index.ClockOffsetMs;
-            if (peer.Peer == authority) Edits.Index.ClockOffsetMs = peer.OffsetMs;
+            NoteMeasured(peer);
+            if (peer.Peer == ClockSource) Edits.Index.ClockOffsetMs = peer.OffsetMs;
             Edits.Build(utcMs);
             TakeEdits(utcMs);
             if (first) timerOffsetMs = Edits.Index.ClockOffsetMs;    // the first revisions are made under this one
@@ -75,7 +83,28 @@ namespace Hud.Core
 
         internal void OffsetMeasured(LinkSync peer)
         {
-            if (peer.Peer == authority) AdoptOffset(peer.OffsetMs);
+            NoteMeasured(peer);
+            if (peer.Peer == ClockSource) AdoptOffset(peer.OffsetMs);
+        }
+
+        void NoteMeasured(LinkSync peer)
+        {
+            if (peer.Peer != PeerKind.Pc || authority != PeerKind.Pc || Edits.Index.PcMeasured == true) return;
+            Edits.Index.PcMeasured = true;
+            LinkTimeMoved?.Invoke();    // a phone is told link time from now on, also if it has not moved
+        }
+
+        /// <summary>
+        /// A pairing has ended or gone to another peer. A PC's measurement goes with it, and a linked phone
+        /// sets link time until a PC is measured again.
+        /// </summary>
+        internal void PairingGone(PeerKind kind)
+        {
+            if (kind != PeerKind.Pc || Edits.Index.PcMeasured != true) return;
+            Edits.Index.PcMeasured = false;
+            Edits.Unsaved = Edits.Built;
+            if (Phone.IsUp) AdoptOffset(Phone.OffsetMs);
+            LinkTimeMoved?.Invoke();
         }
 
         void AdoptOffset(long offsetMs)
@@ -140,6 +169,8 @@ namespace Hud.Core
         internal IncomingResult Apply(LinkSync from, List<LinkDocument> documents, long utcMs)
         {
             IncomingResult result = incoming.Apply(documents, utcMs);
+            // Its newer revision replaced ours, so what still waits for it would only send its own back.
+            from.Unqueue(result.Applied);
             from.Add(result.SendBack);
             var onward = new List<string>(result.Applied);
             onward.AddRange(result.SendBack);

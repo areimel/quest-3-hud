@@ -64,6 +64,8 @@ namespace Hud
         public event Action ClockMoved;
         /// <summary>Any message but <c>unpair</c>.</summary>
         public event Action<LinkMessage> Received;
+        /// <summary>The pairing has ended, or another PC or phone has taken its place.</summary>
+        public event Action PairingGone;
         /// <summary>The PC or phone, by name, has ended the pairing.</summary>
         public event Action<string> UnpairedByPeer;
 
@@ -183,7 +185,9 @@ namespace Hud
             if (!saved) Log("the PC's present addresses were not saved");
 
             bool describes = !pairing && scanServer != null && scanServer.IsAt(record);
+            bool replaced = record != null && record.PcId != updated.PcId;
             record = updated;
+            if (replaced) PairingGone?.Invoke();
             DocKinds = welcome.DocKinds;
             Reason = null;
             connector.Adopt(Target());
@@ -215,6 +219,7 @@ namespace Hud
             record = null;
             DocKinds = null;
             Reason = null;
+            PairingGone?.Invoke();
             Log("unpaired");
         }
 

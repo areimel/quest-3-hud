@@ -35,6 +35,12 @@ namespace Hud.Core
         /// <summary>Link time minus headset time, as last measured; 0 before the first measurement.</summary>
         public long ClockOffsetMs { get; set; }
 
+        /// <summary>
+        /// <see cref="ClockOffsetMs"/> has been measured on the link of the PC now paired; until then a
+        /// phone's measurement sets it. Null in a file from before this was kept.
+        /// </summary>
+        public bool? PcMeasured { get; set; }
+
         /// <summary>By document id, ignoring case.</summary>
         public Dictionary<string, SyncEntry> Docs { get; set; } = NewDocs();
 
