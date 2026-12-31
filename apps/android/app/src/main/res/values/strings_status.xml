@@ -65,7 +65,7 @@
     <string name="status_why_steps">The headset shows your step count, so the app needs to read physical activity.</string>
     <string name="status_why_notifications">A notification shows that sharing is on and lets you stop it.</string>
     <string name="status_permission_missing">Permission is needed.</string>
-    <string name="status_permission_blocked">Permission was refused. Allow it in the app settings.</string>
+    <string name="status_permission_blocked">Permission was not given. If Android no longer asks, allow it in the app settings.</string>
     <string name="status_allow">Allow</string>
     <string name="status_open_settings">Open app settings</string>
     <string name="status_continue">Continue</string>

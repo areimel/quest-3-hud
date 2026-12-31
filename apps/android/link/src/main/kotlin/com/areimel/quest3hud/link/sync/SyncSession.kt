@@ -6,6 +6,7 @@ import com.areimel.quest3hud.link.contract.Contract
 import com.areimel.quest3hud.link.contract.LinkLog
 import com.areimel.quest3hud.link.store.ApplyResult
 import com.areimel.quest3hud.link.store.Documents
+import com.areimel.quest3hud.link.store.Revision
 import com.areimel.quest3hud.link.store.diffManifests
 import com.areimel.quest3hud.link.wire.LinkError
 import com.areimel.quest3hud.link.wire.LinkMessage
@@ -67,6 +68,9 @@ class SyncSession(
     private var receivedDone = false
     private var live = false
     private var lastSyncMs: Long? = null
+    /** How far link time moved on this link before the manifests, and the timer stored when it did. */
+    private var clockMovedMs = 0L
+    private var timerBeforeMove: Revision? = null
 
     /** Once, right after `welcome` was sent. */
     fun start() {
@@ -103,7 +107,7 @@ class SyncSession(
     private suspend fun handle(message: LinkMessage) {
         when (message) {
             is Ping -> {
-                clock.onPing(message.linkMs)
+                onClock(message.linkMs)
                 emit(Pong(message.sentMs, clock.ownNow()))
             }
             is SyncManifest -> locked {
@@ -128,9 +132,19 @@ class SyncSession(
         }
     }
 
+    private fun onClock(linkMs: Long?) {
+        val before = clock.offsetMs
+        clock.onPing(linkMs)
+        val moved = clock.offsetMs - before
+        if (collecting || moved == 0L) return
+        if (clockMovedMs == 0L) timerBeforeMove = documents.row(TIMER_DOC_ID)?.rev
+        clockMovedMs += moved
+    }
+
     private fun answerManifest(message: SyncManifest) {
         if (collecting) return log.warn("A second manifest was ignored.")
         collecting = true
+        timerBeforeMove?.let { documents.rebaseTimer(clockMovedMs, it, message.docs[TIMER_DOC_ID]) }
         val mine = documents.manifest(message.docs) // only ever the kinds the phone serves
         emit(SyncManifest(mine.mapValues { it.value.rev }))
         val docs = documents.readForSend(diffManifests(mine, message.docs).send)

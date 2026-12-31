@@ -13,7 +13,8 @@ import kotlinx.serialization.json.JsonPrimitive
 class BadField(val path: String, val why: String) : Exception("$path: $why")
 
 private val JSON_NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
-private const val MAX_WHOLE = 9007199254740991.0
+/** 2^53-1, the largest integer on the wire (protocol 1). */
+const val MAX_SAFE_INTEGER = 9007199254740991L
 
 /** The number, or null when it is quoted, unreadable or too large for a double. */
 private fun JsonPrimitive.strictNumber(): Double? =
@@ -47,7 +48,7 @@ fun JsonObject.number(key: String): Double = numberOrNull(key).required(key)
 /** 1 and 1.0 pass; 1.5 and anything beyond ±(2^53-1) do not. */
 fun JsonObject.wholeOrNull(key: String): Long? = read(key, "not a whole number") { value ->
     (value as? JsonPrimitive)?.strictNumber()
-        ?.takeIf { it >= -MAX_WHOLE && it <= MAX_WHOLE && it % 1.0 == 0.0 }
+        ?.takeIf { it >= -MAX_SAFE_INTEGER && it <= MAX_SAFE_INTEGER && it % 1.0 == 0.0 }
         ?.toLong()
 }
 

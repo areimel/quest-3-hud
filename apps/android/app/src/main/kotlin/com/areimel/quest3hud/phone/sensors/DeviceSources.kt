@@ -25,9 +25,10 @@ internal class BatterySource(
     private val handler: Handler,
     private val onReading: (BatteryReading) -> Unit,
 ) : BroadcastReceiver(), SensorSource {
-    override fun start() {
+    override fun start(): Boolean {
         // A sticky broadcast: registering hands back the present state at once.
         context.registerReceiver(this, IntentFilter(Intent.ACTION_BATTERY_CHANGED), null, handler)?.let(::read)
+        return true
     }
 
     override fun stop() {
@@ -72,9 +73,10 @@ internal class SignalSource(
         }
     }
 
-    override fun start() {
+    override fun start(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) watchDisplay()
         handler.post(poll)
+        return true
     }
 
     override fun stop() {

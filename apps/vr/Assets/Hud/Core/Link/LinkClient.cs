@@ -150,7 +150,7 @@ namespace Hud.Core
                         : LinkEnd.FromClose(next.CloseCode, next.Error, handshake.Peer), LinkClose.Normal);
                     break;
                 case TransportEventKind.Text:
-                    if (Authenticated) HandleMessage(next.Text, nowMs, utcMs);
+                    if (Authenticated) HandleMessage(next.Text, next.ReceivedMs, nowMs, utcMs);
                     else HandleStep(next.Text, nowMs, utcMs);
                     break;
             }
@@ -216,7 +216,7 @@ namespace Hud.Core
             }
         }
 
-        void HandleMessage(string text, long nowMs, long utcMs)
+        void HandleMessage(string text, long receivedMs, long nowMs, long utcMs)
         {
             LinkMessage message;
             LinkRead read = LinkMessages.Read(text, out message);
@@ -230,6 +230,7 @@ namespace Hud.Core
             else
             {
                 tookDocuments = message is DocsMessage;
+                message.ReceivedMs = receivedMs;
                 Received?.Invoke(message);
             }
         }

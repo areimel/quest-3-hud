@@ -39,7 +39,7 @@ namespace Hud
         {
             shownMinute = now.UtcMs / 60000;
             shown24 = State.Use24Hour;
-            var location = latest.Location;
+            var location = PhoneMonitor.IsFixOld(latest.Location, now.UtcMs) ? null : latest.Location;
             var counted = latest.Steps;
             speed.text = PhoneFormat.SpeedKmh(location != null ? location.SpeedMps : null);
             steps.text = PhoneFormat.Steps(counted != null ? counted.Today : null);

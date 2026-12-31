@@ -168,13 +168,12 @@ object SensorCodec {
         charging = group.flagOrNull("charging"),
     )
 
-    /** The generation is checked like any choice, then kept only with a mobile network. */
+    /** Without a mobile network the generation is not looked at, whatever it holds (12.5). */
     private fun parseSignal(group: JsonObject): SignalReading {
         val network = group.checkedChoice(SIGNAL, "network")
-        val generation = group.checkedChoice(SIGNAL, "generation")
         return SignalReading(
             network = network,
-            generation = generation.takeIf { network == "cell" },
+            generation = if (network == "cell") group.checkedChoice(SIGNAL, "generation") else null,
             bars = group.checkedWhole(SIGNAL, "bars")?.toInt(),
         )
     }

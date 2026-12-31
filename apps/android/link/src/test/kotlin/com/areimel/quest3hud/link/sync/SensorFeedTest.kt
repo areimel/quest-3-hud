@@ -168,4 +168,15 @@ class SensorFeedTest {
         advanceTimeBy(3000)
         assertEquals(0, sent.size)
     }
+
+    @Test
+    fun aSubscriptionAfterStopTurnsNothingOn() = runTest {
+        val feed = feed()
+        sensors.battery = battery()
+        feed.stop()
+        feed.subscribe(sub(SensorGroup.LOCATION, SensorGroup.BATTERY))
+        advanceTimeBy(3000)
+        assertEquals(emptySet<SensorGroup>() to false, sensors.wants.last())
+        assertEquals(0, sent.size)
+    }
 }

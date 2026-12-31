@@ -15,12 +15,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.areimel.quest3hud.link.wire.SensorGroup
 import com.areimel.quest3hud.phone.R
 
@@ -68,44 +66,38 @@ private const val PREFS = "ui_permissions"
 private const val ASKED_NOTIFICATIONS = "asked_notifications"
 
 /**
- * Returns "share, then do this": the first time, it says why and asks for notifications before running the
- * action. The action runs whatever the answer.
+ * Returns "share, then do this": until it has been answered once, it says why and asks for notifications
+ * before running the action. The action runs whatever the answer.
  */
 @Composable
 fun rememberShareGate(onAnswered: () -> Unit): (action: () -> Unit) -> Unit {
     val context = LocalContext.current
-    var pending by rememberSaveable { mutableStateOf(false) }
-    var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
-    fun finish() {
-        pending = false
-        waiting?.invoke()
-        waiting = null
-    }
+    val gate = viewModel { ShareGate() }
+    val explaining by gate.explaining.collectAsStateWithLifecycle()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        finish()
+        gate.answered()
         onAnswered()
     }
-    if (pending) {
+    if (explaining) {
         WhyDialog(
             R.string.status_why_notifications,
             onContinue = {
-                pending = false
+                gate.explained()
                 // Only the version that has the permission gets this far.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             },
-            onNotNow = ::finish,
+            onNotNow = gate::answered,
         )
     }
     return { action ->
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (context.permissions().notifications || prefs.getBoolean(ASKED_NOTIFICATIONS, false)) {
-            action()
-        } else {
-            prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
-            waiting = action
-            pending = true
-        }
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        gate.run(
+            granted = context.permissions().notifications,
+            asked = prefs.getBoolean(ASKED_NOTIFICATIONS, false),
+            markAsked = { prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply() },
+            action = action,
+        )
     }
 }

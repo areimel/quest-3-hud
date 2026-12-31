@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import com.areimel.quest3hud.link.server.LinkServer
 import com.areimel.quest3hud.link.server.LinkStatus
 import com.areimel.quest3hud.link.server.PairingOffer
@@ -55,12 +56,18 @@ class SharingController(
 
     private var service: SharingService? = null
     private var watching: Job? = null
+    private val pairing = PairingOnlySharing(SystemClock::elapsedRealtime)
 
     /** Keeps the server's starts and stops, and new offers, in the order they were asked for. */
     private val lifecycle = Mutex()
 
     init {
-        scope.launch { server.status.collect { dropEndedOffer() } }
+        scope.launch {
+            server.status.collect {
+                dropEndedOffer()
+                follow(pairing.look(paired()))
+            }
+        }
     }
 
     /** Used, expired or cancelled. The current value is read, so that an old report cannot hide a new offer. */
@@ -68,8 +75,22 @@ class SharingController(
         if (!server.status.value.offerOpen) openOffer.value = null
     }
 
+    private fun paired() = server.status.value.headsetName != null
+
+    private fun follow(end: PairingEnd) {
+        when (end) {
+            PairingEnd.NOTHING -> Unit
+            PairingEnd.SAVE_ON -> {
+                pairing.clear()
+                remember(true)
+            }
+            PairingEnd.TURN_OFF -> shutDown()
+        }
+    }
+
     override fun start() {
         scope.launch {
+            pairing.clear()
             remember(true)
             launchService()
         }
@@ -92,29 +113,42 @@ class SharingController(
 
     override fun permissionsChanged() {
         scope.launch {
-            watcher.refreshSoon()
-            service?.goForeground(this@SharingController)
+            lookAgain(sensors, watcher::refreshSoon) { service?.goForeground(this@SharingController) }
         }
     }
 
-    /** May follow `start` at once: the offer needs no listening server, only no stop still on its way. */
+    /** Turns sharing on if it is off, for as long as the offer lasts if nothing pairs. */
     override suspend fun startPairing(): Unit = withContext(scope.coroutineContext.minusKey(Job)) {
-        start()
-        // A stop that is still running would cancel the new offer.
-        lifecycle.withLock {
-            if (switchedOn.value) {
-                val made = server.startPairing()
+        pairing.asked(sharingWanted = wantsSharing, paired = paired())
+        if (!pairing.only) remember(true)
+        launchService()
+        var offered = false
+        try {
+            // A stop that is still running would cancel the new offer.
+            lifecycle.withLock {
                 if (switchedOn.value) {
-                    openOffer.value = made
-                    dropEndedOffer()
-                } else {
-                    server.cancelPairing()
+                    val made = server.startPairing()
+                    if (switchedOn.value) {
+                        offered = true
+                        pairing.offered(made.expiresAtMs)
+                        openOffer.value = made
+                        dropEndedOffer()
+                    } else {
+                        server.cancelPairing()
+                    }
                 }
             }
+        } finally {
+            if (!offered && pairing.only) shutDown()
         }
     }
 
     override fun cancelPairing() {
+        dropOffer()
+        follow(pairing.cancelled(paired()))
+    }
+
+    private fun dropOffer() {
         server.cancelPairing()
         openOffer.value = null
     }
@@ -176,7 +210,8 @@ class SharingController(
 
     private fun shutDown() {
         switchedOn.value = false
-        cancelPairing()
+        pairing.clear()
+        dropOffer()
         val running = service ?: return
         service = null
         watching?.cancel()

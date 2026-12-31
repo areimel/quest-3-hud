@@ -109,12 +109,13 @@ namespace Hud
         void Data(JObject message)
         {
             PhoneSnapshot snapshot;
-            if (PhoneSensorReader.TryRead(message, out snapshot)) Add(new PhoneMessage { Data = snapshot });
+            if (PhoneSensorReader.TryRead(message, out snapshot))
+                Add(new PhoneMessage { Data = snapshot, ReceivedMs = link.ReceivedMs });
         }
 
         void Align(JObject message)
         {
-            if (IsTime(message["atMs"])) Add(new PhoneMessage { Align = true });
+            if (IsTime(message["atMs"])) Add(new PhoneMessage { Align = true, ReceivedMs = link.ReceivedMs });
         }
 
         /// <summary>A whole number from 0 up; 10.0 counts as one, as it does in JavaScript.</summary>

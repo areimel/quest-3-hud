@@ -4,7 +4,6 @@ package com.areimel.quest3hud.link.docs
 import com.areimel.quest3hud.link.contract.Contract
 
 internal val placeableSections = Contract.sectionIds - "Centre"
-private const val NOTE_BREAKS = "\r\n\u0085\u2028\u2029"
 
 internal fun Check.readBody(kind: String): DocBody = when (kind) {
     "profile" -> readProfile()
@@ -55,10 +54,10 @@ private fun Check.readGroup(placeable: Boolean): WidgetGroup {
 
 private fun Check.readNoteList() = NoteList(
     id = safeId("id"),
-    name = line("name", Contract.NotesLimits.MAX_NAME_LENGTH, NOTE_BREAKS),
+    name = line("name", Contract.NotesLimits.MAX_NAME_LENGTH, Text.LINE_BREAKS),
     lines = objects("lines", Contract.NotesLimits.MAX_LINES_PER_LIST) {
         NoteLine(
-            line("text", Contract.NotesLimits.MAX_LINE_LENGTH, NOTE_BREAKS),
+            line("text", Contract.NotesLimits.MAX_LINE_LENGTH, Text.LINE_BREAKS),
             flag("isCheckbox"),
             flag("done"),
         )

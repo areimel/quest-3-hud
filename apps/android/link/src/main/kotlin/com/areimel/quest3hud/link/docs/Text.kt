@@ -13,7 +13,9 @@ object Text {
         else -> false
     }
 
-    private val lineBreak = Regex("[\\r\\n\\u0085\\u2028\\u2029]")
+    /** The breaks of the Joined rule; a note line or list name may hold none. */
+    internal const val LINE_BREAKS = "\r\n\u0085\u2028\u2029"
+    private val lineBreak = LINE_BREAKS.toCharArray()
 
     fun trim(s: String): String = s.trim(::isSpace)
 
@@ -26,7 +28,7 @@ object Text {
     }
 
     fun joined(s: String, max: Int): String =
-        truncate(s.split(lineBreak).map(::trim).filter { it.isNotEmpty() }.joinToString(" "), max)
+        truncate(s.split(*lineBreak).map(::trim).filter { it.isNotEmpty() }.joinToString(" "), max)
 
     fun flat(s: String, max: Int): String = truncate(trim(s.replace('\r', ' ').replace('\n', ' ')), max)
 

@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Hud.Core;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -205,6 +207,78 @@ namespace Hud.PlayTests
 
             Assert.AreEqual(PhoneAlign.Done, service.Align());
             Assert.AreEqual(NorthSource.Aligned, service.NorthSource);
+        }
+
+        [UnityTest]
+        public IEnumerator ForgettingThePhoneForgetsTheNorthItGave()
+        {
+            phone.Connect();
+            phone.PressAlign();
+            yield return Until(() => service.NorthSource == NorthSource.Aligned, "North was not set.");
+
+            phone.State = PhoneLinkState.NotPaired;
+            yield return Until(() => !service.IsPaired, "The phone was not forgotten.");
+            yield return null;
+
+            Assert.AreEqual(NorthSource.None, service.NorthSource, "North still comes from the forgotten phone.");
+            Assert.AreEqual(app.State.NorthYawDegrees, service.NorthYawDegrees);
+        }
+
+        [UnityTest]
+        public IEnumerator AWidgetWithNoRoomOnShowAsksForNothing()
+        {
+            // A bottom corner is too low for both, so the location widget is left out.
+            Arrange(Group(SectionId.TopLeft, "phone"), Group(SectionId.BottomRight, "clock", "location"));
+            Assert.AreEqual(1, app.Rig.Section(SectionId.BottomRight).childCount,
+                "This test needs the location widget not to fit.");
+
+            phone.Connect();
+            yield return Until(() => phone.Subscriptions == 1, "No subscription for the phone widget.");
+
+            CollectionAssert.AreEqual(new[] { PhoneGroups.Battery, PhoneGroups.Signal }, phone.Wants.Groups);
+        }
+
+        [UnityTest]
+        public IEnumerator TheLocationWidgetDoesNotShowAnHoursOldFixAsCurrent()
+        {
+            const long ThreeHoursMs = 3 * 60 * 60 * 1000;
+            var scripted = new ScriptedPhoneSource();
+            service.UseSource(scripted);
+            Arrange(Group(SectionId.TopRight, "location"));
+            var section = app.Rig.Section(SectionId.TopRight);
+
+            scripted.FixAgeMs = 0;
+            yield return Until(() => Text(section, "Value latitude") == PhoneFormat.Latitude(10),
+                "A fresh fix is not shown.");
+
+            // The group keeps arriving, so it never goes stale; only the fix gets old.
+            scripted.FixAgeMs = ThreeHoursMs;
+            yield return new WaitForSecondsRealtime(SettleSeconds);
+
+            Assert.IsNotNull(service.Latest.Location, "The readings should still be arriving.");
+            Assert.AreEqual(PhoneFormat.Unknown, Text(section, "Value latitude"));
+            Assert.AreEqual(PhoneFormat.Unknown, Text(section, "Value longitude"));
+        }
+
+        static WidgetGroup Group(SectionId section, params string[] widgets)
+        {
+            var group = new WidgetGroup { Id = "g-" + section, Section = section.ToString() };
+            foreach (var widget in widgets) group.Widgets.Add(new WidgetPlacement { Widget = widget });
+            return group;
+        }
+
+        /// <summary>Leaves only these groups on the visor; the tear-down puts the profile back.</summary>
+        void Arrange(params WidgetGroup[] groups)
+        {
+            app.Active.Groups = new List<WidgetGroup>(groups);
+            app.Rebuild();
+        }
+
+        static string Text(Transform section, string name)
+        {
+            foreach (var label in section.GetComponentsInChildren<TMP_Text>())
+                if (label.name == name) return label.text;
+            return null;
         }
 
         static float HeadYaw() { return HeadPose.Yaw(Camera.main.transform); }

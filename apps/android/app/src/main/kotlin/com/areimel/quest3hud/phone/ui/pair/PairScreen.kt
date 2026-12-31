@@ -92,23 +92,40 @@ private fun Offering(ui: PairUi.Offering, onCancel: () -> Unit) {
         QrCode(qr)
         Text(stringResource(R.string.pair_distance), textAlign = TextAlign.Center)
     }
-    if (ui.address == null) {
+    if (ui.addresses.isEmpty()) {
         Text(stringResource(R.string.pair_no_network))
     } else {
-        Text(stringResource(R.string.pair_address, ui.address, ui.port))
+        ui.addresses.forEach { Text(stringResource(R.string.pair_address, it, ui.port)) }
     }
-    if (ui.newCodeForQr) Text(stringResource(R.string.pair_new_code_for_qr))
+    if (ui.addresses.size > 1) Text(stringResource(R.string.pair_address_choice), textAlign = TextAlign.Center)
+    if (ui.newCodeForQr) Text(stringResource(R.string.pair_new_code_for_qr), textAlign = TextAlign.Center)
     ui.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    TypedCode(ui)
+    // With neither code left there is nothing the time could be for.
+    if (ui.code != null || qr != null) Text(stringResource(R.string.pair_time_left, ui.timeLeft))
+    OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.pair_cancel)) }
+}
+
+@Composable
+private fun TypedCode(ui: PairUi.Offering) {
+    val code = ui.code
+    if (code == null) {
+        Text(
+            stringResource(R.string.pair_code_locked),
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
+        if (ui.qr != null) Text(stringResource(R.string.pair_qr_still_works), textAlign = TextAlign.Center)
+        return
+    }
     Text(stringResource(R.string.pair_typed_code))
     Text(
-        ui.code,
+        code,
         style = MaterialTheme.typography.headlineLarge,
         fontFamily = FontFamily.Monospace,
         letterSpacing = 4.sp,
         textAlign = TextAlign.Center,
     )
-    Text(stringResource(R.string.pair_time_left, ui.timeLeft))
-    OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.pair_cancel)) }
 }
 
 /** Black on white in every theme, as wide as fits on the screen either way up. */

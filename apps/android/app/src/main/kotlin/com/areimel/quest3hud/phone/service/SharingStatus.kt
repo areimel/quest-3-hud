@@ -3,6 +3,7 @@ package com.areimel.quest3hud.phone.service
 
 import android.content.pm.ServiceInfo
 import com.areimel.quest3hud.link.wire.SensorGroup
+import com.areimel.quest3hud.phone.SensorController
 
 /** `location` may only be claimed while the switch is on and Android has granted it. */
 fun serviceTypes(locationOn: Boolean, locationGranted: Boolean): Int =
@@ -28,3 +29,10 @@ fun notificationText(
     ready: String,
     sharing: (String) -> String,
 ): String = if (shared.isEmpty()) ready else sharing(shared.joinToString(", ", transform = name))
+
+/** Android does not say which permission changed, so all that depends on one looks again. */
+fun lookAgain(sensors: SensorController, refreshNetwork: () -> Unit, showForeground: () -> Unit) {
+    sensors.permissionsChanged()
+    refreshNetwork()
+    showForeground()
+}

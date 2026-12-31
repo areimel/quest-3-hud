@@ -22,6 +22,7 @@ namespace Hud
             this.sync = sync;
             connection.Up += LinkUp;
             connection.Down += LinkDown;
+            connection.PairingGone += sync.PairingGone;
             connection.ClockMoved += () => sync.SetOffset(connection.OffsetMs);
             connection.Received += Receive;
         }

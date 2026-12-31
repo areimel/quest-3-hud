@@ -1,6 +1,7 @@
 package com.areimel.quest3hud.link.actions
 
 import com.areimel.quest3hud.link.contract.Contract
+import com.areimel.quest3hud.link.docs.NoteLine
 import com.areimel.quest3hud.link.docs.NoteList
 import com.areimel.quest3hud.link.docs.Prefs
 import com.areimel.quest3hud.link.docs.TimerState
@@ -74,6 +75,24 @@ class PhoneActions(
     suspend fun toggleLine(listId: String, index: Int): NoteList = io { flipLine(listId, index) }
     suspend fun removeLine(listId: String, index: Int): NoteList = io { dropLine(listId, index) }
     suspend fun clearDone(listId: String): NoteList = io { dropDone(listId) }
+
+    // The screen's edits: a list by its exact id, a line by what the owner saw.
+    suspend fun addLineById(listId: String, text: String, isCheckbox: Boolean): NoteList =
+        io { insertLine(listId, text, isCheckbox, null, Documents::listById) }
+    suspend fun clearDoneById(listId: String): NoteList = io { dropDone(listId, Documents::listById) }
+    suspend fun changeSeenLine(listId: String, seen: SeenLine, change: LineChange): LineAt =
+        io { editSeenLine(listId, seen, change) }
+    suspend fun putBackLine(listId: String, index: Int, line: NoteLine): NoteList =
+        io { reinsertLine(listId, index, line) }
+
+    suspend fun createList(name: String): NoteList = io { addList(name) }
+    suspend fun renameList(listId: String, name: String): NoteList = io { renameNoteList(listId, name) }
+    suspend fun deleteList(listId: String): NoteList = io { deleteNoteList(listId) }
+
+    /** For a screen, which knows the id: a list that is gone must not be found again by a name like its id. */
+    suspend fun renameListById(listId: String, name: String): NoteList =
+        io { renameNoteList(listId, name, Documents::listById) }
+    suspend fun deleteListById(listId: String): NoteList = io { deleteNoteList(listId, Documents::listById) }
 
     suspend fun timer(): TimerState = io { readTimer() }
     suspend fun startTimer(): TimerState = timerEdit(TimerEngine::start)

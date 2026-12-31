@@ -189,7 +189,8 @@ namespace Hud.PlayTests
         {
             Open();
             yield return BothSynced();
-            Assert.IsNotNull(phone.Got.OfType<PingMessage>().First().LinkMs);
+            // The first pings may go out before the PC is measured; one soon carries the link time.
+            yield return Until(() => phone.Got.OfType<PingMessage>().Any(ping => ping.LinkMs != null), "the link time");
             Assert.IsTrue(pc.Got.OfType<PingMessage>().All(ping => ping.LinkMs == null));
         }
 
@@ -199,6 +200,79 @@ namespace Hud.PlayTests
             Open(pcPaired: false);
             yield return Until(() => link.Phone.LastSyncUtcMs > 0, "the first sync");
             Assert.IsTrue(phone.Got.OfType<PingMessage>().All(ping => ping.LinkMs == null));
+        }
+
+        /// <summary>0, and what an earlier run measured on the phone alone.</summary>
+        static readonly long[] StoredOffsets = { 0, 7000 };
+
+        /// <summary>Protocol 12.3: linkMs only once the offset has been measured on the PC's link.</summary>
+        [UnityTest]
+        public IEnumerator APhoneIsNotToldLinkTimeBeforeThePcIsMeasured([ValueSource(nameof(StoredOffsets))] long offsetMs)
+        {
+            if (offsetMs != 0) files.Stored = Index(offsetMs, false);
+            pc.Off = true;
+            Open();
+            yield return Until(() => link.Phone.LastSyncUtcMs > 0, "the phone's first sync");
+            Assert.IsNotEmpty(phone.Got.OfType<PingMessage>());
+            Assert.IsTrue(phone.Got.OfType<PingMessage>().All(ping => ping.LinkMs == null));
+        }
+
+        static SyncIndex Index(long offsetMs, bool? pcMeasured)
+        {
+            var index = new SyncIndex
+                { DeviceId = FakeServer.Headset, ClockOffsetMs = offsetMs, PcMeasured = pcMeasured };
+            index.Normalise();
+            return index;
+        }
+
+        [UnityTest]
+        public IEnumerator AnOlderFileWithAPairedPcCountsAsMeasured()
+        {
+            files.Stored = Index(7000, null);
+            pc.Off = true;
+            Open();
+            yield return Until(() => link.Phone.LastSyncUtcMs > 0, "the phone's first sync");
+            Assert.IsTrue(phone.Got.OfType<PingMessage>().All(ping => ping.LinkMs != null));
+        }
+
+        [UnityTest]
+        public IEnumerator AForgottenPhoneLeavesNoLastSync()
+        {
+            Open();
+            yield return BothSynced();
+            link.Phone.Forget();
+            Assert.AreEqual(0, link.Phone.LastSyncUtcMs);
+            Assert.Greater(link.Pc.LastSyncUtcMs, 0, "the PC's stays");
+        }
+
+        [UnityTest]
+        public IEnumerator ADifferentPhoneDoesNotInheritTheLastSync()
+        {
+            FakeServer other = FakeServer.OtherPhone();
+            other.Mute = true;
+            other.Secret = LinkProof.RandomBytes(LinkProtocol.PairingSecretBytes);
+            files.Pairing = pc.Record();
+            files.PhonePairing = phone.Record();
+            link = new LinkService(app, app.Services,
+                new LinkParts { Files = files, CreateTransport = _ => new Switchboard(pc, phone, other) });
+            yield return BothSynced();
+
+            link.Phone.Pair(Qr(other));
+            yield return Until(() => other.Got.OfType<ManifestMessage>().Any(), "the new phone's link");
+            Assert.AreEqual(PairStage.Paired, link.Phone.Status().Stage);
+            Assert.AreEqual(0, link.Phone.LastSyncUtcMs);
+        }
+
+        [UnityTest]
+        public IEnumerator ALostLinkKeepsTheLastSync()
+        {
+            Open();
+            yield return BothSynced();
+            int disconnected = 0;
+            link.Phone.Disconnected += () => disconnected++;
+            phone.Break();
+            yield return Until(() => disconnected == 1, "the loss of the link");
+            Assert.Greater(link.Phone.LastSyncUtcMs, 0);
         }
 
         [UnityTest]

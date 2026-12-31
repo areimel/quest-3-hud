@@ -18,6 +18,7 @@ private const val DEVICE_ID = "device.id"
 private const val SHARING = "sharing.on"
 private const val OFFSET = "link.offsetMs"
 private const val EVER_SYNCED = "sync.everDone"
+private const val UNREAD_IDS = "sync.unreadIds"
 
 private const val HEADSET_ID = "pairing.id"
 private const val HEADSET_NAME = "pairing.name"
@@ -40,6 +41,11 @@ class MetaSyncHistory(private val meta: Meta) : SyncHistory {
     override var everSynced: Boolean
         get() = meta.get(EVER_SYNCED) == "true"
         set(value) = meta.put(mapOf(EVER_SYNCED to value.toString()))
+
+    /** Document ids hold no commas. */
+    override var unreadIds: Set<String>
+        get() = meta.get(UNREAD_IDS)?.split(',')?.toSet().orEmpty()
+        set(value) = meta.put(mapOf(UNREAD_IDS to value.joinToString(",").ifEmpty { null }))
 }
 
 /** The pairing, kept with the other settings. */

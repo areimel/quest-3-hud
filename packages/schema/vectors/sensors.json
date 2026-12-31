@@ -442,6 +442,28 @@
         }
       },
       {
+        "name": "a generation off a mobile network is not looked at",
+        "message": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "network": "wifi",
+            "generation": "6g",
+            "bars": 2
+          }
+        },
+        "expected": {
+          "type": "sensors.data",
+          "v": 1,
+          "atMs": 1798675200000,
+          "signal": {
+            "network": "wifi",
+            "bars": 2
+          }
+        }
+      },
+      {
         "name": "unknown fields and groups are ignored",
         "message": {
           "type": "sensors.data",

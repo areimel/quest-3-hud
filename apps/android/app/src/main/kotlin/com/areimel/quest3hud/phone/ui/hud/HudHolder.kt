@@ -21,7 +21,10 @@ fun hudModel(profiles: List<ProfileChoice>, prefs: Prefs, weather: Weather) =
     HudModel(profiles, prefs, weather.unit, weather.placeName.takeIf { weather.hasLocation })
 
 /** `results` is null before the first search and after one is used; empty means nothing matched. */
-data class PlaceSearchState(val searching: Boolean = false, val results: List<Place>? = null)
+data class PlaceSearchState(val searching: Boolean = false, val results: List<Place>? = null, val query: String = "") {
+    /** The results, while the field still holds the text they were found for. */
+    fun resultsFor(typed: String): List<Place>? = results.takeIf { typed.trim() == query }
+}
 
 class HudHolder(documents: Documents, private val actions: PhoneActions, scope: CoroutineScope) : ScreenHolder(scope) {
     val state: StateFlow<HudModel?> =
@@ -31,6 +34,20 @@ class HudHolder(documents: Documents, private val actions: PhoneActions, scope: 
     val search: StateFlow<PlaceSearchState> = found.asStateFlow()
 
     fun activate(profileId: String): Job = edit { actions.activateProfile(profileId) }
+
+    private val unsaved = MutableStateFlow(0)
+    /** Goes up when a brightness did not save, so the slider goes back to the stored one. */
+    val brightnessFailures: StateFlow<Int> = unsaved.asStateFlow()
+
+    fun setBrightness(value: Double): Job = edit {
+        var saved = false
+        try {
+            actions.setPrefs { it.copy(brightness = value) }
+            saved = true
+        } finally {
+            if (!saved) unsaved.value++
+        }
+    }
 
     fun setPrefs(change: (Prefs) -> Prefs): Job = edit { actions.setPrefs(change) }
 
@@ -47,13 +64,17 @@ class HudHolder(documents: Documents, private val actions: PhoneActions, scope: 
             try {
                 results = actions.searchPlaces(query)
             } finally {
-                found.value = PlaceSearchState(results = results)
+                found.value = PlaceSearchState(results = results, query = if (results == null) "" else query.trim())
             }
         }
     }
 
-    fun choose(place: Place): Job = edit {
-        actions.setPlace(place)
-        found.value = PlaceSearchState()
+    fun choose(place: Place): Job {
+        val from = found.value
+        return edit {
+            actions.setPlace(place)
+            // A search made while this one was saving keeps its results.
+            found.compareAndSet(from, PlaceSearchState())
+        }
     }
 }

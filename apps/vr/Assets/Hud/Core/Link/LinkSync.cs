@@ -79,6 +79,16 @@ namespace Hud.Core
             hub.OffsetMeasured(this);
         }
 
+        /// <summary>
+        /// The pairing has ended or gone to another peer: nothing agreed with the one before counts. Not
+        /// for a lost link, which is <see cref="Stop"/>.
+        /// </summary>
+        public void PairingGone()
+        {
+            LastSyncUtcMs = 0;
+            hub.PairingGone(Peer);
+        }
+
         /// <summary>The link is gone.</summary>
         public void Stop()
         {
@@ -154,6 +164,12 @@ namespace Hud.Core
         internal void Add(List<string> ids)
         {
             if (outbox != null) outbox.AddTogether(ids.FindAll(Serves));
+        }
+
+        /// <summary>Takes the documents off the queue, if they wait there.</summary>
+        internal void Unqueue(List<string> ids)
+        {
+            outbox?.Remove(ids);
         }
 
         /// <summary>Has the next <see cref="Tick"/> give the link up, so that it starts again.</summary>

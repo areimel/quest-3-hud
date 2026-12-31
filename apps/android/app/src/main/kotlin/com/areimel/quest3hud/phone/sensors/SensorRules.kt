@@ -11,8 +11,8 @@ enum class LocationMode { LIVE, SLOW }
 data class RunPlan(val groups: Set<SensorGroup>, val location: LocationMode?)
 
 /**
- * A source runs when its group is wanted, its switch is on and its permission is granted. Steps are the
- * exception: they run for as long as the phone is sharing, wanted or not, and not otherwise.
+ * A source runs while the phone is sharing, when its group is wanted, its switch is on and its permission is
+ * granted. Steps need not be wanted: they run for as long as the phone is sharing.
  */
 fun planSensors(
     wanted: Set<SensorGroup>,
@@ -22,8 +22,7 @@ fun planSensors(
     sharing: Boolean,
     locationAllowed: Boolean,
 ): RunPlan {
-    var asked = wanted - SensorGroup.STEPS
-    if (sharing) asked = asked + SensorGroup.STEPS
+    var asked = if (sharing) wanted + SensorGroup.STEPS else emptySet()
     if (!locationAllowed) asked = asked - SensorGroup.LOCATION
     val groups = asked intersect enabled intersect permitted
     val mode = if (live) LocationMode.LIVE else LocationMode.SLOW
@@ -32,7 +31,14 @@ fun planSensors(
 
 /**
  * The declination the heading may still use. It places the phone (true bearing minus magnetic), so it is
- * forgotten whenever a place may not be sent. A location that is only unsubscribed keeps it.
+ * forgotten whenever a place may not be sent, the permission is gone or sharing stops. A location that is only
+ * unsubscribed keeps it.
  */
-fun keptDeclination(declination: Double?, locationAllowed: Boolean, locationOn: Boolean): Double? =
-    declination.takeIf { locationAllowed && locationOn }
+fun keptDeclination(
+    declination: Double?,
+    locationAllowed: Boolean,
+    locationOn: Boolean,
+    permitted: Boolean,
+    sharing: Boolean,
+): Double? =
+    declination.takeIf { locationAllowed && locationOn && permitted && sharing }

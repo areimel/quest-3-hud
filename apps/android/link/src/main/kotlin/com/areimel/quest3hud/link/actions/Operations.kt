@@ -202,6 +202,9 @@ internal fun phoneOperations(
         "weather.setUnit" to op("unit") { DocumentCodec.write(actions.setUnit(it.text("unit"))) },
         "notes.lists" to op { summaries(actions.noteLists()) },
         "notes.get" to notes { documents.findList(it.listId()) },
+        "notes.createList" to op("name") { DocumentCodec.write(actions.createList(it.text("name"))) },
+        "notes.renameList" to notes("name") { actions.renameList(it.listId(), it.text("name")) },
+        "notes.deleteList" to notes { actions.deleteList(it.listId()) },
         "notes.addLine" to notes("text", "isCheckbox", "index") {
             val at = if (it["index"] == null || it["index"] is JsonNull) null else it.index()
             documents.insertLine(it.listId(), it.text("text"), it.flagOrNull("isCheckbox") ?: true, at)

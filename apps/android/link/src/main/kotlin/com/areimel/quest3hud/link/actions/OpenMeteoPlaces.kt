@@ -1,5 +1,5 @@
 // Open-Meteo place search, after packages/core/src/weather/places.ts. Only the typed text is sent,
-// and nothing is logged.
+// under a fixed client name, and nothing is logged.
 package com.areimel.quest3hud.link.actions
 
 import com.areimel.quest3hud.link.contract.BadField
@@ -25,6 +25,8 @@ private const val SEARCH_URL = "https://geocoding-api.open-meteo.com/v1/search"
 private const val RESULT_COUNT = 5
 private const val TIMEOUT_MS = 15_000
 private const val MAX_REPLY_BYTES = 262_144
+/** In place of the default, which names the phone's model, OS version and build. */
+private const val CLIENT_NAME = "Quest3Hud"
 
 class HttpReply(val status: Int, val body: String)
 
@@ -64,12 +66,13 @@ private fun place(entry: JsonObject): Place? = try {
     null
 }
 
-private fun get(url: URL): HttpReply {
+internal fun get(url: URL): HttpReply {
     val deadline = System.nanoTime() + TIMEOUT_MS * 1_000_000L
     val connection = url.openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
+        connection.setRequestProperty("User-Agent", CLIENT_NAME)
         val status = connection.responseCode
         if (status !in 200..299) return HttpReply(status, "")
         val body = ByteArrayOutputStream()

@@ -15,6 +15,9 @@ namespace Hud
 
         internal PhoneLink(LinkConnection connection, LinkSync sync) : base(PeerKind.Phone, connection, sync) { }
 
+        /// <summary>When the message of the event being raised came in (UTC ms).</summary>
+        public long ReceivedMs { get; private set; }
+
         /// <summary>A whole <c>sensors.data</c> message, while something is subscribed. Do not change it.</summary>
         public event Action<JObject> SensorData;
 
@@ -40,6 +43,7 @@ namespace Hud
 
         protected override bool Handle(LinkMessage message)
         {
+            ReceivedMs = message.ReceivedMs;
             switch (message)
             {
                 case SensorsDataMessage data:

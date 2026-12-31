@@ -9,6 +9,7 @@ import com.areimel.quest3hud.link.docs.DocumentCodec
 import com.areimel.quest3hud.link.docs.NoteLine
 import com.areimel.quest3hud.link.docs.NoteList
 import com.areimel.quest3hud.link.docs.Shipped
+import com.areimel.quest3hud.link.docs.TimerState
 import com.areimel.quest3hud.link.store.DocChange
 import com.areimel.quest3hud.link.store.Documents
 import com.areimel.quest3hud.link.store.MemoryDocStore
@@ -27,6 +28,7 @@ import com.areimel.quest3hud.link.wire.WireDoc
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -147,6 +149,35 @@ class SyncSessionTest {
         assertEquals(emptyList<Int>(), closed)
         advanceTimeBy(2)
         assertEquals(listOf(Contract.Close.TIMEOUT), closed)
+    }
+
+    private fun TestScope.startPhoneTimer() = documents.commit(
+        listOf(DocChange.Put("timer", Defaults.timer().copy(running = true, anchorUtcMs = BASE_MS + currentTime))),
+    )
+
+    private fun timer() = documents.get("timer") as TimerState
+
+    @Test
+    fun aTimerTheHeadsetLacksMovesWithLinkTime() = runTest {
+        start()
+        startPhoneTimer()
+        val before = documents.row("timer")!!.rev
+        session.receive(Ping(1, BASE_MS + 60_000))
+        session.receive(SyncManifest(emptyMap()))
+        assertEquals(BASE_MS + 60_000, timer().anchorUtcMs)
+        val out = sent.of<SyncDocs>().flatMap { it.docs }.single { it.id == "timer" }
+        assertEquals(Revision(before.t + 1, PHONE), out.rev)
+        assertEquals(DocumentCodec.write(timer()), out.body)
+    }
+
+    @Test
+    fun aTimerTheHeadsetHasIsLeftToTheHeadset() = runTest {
+        start()
+        startPhoneTimer()
+        val before = documents.row("timer")!!
+        session.receive(Ping(1, BASE_MS + 60_000))
+        session.receive(SyncManifest(mapOf("timer" to before.rev)))
+        assertEquals(before, documents.row("timer"))
     }
 
     @Test

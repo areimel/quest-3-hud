@@ -30,6 +30,16 @@ fun permissionState(group: SensorGroup, held: Permissions, blocked: Set<SensorGr
     else -> PermissionState.OK
 }
 
+enum class PermissionButton { ALLOW, SETTINGS }
+
+/** BLOCKED keeps ALLOW: a system dialog that was only dismissed gives the same answer as a refusal for good. */
+
+fun permissionButtons(state: PermissionState): List<PermissionButton> = when (state) {
+    PermissionState.OK, PermissionState.APPROXIMATE -> emptyList()
+    PermissionState.MISSING -> listOf(PermissionButton.ALLOW)
+    PermissionState.BLOCKED -> listOf(PermissionButton.ALLOW, PermissionButton.SETTINGS)
+}
+
 data class SensorRow(
     val group: SensorGroup,
     val title: UiText,

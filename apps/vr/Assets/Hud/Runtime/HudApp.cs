@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
 
@@ -49,6 +50,9 @@ namespace Hud
 
         /// <summary>How many widgets are currently on screen.</summary>
         public int WidgetCount { get { return widgets != null ? widgets.Count : 0; } }
+
+        /// <summary>Adds the id of each widget on screen; a placement without room has none.</summary>
+        public void AddShownWidgetIds(List<string> into) { widgets?.AddShownIds(into); }
 
         WidgetHost widgets;
         bool stateDirty;

@@ -27,6 +27,15 @@ class SensorModelTest {
         assertEquals(PermissionState.OK, permissionState(SensorGroup.HEADING, held(), emptySet()))
     }
 
+    /** A dismissed system dialog looks the same as a refusal for good, so asking again stays possible. */
+    @Test
+    fun aBlockedPermissionCanStillBeAsked() {
+        assertEquals(
+            listOf(PermissionButton.ALLOW, PermissionButton.SETTINGS),
+            permissionButtons(PermissionState.BLOCKED),
+        )
+    }
+
     @Test
     fun saysWhetherTheHeadsetUsesEachGroup() {
         val rows = sensorRows(

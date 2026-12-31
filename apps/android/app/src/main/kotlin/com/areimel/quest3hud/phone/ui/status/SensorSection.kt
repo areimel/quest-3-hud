@@ -76,11 +76,17 @@ internal fun SensorSection(graph: AppGraph, model: StatusViewModel) {
             PermissionState.APPROXIMATE -> Text(stringResource(R.string.status_location_approximate))
             PermissionState.MISSING -> {
                 Text(stringResource(R.string.status_permission_missing), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = { explaining = row.group }) { Text(stringResource(R.string.status_allow)) }
             }
             PermissionState.BLOCKED -> {
                 Text(stringResource(R.string.status_permission_blocked), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = context::openAppSettings) {
+            }
+        }
+        permissionButtons(row.permission).forEach { button ->
+            when (button) {
+                PermissionButton.ALLOW -> OutlinedButton(onClick = { explaining = row.group }) {
+                    Text(stringResource(R.string.status_allow))
+                }
+                PermissionButton.SETTINGS -> OutlinedButton(onClick = context::openAppSettings) {
                     Text(stringResource(R.string.status_open_settings))
                 }
             }

@@ -53,8 +53,9 @@ class AddressPickerTest {
     }
 
     @Test
-    fun anUnknownUnlistedInterfaceIsTheHotspot() {
-        assertEquals(NetworkState(NetworkKind.HOTSPOT, listOf("192.168.7.1")), pick(on("zz7", "192.168.7.1")))
+    fun anUnknownUnlistedInterfaceIsOfferedButNotTakenForTheHotspot() {
+        assertEquals(NetworkState(NetworkKind.WIFI, listOf("192.168.7.1")), pick(on("zz7", "192.168.7.1")))
+        assertEquals(NetworkKind.WIFI, AddressPicker.exposure(listOf(hotspot, on("eth1", "192.168.7.1"))))
     }
 
     @Test
@@ -70,7 +71,7 @@ class AddressPickerTest {
 
     private fun exposureOf(vararg listed: ListedNetwork): NetworkKind {
         val kind = kinds.of(listed.toList())["wlan0"] ?: AndroidKind.UNLISTED
-        return AddressPicker.exposure(listOf(on("wlan0", "192.168.1.20", kind)))
+        return AddressPicker.exposure(listOf(on("wlan0", "192.168.1.20", kind)), kinds.unsure(listed.toList()))
     }
 
     @Test
@@ -105,5 +106,24 @@ class AddressPickerTest {
     fun whatIsListedWinsOverAHeldWifi() {
         exposureOf(ListedNetwork("wlan0", AndroidKind.WIFI_OR_ETHERNET))
         assertEquals(AndroidKind.VPN, kinds.of(listOf(ListedNetwork("wlan0", AndroidKind.VPN)))["wlan0"])
+    }
+
+    @Test
+    fun aWifiWithNoInterfaceNameMakesTheHotspotUnsure() {
+        assertEquals(NetworkKind.WIFI, exposureOf(ListedNetwork(null, AndroidKind.WIFI_OR_ETHERNET)))
+        assertEquals(NetworkKind.WIFI, exposureOf(ListedNetwork(null, null)))
+    }
+
+    @Test
+    fun anUnnamedMobileOrVpnNetworkDoesNotHideTheHotspot() {
+        val listed = listOf(ListedNetwork(null, AndroidKind.CELLULAR), ListedNetwork(null, AndroidKind.VPN))
+        assertEquals(NetworkKind.HOTSPOT, AddressPicker.exposure(listOf(hotspot), kinds.unsure(listed)))
+    }
+
+    @Test
+    fun theUsualHotspotNamesAreKnown() {
+        for (name in listOf("wlan0", "wlan2", "swlan0", "ap0", "softap0", "ap_br_wlan2")) {
+            assertEquals(name, NetworkKind.HOTSPOT, AddressPicker.exposure(listOf(on(name, "192.168.43.1"))))
+        }
     }
 }

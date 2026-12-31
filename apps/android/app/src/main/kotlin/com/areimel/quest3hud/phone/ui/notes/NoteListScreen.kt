@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.areimel.quest3hud.link.actions.SeenLine
+import com.areimel.quest3hud.link.actions.isFull
 import com.areimel.quest3hud.link.contract.Contract
 import com.areimel.quest3hud.link.docs.NoteLine
 import com.areimel.quest3hud.link.docs.NoteList
@@ -56,15 +58,16 @@ fun NoteListScreen(list: NoteList, holder: NotesHolder) {
         list.lines.forEachIndexed { index, line ->
             LineRow(
                 line,
-                onToggle = { holder.toggle(list.id, index, line) },
-                onEdit = { holder.startEdit(list.id, index, line) },
-                onRemove = { holder.remove(list.id, index, line) },
+                onToggle = { holder.toggle(list.id, SeenLine.of(list.lines, index)) },
+                onEdit = { holder.startEdit(list.id, SeenLine.of(list.lines, index)) },
+                onRemove = { holder.remove(list.id, SeenLine.of(list.lines, index)) },
             )
         }
         AddLine(list, holder)
         TextButton(onClick = { clearing = true }, enabled = hasDone(list)) {
             Text(stringResource(R.string.notes_clear_done))
         }
+        ListActions(list, holder)
     }
     editing?.takeIf { it.listId == list.id }?.let { EditDialog(it, holder) }
     if (clearing) {
@@ -108,9 +111,10 @@ private fun LineRow(line: NoteLine, onToggle: () -> Unit, onEdit: () -> Unit, on
     }
 
 @Composable
-private fun LineField(value: String, onChange: (String) -> Unit) = OutlinedTextField(
+private fun LineField(value: String, onChange: (String) -> Unit, readOnly: Boolean = false) = OutlinedTextField(
     value = value,
     onValueChange = onChange,
+    readOnly = readOnly,
     label = { Text(stringResource(R.string.notes_new_line)) },
     supportingText = {
         Text(stringResource(R.string.notes_length, value.length, Contract.NotesLimits.MAX_LINE_LENGTH))
@@ -123,7 +127,7 @@ private fun LineField(value: String, onChange: (String) -> Unit) = OutlinedTextF
 private fun AddLine(list: NoteList, holder: NotesHolder) {
     val text by holder.draft.collectAsStateWithLifecycle()
     var tickBox by rememberSaveable(list.id) { mutableStateOf(true) }
-    if (isFull(list)) {
+    if (list.isFull) {
         Text(stringResource(R.string.notes_full, Contract.NotesLimits.MAX_LINES_PER_LIST))
         return
     }
@@ -151,8 +155,13 @@ private fun EditDialog(edit: LineEdit, holder: NotesHolder) = AlertDialog(
     title = { Text(stringResource(R.string.notes_edit_title)) },
     text = {
         Column {
-            LineField(edit.text, holder::typeEdit)
+            LineField(edit.text, holder::typeEdit, readOnly = edit.saving)
             edit.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (edit.lost) {
+                TextButton(onClick = { holder.addEditAsNew() }, enabled = edit.text.isNotBlank() && !edit.saving) {
+                    Text(stringResource(R.string.notes_add_as_new))
+                }
+            }
         }
     },
     confirmButton = {

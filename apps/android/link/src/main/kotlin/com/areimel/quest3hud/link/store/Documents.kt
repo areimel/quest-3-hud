@@ -12,6 +12,9 @@ import com.areimel.quest3hud.link.wire.WireDoc
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.locks.ReentrantLock
 
+/** Below any link time (September 2001): such a revision was counted up from 0. */
+private const val FIRST_LINK_TIME = 1_000_000_000_000L
+
 sealed interface DocChange {
     val id: String
 
@@ -53,13 +56,13 @@ class Documents(
     /** Read once: edits run inside store transactions. */
     @Volatile
     private var everSynced = history.everSynced
+    private var unread = history.unreadIds // guarded by lock
 
     /** The first sync with a headset is done: local edits now carry link time. */
     fun markSynced(): Unit = exclusive {
-        if (!everSynced) {
-            history.everSynced = true
-            everSynced = true
-        }
+        // Written every time: a write that was lost is made good by the next sync.
+        history.everSynced = true
+        everSynced = true
     }
 
     fun seed(): Unit = transaction {
@@ -112,8 +115,8 @@ class Documents(
             if (newer != null) store.write(row.copy(rev = newer))
             manifest[row.id] = ManifestEntry(newer ?: row.rev, row.body == null)
         }
-        // Before the first sync a delete has a time near 0 and has yet to reach the headset.
-        val expired = if (everSynced) tombstonesToDrop(manifest, now) else emptyList()
+        // A delete stamped low (12.1) has a counter, not a time: it has no age.
+        val expired = tombstonesToDrop(manifest.filterValues { it.rev.t >= FIRST_LINK_TIME }, now)
         store.delete(expired)
         manifest.keys.removeAll(expired.toSet())
         manifest
@@ -140,7 +143,24 @@ class Documents(
         }
         announce(results.filterIsInstance<ApplyResult.Applied>().map { it.id }, local = false)
         announce(results.filterIsInstance<ApplyResult.Kept>().map { it.id }, local = true)
+        noteUnread(docs.filterNot { it.deleted }.map { it.id }.toSet(), results)
         results
+    }
+
+    private fun noteUnread(upserts: Set<String>, results: List<ApplyResult>) {
+        val (refused, taken) = results.partition { it is ApplyResult.Rejected }
+        val missed = refused.map { it.id }.filter { it in upserts && holdsNothingNewer(it) }
+        val next = unread - taken.map { it.id }.toSet() + missed
+        // Written also when a refusal changes nothing, in case the last write was lost.
+        if (next == unread && refused.isEmpty()) return
+        unread = next
+        history.unreadIds = next
+    }
+
+    /** A stored document whose edits must not beat one the headset already has. */
+    private fun holdsNothingNewer(id: String): Boolean {
+        val row = store.transaction { store.read(id) } ?: return false
+        return !everSynced || row.rev == PLACEHOLDER_REVISION
     }
 
     /** After the first complete sync (6.3): removes the untouched note lists, unless there is no other. */
@@ -199,8 +219,9 @@ class Documents(
         val previous = store.read(change.id)
         // Compared as JSON, which ignores key order.
         if (previous?.body?.let(::parseJson) == text?.let(::parseJson)) return false
-        // Until the first sync, the lowest revisions: they beat untouched content only (protocol 12).
-        val at = if (everSynced) linkNow() else 0
+        // Until the first sync, and over a version of the headset's never taken, the lowest
+        // revisions: they beat untouched content only (protocol 12).
+        val at = if (everSynced && change.id !in unread) linkNow() else 0
         store.write(DocRow(change.id, nextRevision(at, deviceId, previous?.rev), text))
         return true
     }

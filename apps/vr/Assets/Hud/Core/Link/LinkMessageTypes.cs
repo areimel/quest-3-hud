@@ -9,6 +9,9 @@ namespace Hud.Core
     {
         public string Type { get; }
 
+        /// <summary>When it came in (UTC ms); 0 for one made here. Not part of the message.</summary>
+        public long ReceivedMs { get; set; }
+
         protected LinkMessage(string type) { Type = type; }
     }
 

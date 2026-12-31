@@ -58,6 +58,87 @@ namespace Hud.Tests
             Assert.AreEqual(1, timeMoves, "whose clock it is has changed");
         }
 
+        /// <summary>Starts a countdown, lets it out to whoever is linked and forgets what was sent.</summary>
+        long StartTimer()
+        {
+            TimerEngine.Start(content.State.Timer, Utc + now);
+            edits.MarkState();
+            hub.TakeEdits(Utc + now);
+            Run(500);
+            pc.Sent.Clear();
+            phone.Sent.Clear();
+            return content.State.Timer.AnchorUtcMs;
+        }
+
+        static long AnchorSent(FakeLink link)
+        {
+            return (long)link.Docs().Single(doc => doc.Id == "timer").Body["anchorUtcMs"];
+        }
+
+        [Test]
+        public void UntilThePcIsMeasuredThePhonesClockMovesLinkTime()
+        {
+            Assert.AreEqual(PeerKind.Pc, hub.Authority);
+            GoLive(phone, PhoneOffset);
+            Assert.AreEqual(PeerKind.Phone, hub.ClockSource);
+            Assert.AreEqual(PhoneOffset, StoredOffset);
+            hub.Phone.SetOffset(PhoneOffset - 60000);
+            Assert.AreEqual(PhoneOffset - 60000, StoredOffset);
+        }
+
+        [Test]
+        public void ThePcsFirstMeasurementMovesLinkTimeAndARunningTimer()
+        {
+            GoLive(phone, PhoneOffset);
+            long anchor = StartTimer();
+            timeMoves = 0;
+
+            Start(pc);
+            Run(100);
+            Assert.AreEqual(PeerKind.Pc, hub.ClockSource);
+            Assert.AreEqual(PcOffset, StoredOffset);
+            Assert.Greater(timeMoves, 0);
+            Assert.AreEqual(anchor + PcOffset, AnchorSent(phone));
+        }
+
+        [Test]
+        public void APhoneHearsOfAPcMeasuredOnTheSameClock()
+        {
+            GoLive(phone);
+            timeMoves = 0;
+            Start(pc);
+            Assert.AreEqual(1, timeMoves);
+        }
+
+        [Test]
+        public void AForgottenPcHandsLinkTimeToThePhoneAlsoForTheNextPc()
+        {
+            GoLiveBoth();
+            hub.Phone.SetOffset(PhoneOffset);
+            long anchor = StartTimer();
+
+            hub.Pc.Stop();
+            hub.Pc.PairingGone();
+            hub.Authority = PeerKind.Phone;
+            Run(100);
+            Assert.AreEqual(PhoneOffset, StoredOffset);
+            Assert.AreEqual(anchor + PhoneOffset, AnchorSent(phone));
+
+            hub.Authority = PeerKind.Pc;      // another one is paired, not yet measured
+            Assert.AreEqual(PeerKind.Phone, hub.ClockSource);
+            hub.Phone.SetOffset(PhoneOffset - 60000);
+            Assert.AreEqual(PhoneOffset - 60000, StoredOffset);
+        }
+
+        [Test]
+        public void WithAPhoneAloneNothingCountsAsMeasuredOnAPc()
+        {
+            hub.Authority = PeerKind.Phone;
+            GoLive(phone, PhoneOffset);
+            Assert.AreEqual(PeerKind.Phone, hub.ClockSource);
+            Assert.AreEqual(false, edits.Index.PcMeasured);
+        }
+
         [Test]
         public void AMovedClockResendsARunningTimerOnceToBoth()
         {

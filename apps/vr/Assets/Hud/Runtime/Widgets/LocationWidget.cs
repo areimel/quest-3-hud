@@ -27,7 +27,7 @@ namespace Hud
 
         protected override void Show(PhoneSnapshot latest, HudTime now)
         {
-            var location = latest.Location;
+            var location = PhoneMonitor.IsFixOld(latest.Location, now.UtcMs) ? null : latest.Location;
             if (coordinates != null) coordinates.text = PhoneFormat.Coordinates(location);
             else
             {
