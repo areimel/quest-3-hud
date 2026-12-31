@@ -60,6 +60,7 @@ namespace Hud.Core
     {
         public const string HeadsetPrefix = "hs_";
         public const string PcPrefix = "pc_";
+        public const string PhonePrefix = "ph_";
         public const string DescriberKeyPrefix = "q3h_";
 
         // ---- Encoding

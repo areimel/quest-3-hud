@@ -11,7 +11,9 @@ import type { Profile } from "@quest3hud/schema/documents/profile";
 import { cleanScan, emptyScanDescription } from "@quest3hud/schema/documents/scan";
 import type { Scan, ScanDescription } from "@quest3hud/schema/documents/scan";
 import type { Timer } from "@quest3hud/schema/documents/timer";
-import { PREFS_DOC_ID, TIMER_DOC_ID, noteListDocId, profileDocId, scanDocId } from "@quest3hud/schema/ids";
+import { cleanWeather } from "@quest3hud/schema/documents/weather";
+import type { Weather } from "@quest3hud/schema/documents/weather";
+import { PREFS_DOC_ID, TIMER_DOC_ID, WEATHER_DOC_ID, noteListDocId, profileDocId, scanDocId } from "@quest3hud/schema/ids";
 import * as engine from "@quest3hud/schema/timer/engine";
 import { equalsIgnoreCase, joined } from "@quest3hud/schema/text";
 import { sha256 } from "@quest3hud/schema/link/crypto";
@@ -109,6 +111,11 @@ export function deleteProfile(state: HeadsetState, profileId: string): string[] 
 
 export function setPrefs(state: HeadsetState, change: Partial<Prefs>): string[] {
   return committed(state, PREFS_DOC_ID, cleanPrefs({ ...state.prefs, ...change }));
+}
+
+export function setWeather(state: HeadsetState, change: Partial<Weather>): string[] {
+  const weather = state.body<Weather>(WEATHER_DOC_ID)!;
+  return committed(state, WEATHER_DOC_ID, cleanWeather({ ...weather, ...change }));
 }
 
 /** The timer is in the headset's own time, so the engine runs on the headset's clock. */

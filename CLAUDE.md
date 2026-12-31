@@ -7,7 +7,7 @@ Guidance for Claude Code in this monorepo. Each app has its own `CLAUDE.md` with
 ```
 apps/vr/        Quest 3 HUD, Unity 6.3 (C#). Own guide: apps/vr/CLAUDE.md
 apps/desktop/   PC companion, Electron + React + Tailwind + shadcn/ui. Own guide: apps/desktop/CLAUDE.md
-apps/android/   placeholder for a later Android companion
+apps/android/   phone companion, Kotlin + Jetpack Compose, built with Gradle. Own guide: apps/android/CLAUDE.md
 apps/docs/      placeholder for a later documentation website
 packages/schema/  data shapes, limits, link protocol, hud-contract.json, test vectors (TypeScript, zod)
 packages/core/    operations, store, sync, link server, AI, local service
@@ -25,11 +25,14 @@ PRD.md          product source of truth (VR app, and the companion in section 11
 | `pnpm dev` | Start the desktop app |
 | `pnpm dist` | Build the Linux packages |
 | `apps/vr/tools/test.sh` | Unity EditMode tests (see `apps/vr/CLAUDE.md` for the rest) |
+| `cd apps/android && ./gradlew test assembleDebug` | Android tests and debug APK (see `apps/android/CLAUDE.md`) |
+| `pnpm test:phone-link` | Simulated headset against the Kotlin phone server (needs a JVM) |
 
 ## Rules for the whole repo
 
 - **One source of truth across languages.** `packages/schema/hud-contract.json` lists widgets, sections, limits and enum values; a TypeScript test and a C# EditMode test each assert their code matches it. `packages/schema/vectors/` holds handshake and merge cases both languages run. Change the contract file, then both sides.
 - **The wire contract is `docs/companion/protocol.md`.** Change the document, the TypeScript and the C# together.
+- **The wire contract has three implementations:** TypeScript, C# and Kotlin (`apps/android`). Only one Gradle build at a time on this machine.
 - **One operation list.** Every action of the companion is an operation in `packages/core/src/ops/`. The desktop window, the `hud` commands, the MCP tools and the chat assistant's tools are generated from it. Never add an action to one surface only.
 - **Shipped profiles and themes live in `apps/vr/Assets/Hud/Resources/hud/`.** The TypeScript copy is generated; a test fails when it is stale.
 - **Only one Unity process at a time, and only one `pnpm install` at a time.** Tell subagents not to run either.

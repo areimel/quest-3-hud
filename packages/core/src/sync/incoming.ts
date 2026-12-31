@@ -1,8 +1,7 @@
-// Reading what arrives after the handshake (protocol 4.5, 9): an unknown type is ignored, a
-// known type that does not match its schema is an error.
-import { MESSAGE_TYPES, protocol } from "@quest3hud/schema/contract";
+// Reading what arrives after the handshake (protocol 4.5, 9, 12.5): an unknown type and a bad
+// sensor message are ignored, another known type that does not match its schema is an error.
 import type { ErrorCode } from "@quest3hud/schema/contract";
-import { linkMessageSchema, utf8ByteLength } from "@quest3hud/schema/link/messages";
+import { isIgnorableMessage, linkMessageSchema, parseLinkMessage } from "@quest3hud/schema/link/messages";
 import type { LinkMessage } from "@quest3hud/schema/link/messages";
 
 export type Incoming =
@@ -10,22 +9,23 @@ export type Incoming =
   | { kind: "ignore" }
   | { kind: "error"; code: ErrorCode };
 
+const unreadable = (value: unknown): Incoming =>
+  isIgnorableMessage(value) ? { kind: "ignore" } : { kind: "error", code: "bad-message" };
+
+/** For a value that is already parsed JSON. */
 export function readSessionValue(value: unknown): Incoming {
   const parsed = linkMessageSchema.safeParse(value);
-  if (parsed.success) return { kind: "message", message: parsed.data };
-  const type = (value as { type?: unknown } | null)?.type;
-  const unknown = typeof type === "string" && !(MESSAGE_TYPES as readonly string[]).includes(type);
-  return unknown ? { kind: "ignore" } : { kind: "error", code: "bad-message" };
+  return parsed.success ? { kind: "message", message: parsed.data } : unreadable(value);
 }
 
-/** For the server: one WebSocket text message of an authenticated link. */
+/** For the server: one WebSocket text message of an authenticated link. Null is read as absent. */
 export function readSessionText(text: string): Incoming {
-  if (utf8ByteLength(text) > protocol.maxMessageBytes) return { kind: "error", code: "too-large" };
-  let value: unknown;
+  const parsed = parseLinkMessage(text);
+  if (parsed.ok) return { kind: "message", message: parsed.message };
+  if (parsed.code !== "bad-message") return { kind: "error", code: parsed.code };
   try {
-    value = JSON.parse(text);
+    return unreadable(JSON.parse(text));
   } catch {
     return { kind: "error", code: "bad-message" };
   }
-  return readSessionValue(value);
 }

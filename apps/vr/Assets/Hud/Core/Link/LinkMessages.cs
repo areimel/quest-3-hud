@@ -5,131 +5,13 @@ using Newtonsoft.Json.Linq;
 
 namespace Hud.Core
 {
-    /// <summary>One WebSocket message (protocol section 9).</summary>
-    public abstract class LinkMessage
-    {
-        public string Type { get; }
-
-        protected LinkMessage(string type) { Type = type; }
-    }
-
-    public sealed class HelloMessage : LinkMessage
-    {
-        public HelloMessage() : base("hello") { }
-        public int ProtocolMin { get; set; } = LinkProtocol.MinVersion;
-        public int ProtocolMax { get; set; } = LinkProtocol.Version;
-        public string Mode { get; set; }
-        public string DeviceId { get; set; }
-        public string DeviceName { get; set; }
-        public string AppVersion { get; set; }
-        public string Nonce { get; set; }
-    }
-
-    public sealed class ChallengeMessage : LinkMessage
-    {
-        public ChallengeMessage() : base("challenge") { }
-        public int Protocol { get; set; }
-        public string PcId { get; set; }
-        public string PcName { get; set; }
-        public string Nonce { get; set; }
-        /// <summary>Only in pair-code; null otherwise. The reader cannot know the mode, so check it.</summary>
-        public string CodeSalt { get; set; }
-    }
-
-    public sealed class AuthMessage : LinkMessage
-    {
-        public AuthMessage() : base("auth") { }
-        public string Proof { get; set; }
-    }
-
-    public sealed class WelcomeMessage : LinkMessage
-    {
-        public WelcomeMessage() : base("welcome") { }
-        public string Proof { get; set; }
-        public List<string> Addresses { get; set; } = new List<string>();
-        public int Port { get; set; }
-        public string AppVersion { get; set; }
-    }
-
-    public sealed class PingMessage : LinkMessage
-    {
-        public PingMessage() : base("ping") { }
-        public long SentMs { get; set; }
-    }
-
-    public sealed class PongMessage : LinkMessage
-    {
-        public PongMessage() : base("pong") { }
-        public long SentMs { get; set; }
-        public long PcMs { get; set; }
-    }
-
-    public sealed class ManifestMessage : LinkMessage
-    {
-        public ManifestMessage() : base("sync.manifest") { }
-        public Dictionary<string, Revision> Docs { get; set; } = new Dictionary<string, Revision>();
-    }
-
-    public sealed class DocsMessage : LinkMessage
-    {
-        public DocsMessage() : base("sync.docs") { }
-        public int Seq { get; set; }
-        public List<LinkDocument> Docs { get; set; } = new List<LinkDocument>();
-    }
-
-    public sealed class DoneMessage : LinkMessage
-    {
-        public DoneMessage() : base("sync.done") { }
-        public int Count { get; set; }
-    }
-
-    public sealed class RejectedDocument
-    {
-        public string Id { get; set; }
-        public Revision Rev { get; set; }
-        public string Code { get; set; }
-        /// <summary>For the log; must not quote content.</summary>
-        public string Message { get; set; }
-    }
-
-    public sealed class RejectMessage : LinkMessage
-    {
-        public RejectMessage() : base("sync.reject") { }
-        public int Seq { get; set; }
-        public List<RejectedDocument> Docs { get; set; } = new List<RejectedDocument>();
-    }
-
-    public sealed class AckMessage : LinkMessage
-    {
-        public AckMessage() : base("sync.ack") { }
-        public int Seq { get; set; }
-    }
-
-    public sealed class PicturesWantMessage : LinkMessage
-    {
-        public PicturesWantMessage() : base("pictures.want") { }
-        public List<string> Ids { get; set; } = new List<string>();
-    }
-
-    public sealed class UnpairMessage : LinkMessage
-    {
-        public UnpairMessage() : base("unpair") { }
-    }
-
-    public sealed class ErrorMessage : LinkMessage
-    {
-        public ErrorMessage() : base("error") { }
-        public string Code { get; set; }
-        public string Message { get; set; }
-        public int? AttemptsLeft { get; set; }
-        public int? ProtocolMin { get; set; }
-        public int? ProtocolMax { get; set; }
-    }
-
     public enum LinkRead
     {
         Ok,
-        /// <summary>A type this version does not know: ignored after the handshake.</summary>
+        /// <summary>
+        /// A type this version does not know, or a sensors message that cannot be used: ignored after the
+        /// handshake.
+        /// </summary>
         UnknownType,
         /// <summary>Not JSON, or a field is missing or wrong: <c>bad-message</c>.</summary>
         Bad
@@ -188,12 +70,7 @@ namespace Hud.Core
                     };
                     break;
                 case "challenge":
-                    read = new ChallengeMessage
-                    {
-                        Protocol = Int(json, "protocol", ref ok), PcId = Device(json, "pcId", LinkProof.PcPrefix, ref ok),
-                        PcName = Text(json, "pcName", ref ok), Nonce = Binary(json, "nonce", LinkProtocol.NonceBytes, ref ok),
-                        CodeSalt = Has(json, "codeSalt") ? Binary(json, "codeSalt", LinkProtocol.CodeSaltBytes, ref ok) : null
-                    };
+                    read = ReadChallenge(json, ref ok);
                     break;
                 case "auth":
                     read = new AuthMessage { Proof = Binary(json, "proof", LinkProtocol.ProofBytes, ref ok) };
@@ -206,10 +83,16 @@ namespace Hud.Core
                         Port = (int)Number(json, "port", 1, 65535, ref ok), AppVersion = Text(json, "appVersion", ref ok)
                     };
                     ok &= welcome.Addresses.Count > 0 && welcome.Addresses.TrueForAll(PairingPayload.IsLocalIPv4);
+                    // No cap: the size limit before welcome covers it, and unknown kinds are for later versions.
+                    if (Has(json, "docKinds")) welcome.DocKinds = Texts(json, "docKinds", int.MaxValue, ref ok);
                     read = welcome;
                     break;
                 case "ping":
-                    read = new PingMessage { SentMs = Long(json, "sentMs", ref ok) };
+                    read = new PingMessage
+                    {
+                        SentMs = Long(json, "sentMs", ref ok),
+                        LinkMs = Has(json, "linkMs") ? Number(json, "linkMs", 0, MaxInteger, ref ok) : (long?)null
+                    };
                     break;
                 case "pong":
                     read = new PongMessage { SentMs = Long(json, "sentMs", ref ok), PcMs = Long(json, "pcMs", ref ok) };
@@ -255,12 +138,50 @@ namespace Hud.Core
                         ProtocolMax = OptionalInt(json, "protocolMax", ref ok)
                     };
                     break;
+                case "sensors.sub":
+                    var sub = ReadSensorsSub(json);
+                    if (sub == null) return LinkRead.UnknownType;
+                    read = sub;
+                    break;
+                case "sensors.data":
+                    read = new SensorsDataMessage { Body = json };
+                    break;
+                case "sensors.align":
+                    read = new SensorsAlignMessage { Body = json };
+                    break;
                 default:
                     return LinkRead.UnknownType;
             }
             if (!ok) return LinkRead.Bad;
             message = read;
             return LinkRead.Ok;
+        }
+
+        static ChallengeMessage ReadChallenge(JObject json, ref bool ok)
+        {
+            string kind = Has(json, "kind") ? Text(json, "kind", ref ok) : null;
+            PeerKind peer;
+            if (!PeerKinds.TryRead(kind, out peer)) ok = false;
+            return new ChallengeMessage
+            {
+                Protocol = Int(json, "protocol", ref ok), Kind = kind,
+                PcId = Device(json, "pcId", PeerKinds.PrefixOf(peer), ref ok),
+                PcName = Text(json, "pcName", ref ok), Nonce = Binary(json, "nonce", LinkProtocol.NonceBytes, ref ok),
+                CodeSalt = Has(json, "codeSalt") ? Binary(json, "codeSalt", LinkProtocol.CodeSaltBytes, ref ok) : null
+            };
+        }
+
+        /// <summary>Null when it cannot be used. Group names are not checked: new ones are ignored by the phone.</summary>
+        static SensorsSubMessage ReadSensorsSub(JObject json)
+        {
+            bool ok = true;
+            var sub = new SensorsSubMessage
+            {
+                Groups = Texts(json, "groups", int.MaxValue, ref ok),
+                LocationRate = Has(json, "locationRate") ? Text(json, "locationRate", ref ok) : null
+            };
+            ok &= sub.LocationRate == null || sub.LocationRate == "live" || sub.LocationRate == "slow";
+            return ok ? sub : null;
         }
 
         static ManifestMessage ReadManifest(JObject json, ref bool ok)
@@ -345,7 +266,7 @@ namespace Hud.Core
             if (json == null) { ok = false; return null; }
             string d = Text(json, "d", ref ok);
             // As on the PC: a revision from no known kind of device makes the whole message bad.
-            if (!LinkProof.IsDeviceId(d, LinkProof.HeadsetPrefix) && !LinkProof.IsDeviceId(d, LinkProof.PcPrefix)) ok = false;
+            if (!PeerKinds.IsDevice(d)) ok = false;
             return new Revision(Number(json, "t", 0, Revision.MaxTime, ref ok), d);
         }
 

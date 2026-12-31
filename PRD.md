@@ -29,7 +29,7 @@ Game HUDs (Halo, Metroid Prime, Cyberpunk 2077) are a well-developed design lang
 
 **Non-goals (MVP)**
 - Showing the HUD over other VR apps or games (the platform does not allow it; see §4).
-- Phone notifications, calendar, smart-home data. (The PC companion app moved into scope on 2026-12-30; see §11.)
+- Phone notifications, calendar, smart-home data. (The PC companion app and a first Android companion moved into scope on 2026-12-30; see §11 and the section after it.)
 - Hand tracking, voice control.
 - Camera-based tools other than the Scan mode and the QR reader used once for pairing with the PC companion (OCR, measuring, general QR scanning).
 - Store publication. The MVP is sideloaded.
@@ -52,7 +52,7 @@ Items marked *unverified* come from documentation or reports and are not yet tes
 - **Passthrough is video**, so dark backing behind text reads well. Passthrough costs about 17% GPU and 14% CPU headroom.
 - **Camera frames.** OpenXR: Meta 2.5 gives AR Foundation image capture (CPU and GPU) once "Camera Image Support" is enabled on the passthrough camera feature. It needs Horizon OS v74 or later and the `horizonos.permission.HEADSET_CAMERA` permission, asked at run time. Frames are 1280x960 by default, narrower than the view, 20 to 40 ms behind. Unity cannot read or restyle the passthrough layer itself. *Unverified* on a headset.
 - **On-device models.** Sentis runs on the main thread with no NPU on Quest, so inference is sliced over frames. Speed is *unverified*.
-- **Device data available:** time, headset battery, head pose, and (*unverified* on a headset) CPU and GPU load, memory, storage, network byte totals and battery temperature. No per-chip temperature is available, only the battery's. **Not available or not reliable:** true compass heading, GPS location, step data, other apps' notifications or media, calendar. Controller battery is unreliable.
+- **Device data available:** time, headset battery, head pose, and (*unverified* on a headset) CPU and GPU load, memory, storage, network byte totals and battery temperature. No per-chip temperature is available, only the battery's. **Not available or not reliable on the headset itself:** true compass heading, GPS location, step data, other apps' notifications or media, calendar. Controller battery is unreliable. A paired Android phone lends compass heading, GPS location and step count, plus its own battery and signal (*unverified* on hardware).
 - **Lifecycle.** The app keeps running under the system menu but loses input focus; it pauses when the headset sleeps. Timers must be computed from wall-clock time.
 - **Text input.** The system keyboard overlay (with dictation) is available to immersive apps.
 - **Network.** Normal internet permission covers internet and LAN. Cleartext HTTP needs an explicit manifest setting.
@@ -112,6 +112,7 @@ The first build was eight flat panels. The visor overhaul considered four ways t
 | Notes | yes | yes | no |
 | Heading | no | no | yes |
 | Resources | yes | yes | yes |
+| Location, Motion, Phone (need a paired phone) | yes | yes (corner layout) | yes |
 
 **Alerts** come in two kinds.
 - A **notice** is routine (for example the profile name after a switch). It shows briefly under the top strip.
@@ -143,9 +144,14 @@ Every widget shows a compact glanceable state: one large value with muted captio
 | **Timers** | One active timer: countdown, stopwatch or Pomodoro (25/5 by default), with progress gauge. Emergency alert (§6.1) when it ends. | Start, pause, reset, pick preset (1, 5, 10, 25 min), switch mode | Wall-clock time; runs as an app-level service (see below) |
 | **Battery + session** | Headset battery percentage and bar, charging state, time since app start where there is room. Alert colour and "Low battery" under 20%. | none | Device |
 | **Notes / checklist** | One named list, as many lines as fit, with pages for the rest; long lines wrap onto two rows. Each line is a plain note or a tick-box item. | Tick/untick with the ray; add or edit a line with the system keyboard (saving it empty deletes it); clear done; turn pages | Named lists stored on the headset, shared by all profiles (see §6.5) |
-| **Weather** | Current temperature and condition; where there is room, today's high/low, wind and chance of rain. Shows the age of stale data. | Set location (name search) on the widget; units in settings | Open-Meteo (no API key); refreshed every 15 min |
-| **Heading strip** | Game-style compass bar with tick marks and cardinal letters, scrolling as the head turns. | "Set north" to the current facing direction | Head yaw relative to a wearer-set north (the headset has no reliable compass) |
+| **Weather** | Current temperature and condition; where there is room, today's high/low, wind and chance of rain. Shows the age of stale data. | Set location (name search) on the widget; units in settings. With a paired phone it follows the phone's position, says "Phone location", and refetches after a move of more than 2 km | Open-Meteo (no API key); refreshed every 15 min |
+| **Heading strip** | Game-style compass bar with tick marks and cardinal letters, scrolling as the head turns. | "Set north" to the current facing direction; with a paired phone, "Align" to its compass | Head yaw relative to north (the headset has no reliable compass): set by hand, aligned to the phone, or corrected from the direction of walking. The source is captioned |
 | **Resources** | Load (CPU, GPU), memory, storage, network speed and battery temperature, each as a figure and a gauge or trace; readings over their limit are marked by a mark as well as colour | Skin (Bars, Dials or Trace) and which readings show, in edit mode (Options) | Device readings, once a second (§4, `docs/resource-feed.md`) |
+| **Location** | The phone's coordinates, altitude and accuracy | none | Paired phone (`docs/phone-feed.md`) |
+| **Motion** | Speed and today's steps | none | Paired phone |
+| **Phone** | The phone's battery, network and signal bars | none | Paired phone |
+
+Without a phone these three say "No phone"; a value that is unknown or older than 5 s shows as "--". None of them has been tried on hardware.
 
 **Timers run at app level, not inside the widget.** A running timer keeps going and still alerts when the wearer switches to a profile without a timers widget, and its state survives pause, sleep and app restart. In the MVP, a timer that ends while the headset is asleep or another app is in front alerts as soon as this app is visible again, marked as overdue. Sounding an alarm at the exact moment while the app is not running (Android alarm or notification) is a later item.
 
@@ -187,7 +193,7 @@ A profile is a JSON file holding **arrangement only**: name, theme id, follow mo
 
 The file format is **version 2**. A version 1 file (one widget per slot) loads as one group per slot and is backed up to `.v1.bak` before it is first overwritten. Unknown sections and widgets are not shown and never fail the file.
 
-**Content and preferences are shared across profiles** and stored separately: notes lists, the running timer, weather location and units, 12/24 h clock, the heading strip's north, brightness, bright room, curve radius, sound, effects and the four effect levels (glow, display texture, glass, motes). Switching, duplicating, resetting or deleting a profile never deletes notes. Each notes widget shows one named list; the defaults are "Bench" (Workbench) and "To-do" (Desk and Roam), and the wearer can add lists.
+**Content and preferences are shared across profiles** and stored separately: notes lists, the running timer, weather location and units, 12/24 h clock, the heading strip's north, brightness, bright room, curve radius, sound, effects and the four effect levels (glow, display texture, glass, motes). **Use phone location** and **Use phone north** (both on by default) and the north set on the strip stay on the headset and are not synced. Switching, duplicating, resetting or deleting a profile never deletes notes. Each notes widget shows one named list; the defaults are "Bench" (Workbench) and "To-do" (Desk and Roam), and the wearer can add lists.
 
 | Profile (MVP) | Theme | Follow | Layout |
 |---|---|---|---|
@@ -212,13 +218,14 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - Selecting a group offers **Move**, **Earlier** / **Later** (order within the section), **Split** (the last widget becomes its own group) and **Remove**. A group whose widget has options (such as Resources) also offers **Options**, which lists those options in place of the group's actions.
 - After **Move**, each other section offers **Place here** or **Join** (merge into a group there), or says why not.
 
-**Settings** appear in the middle of the view during edit mode, as a titled panel of seven short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
+**Settings** appear in the middle of the view during edit mode, as a titled panel of eight short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
 - **Profile:** profile (with duplicate, rename, and reset or delete) and theme.
 - **Motion:** follow mode, sway strength or lazy dead zone and ease time, distance, size.
 - **Display:** curve radius, brightness, bright room.
 - **Effects:** effects, then glow, display texture, glass and motes, each **off**, **low** or **full** (full by default; motes low). Turning **Effects** off turns them all off.
 - **General:** sound, 12/24 h, °C/°F.
 - **Scan** and **PC**: the server and pairing settings.
+- **Phone**: pairing (by camera or typed code), reconnect, forget, **Use phone location** and **Use phone north**.
 
 Free-form dragging, a layer tree and nested groups are not in this version.
 
@@ -280,6 +287,7 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 ### 7.4 Data and privacy
 
 - All data stays on the headset, with three exceptions the wearer sets up: a paired PC companion (§11) holds a synced copy of profiles, notes, timer, weather place, preferences and saved scans on that computer; Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
+- A paired Android phone holds a synced copy of profiles, notes, timer, weather place and preferences, not scans. Its location and other readings are held on the headset in memory only, never stored, forwarded or logged; the one exception is that the weather request to Open-Meteo carries the phone's position rounded to 2 decimals while the weather follows the phone. The phone link runs on local addresses and is **not encrypted**. Untested on hardware.
 - Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
 - Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
 - Later integrations that need tokens (GitHub) store them only on the headset, never in the repo.
@@ -323,7 +331,7 @@ If Phase 1 fails on Linux, work stops and the owner chooses between running Unit
 
 In rough priority order:
 1. GitHub PR and CI status widget (personal access token).
-2. PC companion additions: CPU/GPU/RAM, build status, media controls; Mac and Windows builds; an Android companion app; a documentation website.
+2. PC companion additions: CPU/GPU/RAM, build status, media controls; Mac and Windows builds; a documentation website. The Android companion's first version exists (untested on hardware); camera video, notifications, media, calendar, phone input and alarms are still later.
 3. Hand tracking: pinch to interact, palm gesture for edit mode.
 4. Three more themes; user-editable theme colours.
 5. Home Assistant / MQTT panel; 3D-printer progress.
@@ -398,6 +406,15 @@ Added 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-pc-companion-design
 - **Pairing.** The PC shows a QR code; the headset's Pair with PC screen reads it through the camera. An address and short code can be typed instead.
 - **Sync.** Live and two-way over the local network while the HUD app is running. The newest edit to a document (a profile, a notes list, the timer, preferences, a scan) wins. The PC keeps a full copy, so edits made while the headset is off arrive when it reconnects.
 - **Headset changes.** A link service, a pairing screen and mode, ids on note lists, notes and tags on saved scans.
-- **Monorepo.** `apps/vr` (this Unity app), `apps/desktop`, placeholders `apps/android` and `apps/docs`, shared `packages/schema`, `packages/core`, `packages/cli`.
+- **Monorepo.** `apps/vr` (this Unity app), `apps/desktop`, `apps/android`, a placeholder `apps/docs`, shared `packages/schema`, `packages/core`, `packages/cli`.
 - **Not in the first version.** Cloud sync and accounts, theme editing on the PC, encrypted local traffic, auto-update.
+
+## Android companion app
+
+Added 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-android-companion-design.md`. Wire contract: `docs/companion/protocol.md`, section 12. **Untested on hardware**, both on a phone and on the headset.
+
+- **What it is.** A native Android app in `apps/android` that pairs with the headset beside the PC, or without one.
+- **What it lends.** Location, compass heading, steps, and the phone's battery and signal, only while shared from the app and, steps apart, only those the HUD's widgets need. Location is also withheld on a shared Wi-Fi network unless the owner allows it in the app. They feed the Location, Motion and Phone widgets, the heading strip's north and weather's automatic location (§6.3). Its hotspot gives the headset mobile data.
+- **Config.** Active profile, preferences, notes, the timer and the weather place, synced both ways. Not the Scan catalog or profile layouts.
+- **Later.** Camera video on a floating panel, notifications, media controls, calendar, the phone as keyboard or dictation mic, alarms that sound on the phone, encrypted traffic.
 

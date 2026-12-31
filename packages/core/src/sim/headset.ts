@@ -1,8 +1,9 @@
 // A stand-in for the Quest 3: the headset's side of docs/companion/protocol.md, written apart
 // from the PC's code so that the two check each other. Holds everything in memory.
 import { protocol } from "@quest3hud/schema/contract";
-import type { HandshakeMode } from "@quest3hud/schema/contract";
+import type { HandshakeMode, LocationRate, SensorGroup } from "@quest3hud/schema/contract";
 import { deriveCodeKey } from "@quest3hud/schema/link/crypto";
+import type { LinkMessage, SensorsDataMessage } from "@quest3hud/schema/link/messages";
 import { isLocalHost, normaliseCode, parsePairUri } from "@quest3hud/schema/link/pairUri";
 
 import { requestDescription, requestModels } from "./describer.ts";
@@ -42,6 +43,10 @@ export class SimulatedHeadset extends WearerEdits {
   problem: string | undefined;
   /** Documents of ours that the PC rejected. */
   readonly rejections: Rejection[] = [];
+  /** A phone's readings on the present or last link. */
+  readonly sensors: SensorsDataMessage[] = [];
+  /** The `atMs` of each Align press on the present or last link. */
+  readonly aligns: number[] = [];
 
   protected readonly state: HeadsetState;
   readonly #transport: Transport;
@@ -49,6 +54,7 @@ export class SimulatedHeadset extends WearerEdits {
   readonly #pictures: PictureQueue;
   readonly #changeListeners = new Set<(ids: string[]) => void>();
   readonly #logListeners = new Set<(line: string) => void>();
+  readonly #sensorListeners = new Set<(message: SensorsDataMessage) => void>();
   readonly #paired = new PairingStore();
   #session: LinkSession | undefined;
   #retry: NodeJS.Timeout | undefined;
@@ -108,6 +114,23 @@ export class SimulatedHeadset extends WearerEdits {
     return () => this.#logListeners.delete(listener);
   }
 
+  onSensors(listener: (message: SensorsDataMessage) => void): () => void {
+    this.#sensorListeners.add(listener);
+    return () => this.#sensorListeners.delete(listener);
+  }
+
+  /** Asks the phone for sensor groups. Not kept across connections. */
+  subscribeSensors(groups: SensorGroup[], locationRate?: LocationRate): void {
+    if (this.#session?.kind !== "phone") throw new LinkError("not-paired", "There is no link to a phone.", false);
+    this.#session.subscribe(groups, locationRate);
+  }
+
+  /** Sends a message past all of the headset's own filters, for tests of a server's refusals. */
+  sendRaw(message: LinkMessage): void {
+    if (!this.#session) throw new LinkError("not-paired", "There is no link.", false);
+    this.#session.sendRaw(message);
+  }
+
   // Pairing and the link.
 
   async pairWithUri(uri: string): Promise<void> {
@@ -165,17 +188,27 @@ export class SimulatedHeadset extends WearerEdits {
         ...input, mode, deviceId: this.state.deviceId, deviceName: "Simulated headset", appVersion: "0.0.0-sim",
       });
       this.#paired.save(address, port, result);
+      this.sensors.length = 0;
+      this.aligns.length = 0;
       const session = new LinkSession({
         state: this.state,
         socket,
         pictures: this.#pictures,
         pictureLink: { baseUrl: `http://${address}:${port}`, deviceSecret: result.deviceSecret },
         pingIntervalMs: this.#options.pingIntervalMs ?? protocol.pingIntervalMs,
+        kind: result.kind,
+        docKinds: result.docKinds,
+        linkTimeIsOurs: result.kind === "phone" && this.#options.pcOffsetMs !== undefined,
         hooks: {
           log: (line) => this.#log(line),
           changed: (ids) => this.#emit(ids),
           unpaired: () => this.#dropPairing(),
           rejected: (docs) => this.rejections.push(...docs),
+          sensors: (message) => {
+            this.sensors.push(message);
+            for (const listener of this.#sensorListeners) listener(message);
+          },
+          aligned: (atMs) => this.aligns.push(atMs),
         },
       });
       this.#session = session;

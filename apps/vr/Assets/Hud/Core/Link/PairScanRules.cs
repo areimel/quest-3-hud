@@ -7,7 +7,9 @@ namespace Hud.Core
         Ignore,
         Pair,
         NotHudCode,
-        OtherVersion
+        OtherVersion,
+        /// <summary>A good pairing code, but a PC's where a phone's is wanted or the other way round.</summary>
+        WrongPeer
     }
 
     /// <summary>
@@ -22,10 +24,14 @@ namespace Hud.Core
         /// <summary>A little longer, so the message does not blink while the same code stays in view.</summary>
         public const long MessageMs = IgnoreMs + 2 * DecodeIntervalMs;
 
+        readonly PeerKind expected;
         bool decoded;
         long decodedAtMs;
         string rejected;
         long rejectedAtMs;
+
+        /// <param name="expected">What is being paired.</param>
+        public PairScanRules(PeerKind expected = PeerKind.Pc) { this.expected = expected; }
 
         public bool MayDecode(long nowMs)
         {
@@ -53,9 +59,10 @@ namespace Hud.Core
 
             PairingPayload payload;
             PairingParse parse = PairingPayload.TryParseUri(text, out payload);
-            if (parse == PairingParse.Ok) return PairCodeKind.Pair;
+            if (parse == PairingParse.Ok && payload.Peer == expected) return PairCodeKind.Pair;
 
             Reject(text, nowMs);
+            if (parse == PairingParse.Ok) return PairCodeKind.WrongPeer;
             return parse == PairingParse.VersionUnsupported ? PairCodeKind.OtherVersion : PairCodeKind.NotHudCode;
         }
 

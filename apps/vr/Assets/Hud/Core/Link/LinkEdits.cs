@@ -44,7 +44,7 @@ namespace Hud.Core
 
             HudContent now = content();
             List<string> ids = HudDocuments.Enumerate(now, shipped, index);
-            // Absent without a delete seen while running means lost, so the PC sends it again.
+            // Absent without a delete seen while running means lost, so a peer sends it again.
             index.DropMissing(ids);
             foreach (string id in ids)
             {
@@ -52,7 +52,7 @@ namespace Hud.Core
                 if (hash == null) continue;
                 if (stored == StoredIndex.Unreadable || (stateLost && IsInState(id)))
                     index.Accept(id, Revision.Untouched(index.DeviceId), false, hash);
-                // The index is saved after the content, so a mismatch may be the PC's edit that arrived
+                // The index is saved after the content, so a mismatch may be a peer's edit that arrived
                 // just before the app was killed. Stamped as made now, it would beat a later one there.
                 else index.Observe(id, hash, AtStartup, index.DeviceId);
             }
@@ -73,7 +73,7 @@ namespace Hud.Core
         /// <summary>Something was marked since the last <see cref="Take"/>.</summary>
         public bool Pending { get { return stateMarked || profilesMarked || markedScans.Count > 0; } }
 
-        /// <summary>The PC's clock now, which revisions are made in.</summary>
+        /// <summary>Link time now, which revisions are made in: the PC's clock, or a phone's without a PC.</summary>
         public long LinkTime(long utcNowMs) { return utcNowMs + Index.ClockOffsetMs; }
 
         /// <summary>Notes, timer, weather or preferences may have changed.</summary>

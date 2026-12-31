@@ -84,6 +84,11 @@ describe("reading", () => {
     ]);
     expect(notes.sections).not.toContain("Centre");
     expect(widgets.find((w: any) => w.id === "heading").sections).toEqual(["TopCenter", "BottomCenter"]);
+    for (const id of ["location", "motion", "phone"]) {
+      const widget = widgets.find((w: any) => w.id === id);
+      expect(widget.sections).toEqual(expect.arrayContaining(["TopLeft", "TopCenter"]));
+      expect(widget.options).toEqual([]);
+    }
     const { themes } = await op("profiles.listThemes");
     expect(themes.map((t: any) => t.id)).toEqual(shippedThemes().map((t) => t.id));
     expect(themes[0].primary).toBe(shippedThemes()[0]!.primary);

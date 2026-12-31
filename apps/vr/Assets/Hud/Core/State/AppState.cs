@@ -17,6 +17,10 @@ namespace Hud.Core
         public bool Use24Hour { get; set; } = true;
         /// <summary>The head yaw the wearer chose as "north" for the heading strip.</summary>
         public float NorthYawDegrees { get; set; }
+        /// <summary>Weather follows the phone's location. Headset only, never synced.</summary>
+        public bool UsePhoneLocation { get; set; } = true;
+        /// <summary>The heading strip takes north from the phone. Headset only, never synced.</summary>
+        public bool UsePhoneNorth { get; set; } = true;
         /// <summary>Global brightness multiplier applied to every theme, 0.3 to 1.</summary>
         public float Brightness { get; set; } = DefaultBrightness;
         /// <summary>Turns off glitch and flash effects for wearers who find them uncomfortable.</summary>

@@ -5,10 +5,10 @@ using UnityEngine;
 namespace Hud
 {
     /// <summary>
-    /// The link to the paired PC (docs/companion/protocol.md): what the settings page and pair mode talk
-    /// to, and the place where the parts meet. <see cref="LinkConnection"/> pairs and connects,
-    /// <see cref="LinkSync"/> syncs, <see cref="LinkPictures"/> moves pictures. All of it runs on the main
-    /// thread; only the socket has its own.
+    /// The links to the paired PC and phone (docs/companion/protocol.md), and the place where the parts
+    /// meet. Each <see cref="LinkPeer"/> is what the settings pages and pair mode talk to,
+    /// <see cref="LinkHub"/> keeps both in step, and <see cref="LinkPictures"/> moves the PC's pictures.
+    /// All of it runs on the main thread; only the sockets have their own.
     /// </summary>
     public sealed class LinkService : IHudService, IDisposable
     {
@@ -20,8 +20,7 @@ namespace Hud
         readonly CatalogService catalog;
         readonly LinkContent content;
         readonly LinkEdits edits;
-        readonly LinkSync sync;
-        readonly LinkConnection connection;
+        readonly LinkHub hub;
         readonly PictureQueue pictureQueue;
         readonly LinkPictures pictures;
         /// <summary>Runs only forward, unlike the wall clock.</summary>
@@ -29,8 +28,6 @@ namespace Hud
 
         bool paused, disposed, scanDeleted;
         long saveAtMs;
-        LinkStatus shownState;
-        string shownReason, shownName;
 
         /// <param name="services">Holding the services this one builds on.</param>
         public LinkService(HudApp app, HudServices services, LinkParts parts)
@@ -40,148 +37,89 @@ namespace Hud
             catalog = services.Get<CatalogService>();
             content = new LinkContent(app, catalog, services.Get<WeatherService>());
 
-            PairingRecord record = files.LoadPairing();
+            PairingRecord pcRecord = files.LoadPairing(PeerKind.Pc);
+            PairingRecord phoneRecord = files.LoadPairing(PeerKind.Phone);
             SyncIndex index;
             StoredIndex stored = files.LoadIndex(out index);
-            // A new index comes with a new device id, but the PC knows this headset by the old one.
-            if (stored != StoredIndex.Read && record != null) index.DeviceId = record.DeviceId;
+            // A new index comes with a new device id, but the peers know this headset by the old one.
+            PairingRecord known = pcRecord ?? phoneRecord;
+            if (stored != StoredIndex.Read && known != null) index.DeviceId = known.DeviceId;
+            // A file from before this was kept: its offset counts as the PC's if a PC is paired.
+            index.PcMeasured ??= stored == StoredIndex.Read && pcRecord != null;
             ShippedProfiles shipped = HudStorage.LoadShippedProfiles();
             edits = new LinkEdits(index, stored, files.StateWasLost, shipped, () => content.Content);
-            sync = new LinkSync(edits, content, shipped, text => Debug.Log("[HUD] Link: " + text));
+            hub = new LinkHub(edits, content, shipped, text => Debug.Log("[HUD] Link: " + text));
             pictureQueue = new PictureQueue(files.LoadLacking());
             content.Lacking = pictureQueue.Lacking;
-            pictures = new LinkPictures(catalog, pictureQueue, id => sync.PictureStored(id, HudTime.Now.UtcMs));
-            connection = new LinkConnection(parts, record, index.DeviceId,
-                new LinkScanServer(app, services.Get<DescriberService>()));
+            pictures = new LinkPictures(catalog, pictureQueue, id => hub.PictureStored(id, HudTime.Now.UtcMs));
 
-            sync.PicturesWanted += ids => pictureQueue.Upload(ids);
-            sync.PictureMissing += (id, info) => pictureQueue.Download(id, info);
-            connection.Up += LinkUp;
-            connection.Down += LinkDown;
-            connection.ClockMoved += () => sync.SetOffset(connection.OffsetMs);
-            connection.Received += message => sync.Receive(message, HudTime.Now.UtcMs);
-            connection.UnpairedByPc += name => app.Alerts.Notify("Unpaired by " + name);
+            var pc = new LinkConnection(parts, PeerKind.Pc, pcRecord, index.DeviceId,
+                new LinkScanServer(app, services.Get<DescriberService>()));
+            var phone = new LinkConnection(parts, PeerKind.Phone, phoneRecord, index.DeviceId, null);
+            // A phone is told link time only when it is the PC's: its own it would only measure again.
+            phone.LinkMs = utcMs => hub.ClockSource == PeerKind.Pc ? edits.LinkTime(utcMs) : (long?)null;
+            hub.LinkTimeMoved += phone.PingSoon;
+            Pc = new LinkPeer(PeerKind.Pc, pc, hub.Pc);
+            Phone = new PhoneLink(phone, hub.Phone);
+
+            hub.Pc.PicturesWanted += ids => pictureQueue.Upload(ids);
+            hub.Pc.PictureMissing += (id, info) => pictureQueue.Download(id, info);
+            Pc.Opening += SetAuthority;
+            Phone.Opening += SetAuthority;
+            Pc.Connected += PicturesUp;
+            Pc.Disconnected += pictures.LinkDown;
+            pc.UnpairedByPeer += Unpaired;
+            phone.UnpairedByPeer += Unpaired;
             app.StateMarked += edits.MarkState;
             app.Profiles.Changed += edits.MarkProfiles;
             app.PauseChanged += PauseChanged;
             catalog.EntryChanged += EntryChanged;
 
-            connection.Start();
-            shownState = State;
-            shownName = PcName;
+            Pc.Start();
+            Phone.Start();
         }
 
-        // ---- For the settings page and pair mode
+        public LinkPeer Pc { get; }
 
-        /// <summary>
-        /// <see cref="State"/>, <see cref="Reason"/> or <see cref="PcName"/> changed. Raised from
-        /// <see cref="Tick"/>, and not for <see cref="LastSyncUtcMs"/>, which moves with every edit.
-        /// </summary>
-        public event Action Changed;
+        /// <summary>Never null, also when no phone is paired.</summary>
+        public PhoneLink Phone { get; }
 
-        public LinkStatus State { get { return connection.State; } }
+        // ---- The PC, as asked for before there were phones: see LinkPeer
 
-        /// <summary>Why the PC is out of reach, as a sentence for the wearer; null when it is not.</summary>
-        public string Reason { get { return connection.Reason; } }
-
-        /// <summary>The paired PC's name, or null when not paired.</summary>
-        public string PcName { get { return connection.PcName; } }
-
-        /// <summary>When both sides last agreed, by the headset's clock; 0 if not since the app started.</summary>
-        public long LastSyncUtcMs { get { return sync.LastSyncUtcMs; } }
-
-        /// <summary>
-        /// The link runs over the plain TCP socket because the platform's failed. Only telling while
-        /// <see cref="LinkStatus.Connected"/>: until something answers, the two take turns.
-        /// </summary>
-        public bool UsesFallbackSocket { get { return connection.UsesFallbackSocket; } }
-
-        /// <summary>
-        /// How the newest pairing attempt stands, by either route. Failed without a message before the
-        /// first one and after <see cref="Abort"/>.
-        /// </summary>
-        public PairStatus Status() { return connection.Attempt; }
-
-        /// <summary>
-        /// Pairs with the PC whose QR code holds this text. Success replaces the PC paired before, and the
-        /// Scan server set before; failure goes back to it.
-        /// </summary>
-        public void Pair(string qrText)
+        public event Action Changed
         {
-            PairingPayload payload;
-            switch (PairingPayload.TryParseUri(qrText, out payload))
-            {
-                case PairingParse.Ok: Begin(payload); break;
-                case PairingParse.VersionUnsupported: connection.Refuse("That code needs a newer HUD or PC app."); break;
-                default: connection.Refuse("That is not a pairing code."); break;
-            }
+            add { Pc.Changed += value; }
+            remove { Pc.Changed -= value; }
         }
 
-        /// <summary>Pairs by the code shown on the PC. Otherwise like <see cref="Pair"/>.</summary>
-        /// <param name="address">A local IP address; it may carry its own ":port".</param>
-        /// <param name="port">0 for the usual one; ignored if the address carries one.</param>
-        /// <param name="code">As typed.</param>
-        public void PairWithCode(string address, int port, string code)
-        {
-            string typed = (address ?? "").Trim();
-            if (port != 0 && typed.IndexOf(':') < 0) typed += ":" + port;
-            PairingPayload payload;
-            switch (PairingPayload.TryParseTyped(typed, code, out payload))
-            {
-                case PairingParse.Ok: Begin(payload); break;
-                case PairingParse.BadCode: connection.Refuse("The code has 8 letters and digits."); break;
-                default: connection.Refuse("Enter the PC's local IP address."); break;
-            }
-        }
-
-        void Begin(PairingPayload payload)
-        {
-            if (!disposed) connection.Pair(payload);
-        }
-
-        /// <summary>
-        /// Gives up a running pairing attempt and goes back to the PC paired before, if any. Does nothing
-        /// when none is running.
-        /// </summary>
-        public void Abort()
-        {
-            if (!disposed) connection.Abort();
-        }
-
-        /// <summary>
-        /// Unpairs; notes, profiles and scans stay on both sides. Without a link the PC is not told, and
-        /// goes on listing this headset until it is removed there.
-        /// </summary>
-        public void Forget()
-        {
-            if (!disposed) connection.Forget();
-        }
-
-        /// <summary>Tries the PC now instead of waiting, for example after it refused.</summary>
-        public void Reconnect()
-        {
-            if (!disposed) connection.Reconnect();
-        }
+        public LinkStatus State { get { return Pc.State; } }
+        public string Reason { get { return Pc.Reason; } }
+        public string PcName { get { return Pc.Name; } }
+        public long LastSyncUtcMs { get { return Pc.LastSyncUtcMs; } }
+        public bool UsesFallbackSocket { get { return Pc.UsesFallbackSocket; } }
+        public PairStatus Status() { return Pc.Status(); }
+        public void Pair(string qrText) { Pc.Pair(qrText); }
+        public void PairWithCode(string address, int port, string code) { Pc.PairWithCode(address, port, code); }
+        public void Abort() { Pc.Abort(); }
+        public void Forget() { Pc.Forget(); }
+        public void Reconnect() { Pc.Reconnect(); }
 
         // ---- Wiring
 
-        void LinkUp()
+        /// <summary>The PC sets link time while one is paired, otherwise the phone: <see cref="LinkHub.ClockSource"/>.</summary>
+        void SetAuthority() { hub.Authority = Pc.IsPaired ? PeerKind.Pc : PeerKind.Phone; }
+
+        void PicturesUp()
         {
-            PairingRecord pc = connection.Record;
+            PairingRecord pc = Pc.Record;
             byte[] secret;
-            if (pc == null || !pc.TryGetSecret(out secret)) return;
-            pictures.LinkUp(pc.Addresses[0], pc.Port, pc.DeviceId, secret);
-            sync.Start(connection.Send, connection.OffsetMs, HudTime.Now.UtcMs);
+            if (pc.TryGetSecret(out secret)) pictures.LinkUp(pc.Addresses[0], pc.Port, pc.DeviceId, secret);
         }
 
-        void LinkDown()
-        {
-            sync.Stop();
-            pictures.LinkDown();
-        }
+        void Unpaired(string name) { app.Alerts.Notify("Unpaired by " + name); }
 
         /// <summary>
-        /// A change from the PC is marked too: its revision is stored right after, so comparing finds
+        /// A change from a peer is marked too: its revision is stored right after, so comparing finds
         /// nothing new.
         /// </summary>
         void EntryChanged(string scanId, bool deleted, bool remote)
@@ -196,27 +134,33 @@ namespace Hud
         {
             if (paused || disposed) return;
             long nowMs = forward.ElapsedMilliseconds;
-            connection.Tick(nowMs, now.UtcMs);
-            if (!sync.Tick(nowMs, now.UtcMs)) connection.Fail(LinkErrors.Timeout);
+            // In this order a phone hears of a new link time before the timer restamped for it.
+            SetAuthority();
+            Pc.TickConnection(nowMs, now.UtcMs);
+            Phone.TickConnection(nowMs, now.UtcMs);
+            hub.Tick(nowMs, now.UtcMs);
+            Pc.TickSync(nowMs, now.UtcMs);
+            Phone.TickSync(nowMs, now.UtcMs);
             pictures.Tick(edits.LinkTime(now.UtcMs));
             if (scanDeleted)
             {
                 scanDeleted = false;
-                sync.TakeEdits(now.UtcMs);
+                hub.TakeEdits(now.UtcMs);
             }
-            // A kill before the index holds a delete would have the PC send the document back.
+            // A kill before the index holds a delete would have a peer send the document back.
             if (edits.TombstoneUnsaved && !app.HasUnsavedChanges)
             {
                 edits.TombstoneUnsaved = false;     // once: a failed save is retried like any other
                 saveAtMs = nowMs;
             }
             if (nowMs >= saveAtMs) saveAtMs = nowMs + (Save() ? SaveIntervalMs : SaveRetryMs);
-            ShowChanges();
+            Pc.ShowChanges();
+            Phone.ShowChanges();
         }
 
         /// <summary>
         /// Saves the revisions, but never ahead of the content: after a crash, new revisions beside old
-        /// content would overwrite the PC's.
+        /// content would overwrite the peers'.
         /// </summary>
         bool Save()
         {
@@ -242,11 +186,13 @@ namespace Hud
             paused = nowPaused;
             if (!paused)
             {
-                connection.Start();
+                Pc.Start();
+                Phone.Start();
                 return;
             }
-            sync.TakeEdits(HudTime.Now.UtcMs);
-            connection.Stop();
+            hub.TakeEdits(HudTime.Now.UtcMs);
+            Pc.Stop();
+            Phone.Stop();
             Save();
         }
 
@@ -259,22 +205,11 @@ namespace Hud
             app.Profiles.Changed -= edits.MarkProfiles;
             app.PauseChanged -= PauseChanged;
             catalog.EntryChanged -= EntryChanged;
-            sync.TakeEdits(HudTime.Now.UtcMs);
-            connection.Drop();
+            hub.TakeEdits(HudTime.Now.UtcMs);
+            Pc.Drop();
+            Phone.Drop();
+            pictures.LinkDown();    // Drop raises no Disconnected
             Save();
-        }
-
-        bool shownSynced;
-
-        void ShowChanges()
-        {
-            bool synced = LastSyncUtcMs > 0;
-            if (State == shownState && Reason == shownReason && PcName == shownName && synced == shownSynced) return;
-            shownSynced = synced;
-            shownState = State;
-            shownReason = Reason;
-            shownName = PcName;
-            Changed?.Invoke();
         }
     }
 }

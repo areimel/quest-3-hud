@@ -14,8 +14,11 @@ namespace Hud
         /// <summary>The description server's API key, kept apart from state.json, in <see cref="PrivateDir"/>.</summary>
         public static string SecretsPath { get { return Path.Combine(PrivateDir, "scan-secrets.json"); } }
 
-        /// <summary>The paired PC and the secret shared with it.</summary>
-        static string PairingPath { get { return Path.Combine(PrivateDir, "pairing.json"); } }
+        /// <summary>The paired PC or phone and the secret shared with it, one file each.</summary>
+        static string PairingPath(PeerKind kind)
+        {
+            return Path.Combine(PrivateDir, kind == PeerKind.Phone ? "pairing-phone.json" : "pairing.json");
+        }
         /// <summary>The revision of every synced document.</summary>
         static string SyncIndexPath { get { return Path.Combine(PrivateDir, "sync.json"); } }
         /// <summary>Scan pictures still to be fetched from the PC.</summary>
@@ -141,36 +144,38 @@ namespace Hud
         }
 
         /// <summary>Null when this headset is not paired. Never logs why reading failed, like the key.</summary>
-        public static PairingRecord LoadPairing()
+        public static PairingRecord LoadPairing(PeerKind kind)
         {
+            string path = PairingPath(kind);
             PairingRecord record;
-            if (HudJson.TryReadFile(PairingPath, out record))
+            if (HudJson.TryReadFile(path, out record))
             {
                 record.Normalise();
-                if (record.IsValid) return record;
+                if (record.IsFor(kind)) return record;
             }
-            if (File.Exists(PairingPath)) Debug.LogWarning("[HUD] pairing.json holds no usable pairing.");
+            if (File.Exists(path)) Debug.LogWarning("[HUD] " + Path.GetFileName(path) + " holds no usable pairing.");
             return null;
         }
 
-        public static bool SavePairing(PairingRecord record)
+        public static bool SavePairing(PeerKind kind, PairingRecord record)
         {
-            return MayKeep(record.Secret) && HudJson.TryWriteFile(PairingPath, record);
+            return MayKeep(record.Secret) && HudJson.TryWriteFile(PairingPath(kind), record);
         }
 
-        public static bool DeletePairing()
+        public static bool DeletePairing(PeerKind kind)
         {
+            string path = PairingPath(kind);
             try
             {
                 // The temporary file first, or an interrupted delete could bring the pairing back.
-                File.Delete(PairingPath + HudJson.TempSuffix);
-                File.Delete(PairingPath);
+                File.Delete(path + HudJson.TempSuffix);
+                File.Delete(path);
                 return true;
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             // At least the secret must go.
-            return SavePairing(new PairingRecord());
+            return SavePairing(kind, new PairingRecord());
         }
 
         /// <param name="index">Never null; a new one unless the file could be read.</param>

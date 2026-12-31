@@ -104,6 +104,17 @@ hud service stop
 
 From a checkout, use `packages/cli/bin/hud` in place of `hud`.
 
+## Android companion
+
+A phone app (`apps/android`, Android 10 or newer) that pairs with the headset over your local network, beside the PC companion or without it. It lends the headset the phone's location, compass, steps, battery and signal, and edits the active profile, preferences, notes, the timer and the weather place. The phone's hotspot also gives the headset mobile data. **Nothing has run on a phone or a headset yet.**
+
+```bash
+cd apps/android && ./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Build notes, the first-run checklist and known limits are in [apps/android/README.md](apps/android/README.md).
+
 ## Licence
 
-[MIT](LICENSE) for the code in `apps/vr/Assets/Hud`, `apps/vr/tools`, `apps/desktop` and `packages`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.
+[MIT](LICENSE) for the code in `apps/vr/Assets/Hud`, `apps/vr/tools`, `apps/desktop`, `apps/android` and `packages`. Themes are original designs inspired by game HUD conventions and include no assets from any game. Fonts are from Google Fonts under the SIL Open Font License.

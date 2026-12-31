@@ -34,6 +34,13 @@ namespace Hud
         /// <summary>The sections showing at least one widget, in layout order.</summary>
         public IReadOnlyList<SectionId> Occupied { get { return occupied; } }
 
+        /// <summary>Adds the id of each widget that was built and has not been switched off.</summary>
+        public void AddShownIds(List<string> into)
+        {
+            foreach (var entry in entries)
+                if (!entry.Failed) into.Add(entry.Name);
+        }
+
         // ---- Building --------------------------------------------------------------------
 
         /// <summary>Fills the sections from the active profile. Call <see cref="Clear"/> first.</summary>

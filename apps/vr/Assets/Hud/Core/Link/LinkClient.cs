@@ -36,7 +36,7 @@ namespace Hud.Core
         readonly string address, deviceName, appVersion;
         readonly int port;
         readonly LinkClock clock = new LinkClock();
-        bool started, awaitingPong, tookDocuments;
+        bool started, awaitingPong, tookDocuments, pingSoon;
         long stepSinceMs, heardMs, pingedMs;    // forward clock
         long pingSentUtcMs;
 
@@ -52,6 +52,12 @@ namespace Hud.Core
         }
 
         public LinkPhase Phase { get; private set; } = LinkPhase.Connecting;
+
+        /// <summary>
+        /// Asked with the wall clock at every ping for <see cref="PingMessage.LinkMs"/>; null, or a null
+        /// answer, leaves the field out.
+        /// </summary>
+        public Func<long, long?> LinkMs { get; set; }
 
         /// <summary>PC time minus headset time, once <see cref="LinkPhase.Open"/>.</summary>
         public long OffsetMs { get; private set; }
@@ -97,6 +103,9 @@ namespace Hud.Core
             return Phase != LinkPhase.Ended && transport.Send(LinkMessages.Write(message));
         }
 
+        /// <summary>Pings on the next tick once the link is open, rather than when the next one is due.</summary>
+        public void PingSoon() { pingSoon = true; }
+
         /// <summary>Sends what is queued and closes, on this side's own wish.</summary>
         public void Close(int closeCode)
         {
@@ -118,7 +127,7 @@ namespace Hud.Core
         {
             if (Phase == LinkPhase.Ended) return;
             Send(new ErrorMessage { Code = code, Message = "The headset closed the link." });
-            End(LinkEnd.Failed(code), LinkEnd.CloseCodeOf(code));
+            End(LinkEnd.Failed(code, handshake.Peer), LinkEnd.CloseCodeOf(code));
         }
 
         void End(LinkEnd end, int closeCode)
@@ -136,11 +145,12 @@ namespace Hud.Core
                     Enter(LinkPhase.Greeting, nowMs);
                     break;
                 case TransportEventKind.Closed:
-                    End(Phase == LinkPhase.Connecting ? LinkEnd.Unreachable(next.Error ?? "closed while connecting")
-                        : LinkEnd.FromClose(next.CloseCode, next.Error), LinkClose.Normal);
+                    End(Phase == LinkPhase.Connecting
+                        ? LinkEnd.Unreachable(next.Error ?? "closed while connecting", handshake.Peer)
+                        : LinkEnd.FromClose(next.CloseCode, next.Error, handshake.Peer), LinkClose.Normal);
                     break;
                 case TransportEventKind.Text:
-                    if (Authenticated) HandleMessage(next.Text, nowMs, utcMs);
+                    if (Authenticated) HandleMessage(next.Text, next.ReceivedMs, nowMs, utcMs);
                     else HandleStep(next.Text, nowMs, utcMs);
                     break;
             }
@@ -168,7 +178,7 @@ namespace Hud.Core
             }
 
             if (message is ErrorMessage error)
-                End(LinkEnd.FromError(error.Code, handshake.Mode), LinkClose.Normal);
+                End(LinkEnd.FromError(error.Code, handshake.Mode, handshake.Peer), LinkClose.Normal);
             else if (Phase == LinkPhase.Greeting && message is ChallengeMessage challenge)
             {
                 LinkEnd end = handshake.OnChallenge(challenge);
@@ -181,7 +191,7 @@ namespace Hud.Core
                 LinkWelcome welcome = handshake.OnWelcome(reply);
                 if (welcome == null)
                 {
-                    End(LinkEnd.WrongPc(), LinkClose.Normal);
+                    End(LinkEnd.WrongPc(handshake.Peer), LinkClose.Normal);
                     return;
                 }
                 // The port that worked, whatever the PC believes it to be.
@@ -206,7 +216,7 @@ namespace Hud.Core
             }
         }
 
-        void HandleMessage(string text, long nowMs, long utcMs)
+        void HandleMessage(string text, long receivedMs, long nowMs, long utcMs)
         {
             LinkMessage message;
             LinkRead read = LinkMessages.Read(text, out message);
@@ -216,10 +226,11 @@ namespace Hud.Core
                 Fail(LinkErrors.BadMessage);
             else if (message is PongMessage pong) HandlePong(pong, nowMs, utcMs);
             else if (message is ErrorMessage error)
-                End(LinkEnd.FromError(error.Code, LinkModes.Resume), LinkClose.Normal);
+                End(LinkEnd.FromError(error.Code, LinkModes.Resume, handshake.Peer), LinkClose.Normal);
             else
             {
                 tookDocuments = message is DocsMessage;
+                message.ReceivedMs = receivedMs;
                 Received?.Invoke(message);
             }
         }
@@ -262,7 +273,8 @@ namespace Hud.Core
             pingedMs = nowMs;
             pingSentUtcMs = utcMs;
             awaitingPong = true;
-            Send(new PingMessage { SentMs = utcMs });
+            pingSoon = false;
+            Send(new PingMessage { SentMs = utcMs, LinkMs = LinkMs?.Invoke(utcMs) });
         }
 
         void CheckTimes(long nowMs, long utcMs)
@@ -271,7 +283,7 @@ namespace Hud.Core
             switch (Phase)
             {
                 case LinkPhase.Connecting:
-                    if (waited >= OpenTimeoutMs) End(LinkEnd.Unreachable(null), LinkClose.Normal);
+                    if (waited >= OpenTimeoutMs) End(LinkEnd.Unreachable(null, handshake.Peer), LinkClose.Normal);
                     break;
                 case LinkPhase.Greeting:
                 case LinkPhase.Proven:
@@ -280,7 +292,7 @@ namespace Hud.Core
                     break;
                 case LinkPhase.Open:
                     if (nowMs - heardMs >= LinkProtocol.SilenceTimeoutMs) Fail(LinkErrors.Timeout);
-                    else if (nowMs - pingedMs >= LinkProtocol.PingIntervalMs) Ping(nowMs, utcMs);
+                    else if (pingSoon || nowMs - pingedMs >= LinkProtocol.PingIntervalMs) Ping(nowMs, utcMs);
                     break;
             }
         }

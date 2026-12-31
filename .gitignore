@@ -61,3 +61,12 @@ dist-renderer/
 release/
 playwright-report/
 *.tsbuildinfo
+
+# Claude Code worktrees
+/.claude/worktrees/
+
+# Android companion (apps/android)
+/apps/android/.gradle/
+/apps/android/.kotlin/
+/apps/android/**/build/
+/apps/android/local.properties

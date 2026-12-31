@@ -6,13 +6,14 @@ using UnityEngine;
 namespace Hud
 {
     /// <summary>
-    /// "Pair with PC": reads the QR code on a computer screen through the camera and hands it to the
-    /// link service. Not in <see cref="VisorModeRegistry"/>; the settings enter it, and it goes back
-    /// to the mode it was entered from.
+    /// "Pair with PC" or "Pair with phone": reads the QR code on the other device's screen through the
+    /// camera and hands it to the link service. Not in <see cref="VisorModeRegistry"/>; the settings
+    /// enter it, and it goes back to the mode it was entered from.
     /// </summary>
     public sealed class PairMode : IVisorMode
     {
         readonly string previousId;
+        readonly PeerKind peer;
         readonly Func<HudApp, Func<bool>, PairSources> createSources;
 
         HudApp app;
@@ -31,15 +32,18 @@ namespace Hud
         /// <param name="previousId">The mode to return to.</param>
         /// <param name="createSources">Called on each <see cref="Enter"/> with a test for "no decode is
         /// running"; see <see cref="PairSources.Create"/>.</param>
-        public PairMode(string previousId, Func<HudApp, Func<bool>, PairSources> createSources)
+        /// <param name="peer">What is being paired; a code of the other kind is refused.</param>
+        public PairMode(string previousId, Func<HudApp, Func<bool>, PairSources> createSources,
+            PeerKind peer = PeerKind.Pc)
         {
+            this.peer = peer;
             this.previousId = previousId;
             this.createSources = createSources;
         }
 
         public string Id { get { return VisorModeIds.Pair; } }
 
-        public string Name { get { return "Pair with PC"; } }
+        public string Name { get { return "Pair with " + PeerKinds.NameOf(peer); } }
 
         /// <summary>What the status line is saying.</summary>
         public PairState State { get; private set; }
@@ -56,8 +60,8 @@ namespace Hud
             decodedFrame = null;
             State = PairState.Starting;
             Message = null;
-            rules = new PairScanRules();
-            overlay = new PairOverlay(app, Cancel);
+            rules = new PairScanRules(peer);
+            overlay = new PairOverlay(app, Cancel, peer);
             sources = createSources(app, () => decode == null);
         }
 
@@ -192,7 +196,12 @@ namespace Hud
 
                 case PairCodeKind.OtherVersion:
                     messageSinceMs = now.UtcMs;
-                    Set(PairState.NotHudCode, "That code needs a newer HUD or PC app");
+                    Set(PairState.NotHudCode, "That code needs a newer HUD or " + PeerKinds.NameOf(peer) + " app");
+                    break;
+
+                case PairCodeKind.WrongPeer:
+                    messageSinceMs = now.UtcMs;
+                    Set(PairState.NotHudCode, PeerKinds.WrongKind(peer));
                     break;
             }
             return true;
@@ -216,7 +225,8 @@ namespace Hud
                 case PairStage.Paired:
                     attempted = null;
                     // Exit runs inside Leave, so nothing may follow.
-                    Leave(string.IsNullOrEmpty(status.Message) ? "Paired with your PC" : status.Message);
+                    Leave(string.IsNullOrEmpty(status.Message)
+                        ? "Paired with your " + PeerKinds.NameOf(peer) : status.Message);
                     break;
             }
         }

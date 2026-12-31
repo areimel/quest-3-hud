@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Hud
 {
-    /// <summary>What to tell the wearer about the PC.</summary>
+    /// <summary>What to tell the wearer about a PC or a phone.</summary>
     public enum LinkStatus
     {
         Unpaired,
@@ -18,28 +18,34 @@ namespace Hud
     }
 
     /// <summary>
-    /// The pairing and the link that follows from it: who the PC is, connecting to it, and pointing the
-    /// Scan describer at it (protocol section 3). Knows nothing of syncing. Never logs a code, a key or
-    /// the QR text.
+    /// The pairing with one PC or phone and the link that follows from it: who it is, connecting to it,
+    /// and for a PC pointing the Scan describer at it (protocol section 3). Knows nothing of syncing.
+    /// Never logs a code, a key or the QR text.
     /// </summary>
     public sealed class LinkConnection
     {
         const long NetworkCheckMs = 1000;
-        const string DefaultPcName = "your PC";
 
         readonly ILinkFiles files;
-        readonly LinkScanServer scanServer;
+        readonly PeerKind kind;
+        readonly Func<string> gateway;
+        readonly LinkScanServer scanServer;    // null for a phone
         readonly string deviceId;
         readonly LinkConnector connector;
         PairingRecord record;       // null when not paired
         bool pairing, stopped = true, online = true;
         long networkAtMs;
 
+        /// <param name="kind">What this pairing is with.</param>
         /// <param name="record">As loaded; null when not paired.</param>
         /// <param name="deviceId">What this headset pairs as from now on.</param>
-        public LinkConnection(LinkParts parts, PairingRecord record, string deviceId, LinkScanServer scanServer)
+        /// <param name="scanServer">Null for a phone, which describes no scans.</param>
+        public LinkConnection(LinkParts parts, PeerKind kind, PairingRecord record, string deviceId,
+            LinkScanServer scanServer)
         {
             files = parts.Files;
+            gateway = parts.Gateway;
+            this.kind = kind;
             this.record = record;
             this.deviceId = deviceId;
             this.scanServer = scanServer;
@@ -58,8 +64,10 @@ namespace Hud
         public event Action ClockMoved;
         /// <summary>Any message but <c>unpair</c>.</summary>
         public event Action<LinkMessage> Received;
-        /// <summary>The PC, by name, has ended the pairing.</summary>
-        public event Action<string> UnpairedByPc;
+        /// <summary>The pairing has ended, or another PC or phone has taken its place.</summary>
+        public event Action PairingGone;
+        /// <summary>The PC or phone, by name, has ended the pairing.</summary>
+        public event Action<string> UnpairedByPeer;
 
         public LinkStatus State
         {
@@ -75,6 +83,17 @@ namespace Hud
         public string Reason { get; private set; }
 
         public string PcName { get { return record != null ? NameOf(record) : null; } }
+
+        public bool IsPaired { get { return record != null; } }
+
+        /// <summary>What the last <c>welcome</c> said the peer holds; null for all.</summary>
+        public IReadOnlyList<string> DocKinds { get; private set; }
+
+        /// <summary><see cref="LinkConnector.LinkMs"/>.</summary>
+        public Func<long, long?> LinkMs { set { connector.LinkMs = value; } }
+
+        /// <summary>Has the link ping now, so that the peer soon hears of a new link time.</summary>
+        public void PingSoon() { connector.PingSoon(); }
 
         public bool UsesFallbackSocket { get { return connector.UsesFallback; } }
 
@@ -117,6 +136,7 @@ namespace Hud
                     Mode = payload.Mode,
                     DeviceId = deviceId,
                     PcId = payload.PcId,
+                    Peer = kind,
                     Secret = payload.Secret,
                     Code = payload.Code
                 },
@@ -152,8 +172,11 @@ namespace Hud
             };
             updated.Addresses.AddRange(welcome.Addresses);
             updated.Normalise();
+            // A phone has another address at home than on its own hotspot, so earlier ones are kept.
+            if (kind == PeerKind.Phone && record != null && record.PcId == updated.PcId)
+                updated.KeepKnown(record.Addresses);
 
-            bool saved = files.SavePairing(updated);
+            bool saved = files.SavePairing(kind, updated);
             if (pairing && !saved)
             {
                 FailAttempt("The pairing could not be saved.");
@@ -161,15 +184,18 @@ namespace Hud
             }
             if (!saved) Log("the PC's present addresses were not saved");
 
-            bool describes = !pairing && scanServer.IsAt(record);
+            bool describes = !pairing && scanServer != null && scanServer.IsAt(record);
+            bool replaced = record != null && record.PcId != updated.PcId;
             record = updated;
+            if (replaced) PairingGone?.Invoke();
+            DocKinds = welcome.DocKinds;
             Reason = null;
             connector.Adopt(Target());
             if (pairing)
             {
                 pairing = false;
                 Attempt = new PairStatus(PairStage.Paired, "Paired with " + NameOf(record));
-                scanServer.Point(welcome.Address, welcome.Port, welcome.DeviceSecret, true);
+                scanServer?.Point(welcome.Address, welcome.Port, welcome.DeviceSecret, true);
             }
             else if (describes) scanServer.Follow(welcome.Address, welcome.Port, welcome.DeviceSecret);
             Log("connected");
@@ -188,17 +214,19 @@ namespace Hud
         {
             connector.Stop(LinkClose.Unpaired);
             Down?.Invoke();
-            scanServer.Clear(record);
-            if (!files.DeletePairing()) Debug.LogWarning("[HUD] Link: the pairing file could not be removed.");
+            scanServer?.Clear(record);
+            if (!files.DeletePairing(kind)) Debug.LogWarning(Prefix + "the pairing file could not be removed.");
             record = null;
+            DocKinds = null;
             Reason = null;
+            PairingGone?.Invoke();
             Log("unpaired");
         }
 
-        static string NameOf(PairingRecord pc)
+        string NameOf(PairingRecord peer)
         {
-            string name = LineText.Flat(pc.PcName, LinkProtocol.MaxDeviceNameLength);
-            return name.Length > 0 ? name : DefaultPcName;
+            string name = LineText.Flat(peer.PcName, LinkProtocol.MaxDeviceNameLength);
+            return name.Length > 0 ? name : "your " + PeerKinds.NameOf(kind);
         }
 
         // ---- The link
@@ -214,14 +242,16 @@ namespace Hud
                     Mode = LinkModes.Resume,
                     DeviceId = record.DeviceId,
                     PcId = record.PcId,
+                    Peer = kind,
                     Secret = secret
                 },
                 Addresses = new List<string>(record.Addresses),
-                Port = record.Port
+                Port = record.Port,
+                LastResort = kind == PeerKind.Phone ? gateway : null
             };
         }
 
-        /// <summary>The app runs: connects to the paired PC, if there is one.</summary>
+        /// <summary>The app runs: connects to the paired PC or phone, if there is one.</summary>
         public void Start()
         {
             stopped = false;
@@ -252,7 +282,7 @@ namespace Hud
             Down?.Invoke();
         }
 
-        /// <summary>Tries now instead of waiting, also after the PC refused.</summary>
+        /// <summary>Tries now instead of waiting, also after the peer refused.</summary>
         public void Reconnect()
         {
             if (!pairing) connector.RetryNow();
@@ -267,13 +297,13 @@ namespace Hud
             }
             string name = NameOf(record);
             Unpair();
-            UnpairedByPc?.Invoke(name);
+            UnpairedByPeer?.Invoke(name);
         }
 
         void LinkEnded(LinkEnd end)
         {
             Down?.Invoke();
-            // While the PC is off, every retry ends the same way: once is enough for the log.
+            // While the peer is off, every retry ends the same way: once is enough for the log.
             if (pairing || end.Message != Reason) Log("ended, " + end.Detail);
             if (pairing) FailAttempt(end.Message);
             else Reason = end.Message;
@@ -297,6 +327,8 @@ namespace Hud
             if (online && !before && connector.State == ConnectorState.Waiting) connector.RetryNow();
         }
 
-        static void Log(string text) { Debug.Log("[HUD] Link: " + text); }
+        string Prefix { get { return kind == PeerKind.Phone ? "[HUD] Phone link: " : "[HUD] Link: "; } }
+
+        void Log(string text) { Debug.Log(Prefix + text); }
     }
 }

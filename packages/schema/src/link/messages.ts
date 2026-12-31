@@ -1,15 +1,18 @@
-// Wire messages of the headset-PC link (docs/companion/protocol.md, sections 4, 7 and 9).
+// Wire messages of the headset's links (docs/companion/protocol.md, sections 4, 7, 9 and 12). "PC" in
+// a field name means the server: a PC or a phone. The sensor messages are in sensors.ts.
 // Schemas and JSON helpers only: no I/O and no Node-only imports, because the renderer may import this file.
 // Unknown fields are stripped, so a newer peer's extra fields do not break an older one (section 1).
 import { z } from "zod";
 import {
-  CLOSE_CODES, ERROR_CODES, HANDSHAKE_MODES, REJECT_CODES, limits, protocol,
+  CLOSE_CODES, ERROR_CODES, HANDSHAKE_MODES, MESSAGE_TYPES, PEER_KINDS, REJECT_CODES, SENSOR_GROUPS, limits,
+  protocol,
 } from "../contract.ts";
 import type { ErrorCode } from "../contract.ts";
-import { isDeviceId } from "../ids.ts";
+import { isDeviceId, peerPrefix } from "../ids.ts";
 import { safeIdSchema } from "../documents/shared.ts";
 import { foldCase } from "../text.ts";
 import { isValidRevision } from "./revisions.ts";
+import { sensorsAlignSchema, sensorsDataSchema, sensorsSubSchema } from "./sensors.ts";
 
 const SHA256_BYTES = 32; // HMAC-SHA256 proofs (4.3)
 
@@ -71,15 +74,22 @@ export const helloSchema = z.object({
   nonce,
 });
 
-export const challengeSchema = z.object({
-  type: z.literal("challenge"),
-  protocol: protocolNumber,
-  pcId: z.string().refine((id) => isDeviceId(id, "pc"), "not a PC device id"),
-  pcName: z.string(),
-  nonce,
-  /** Present only in pair-code; the challenge does not name the mode, so the headset checks it. */
-  codeSalt: codeSalt.optional(),
-});
+export const challengeSchema = z
+  .object({
+    type: z.literal("challenge"),
+    protocol: protocolNumber,
+    pcId: z.string(),
+    pcName: z.string(),
+    nonce,
+    /** Present only in pair-code; the challenge does not name the mode, so the headset checks it. */
+    codeSalt: codeSalt.optional(),
+    /** Absent means "pc". */
+    kind: z.enum(PEER_KINDS).optional(),
+  })
+  .refine((message) => isDeviceId(message.pcId, peerPrefix(message.kind ?? "pc")), {
+    path: ["pcId"],
+    message: "not a device id of the server's kind",
+  });
 
 export const authSchema = z.object({
   type: z.literal("auth"),
@@ -92,11 +102,15 @@ export const welcomeSchema = z.object({
   addresses: z.array(z.string().regex(IPV4, "not an IPv4 address")).min(1).max(limits.maxPcAddresses),
   port,
   appVersion: z.string(),
+  /** The document kinds the server holds; absent means all. Kept as received (12.2). */
+  docKinds: z.array(z.string()).optional(),
 });
 
 export const pingSchema = z.object({
   type: z.literal("ping"),
   sentMs: timeMs,
+  /** The headset's link time at `sentMs`, sent to a phone that does not set it (12.3). */
+  linkMs: timeMs.optional(),
 });
 
 export const pongSchema = z.object({
@@ -172,6 +186,9 @@ export const linkMessageSchema = z.discriminatedUnion("type", [
   picturesWantSchema,
   unpairSchema,
   errorSchema,
+  sensorsSubSchema,
+  sensorsDataSchema,
+  sensorsAlignSchema,
 ]);
 
 export type LinkMessage = z.infer<typeof linkMessageSchema>;
@@ -189,6 +206,7 @@ export type SyncAckMessage = z.infer<typeof syncAckSchema>;
 export type PicturesWantMessage = z.infer<typeof picturesWantSchema>;
 export type UnpairMessage = z.infer<typeof unpairSchema>;
 export type ErrorMessage = z.infer<typeof errorSchema>;
+export type { SensorsAlignMessage, SensorsDataMessage, SensorsSubMessage } from "./sensors.ts";
 export type SyncDocEntry = z.infer<typeof syncDocSchema>;
 
 /** Close code the socket ends with after each `error` message (section 4.5). */
@@ -211,10 +229,40 @@ export function utf8ByteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function withoutNulls(value: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== null));
+}
+
+/** Null means absent for a message's own fields and those of sensor groups. Document bodies stay as sent. */
+function nullsAsAbsent(json: unknown): unknown {
+  if (!isObject(json)) return json;
+  const message = withoutNulls(json);
+  if (message.type === "sensors.data") {
+    for (const group of SENSOR_GROUPS) {
+      const fields = message[group];
+      if (isObject(fields)) message[group] = withoutNulls(fields);
+    }
+  }
+  return message;
+}
+
+/**
+ * Whether an unreadable message is ignored after the handshake rather than ending the link: one of
+ * an unknown `type` (section 9), or a sensor message (12.5).
+ */
+export function isIgnorableMessage(value: unknown): boolean {
+  if (!isObject(value) || typeof value.type !== "string") return false;
+  return value.type.startsWith("sensors.") || !(MESSAGE_TYPES as readonly string[]).includes(value.type);
+}
+
 /**
  * Read one WebSocket text message. Over the size limit is `too-large`; invalid JSON, an unknown
- * `type` and any schema failure are `bad-message`. After the handshake an unknown `type` is
- * ignored rather than answered (section 9), so the caller decides what `bad-message` means there.
+ * `type` and any schema failure are `bad-message`. After the handshake some are ignored rather than
+ * answered, so the caller asks `isIgnorableMessage` what `bad-message` means there.
  */
 export function parseLinkMessage(text: string): LinkParseResult {
   if (utf8ByteLength(text) > protocol.maxMessageBytes) return { ok: false, code: "too-large" };
@@ -224,7 +272,7 @@ export function parseLinkMessage(text: string): LinkParseResult {
   } catch {
     return { ok: false, code: "bad-message" };
   }
-  const result = linkMessageSchema.safeParse(json);
+  const result = linkMessageSchema.safeParse(nullsAsAbsent(json));
   if (!result.success) return { ok: false, code: "bad-message" };
   return { ok: true, message: result.data };
 }

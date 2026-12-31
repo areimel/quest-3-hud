@@ -14,6 +14,21 @@ namespace Hud.Core
         /// <summary>A good address, for checking a port or a code by itself.</summary>
         const string AnyAddress = "192.168.1.1";
 
+        readonly PeerKind peer;
+
+        /// <param name="peer">What is being paired; only the words differ.</param>
+        public PairingForm(PeerKind peer = PeerKind.Pc) { this.peer = peer; }
+
+        public static string NeedAddressFor(PeerKind peer)
+        {
+            return peer == PeerKind.Pc ? NeedAddress : "Enter the " + PeerKinds.NameOf(peer) + "'s local IP address.";
+        }
+
+        public static string NeedCodeFor(PeerKind peer)
+        {
+            return peer == PeerKind.Pc ? NeedCode : "Enter the code shown on the " + PeerKinds.NameOf(peer) + ".";
+        }
+
         /// <summary>Without a port; empty until a good one is entered.</summary>
         public string Address { get; private set; } = "";
 
@@ -32,7 +47,7 @@ namespace Hud.Core
 
             var anyCode = new string(LinkProtocol.CodeAlphabet[0], LinkProtocol.CodeLength);
             PairingPayload payload;
-            if (PairingPayload.TryParseTyped(text, anyCode, out payload) != PairingParse.Ok) return NeedAddress;
+            if (PairingPayload.TryParseTyped(text, anyCode, out payload) != PairingParse.Ok) return NeedAddressFor(peer);
             Address = payload.Addresses[0];
             if (text.IndexOf(':') >= 0) Port = payload.Port;
             return null;
@@ -66,8 +81,8 @@ namespace Hud.Core
         {
             get
             {
-                if (Address.Length == 0) return NeedAddress;
-                return Code.Length == 0 ? NeedCode : null;
+                if (Address.Length == 0) return NeedAddressFor(peer);
+                return Code.Length == 0 ? NeedCodeFor(peer) : null;
             }
         }
 

@@ -1,4 +1,5 @@
 using System;
+using Hud.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -21,14 +22,17 @@ namespace Hud
 
         readonly HudApp app;
         readonly Action onCancel;
+        readonly PeerKind peer;
 
         RectTransform root, dialog;
         TMP_Text statusLine, hintLine;
         Image[] brackets;
         Color[] bracketColors;
 
-        public PairOverlay(HudApp app, Action onCancel)
+        /// <param name="peer">What is being paired; the words name it.</param>
+        public PairOverlay(HudApp app, Action onCancel, PeerKind peer)
         {
+            this.peer = peer;
             this.app = app;
             this.onCancel = onCancel;
         }
@@ -128,26 +132,32 @@ namespace Hud
 
         // ---- Wording ---------------------------------------------------------------------
 
-        static string Headline(PairState state, string message)
+        string Headline(PairState state, string message)
         {
             bool given = !string.IsNullOrEmpty(message);
             switch (state)
             {
                 case PairState.Starting: return "Starting the camera";
-                case PairState.Looking: return "Look at the code on your PC";
-                case PairState.Connecting: return given ? message : "Connecting to your PC";
+                case PairState.Looking: return "Look at the code on your " + PeerKinds.NameOf(peer);
+                case PairState.Connecting: return given ? message : "Connecting to your " + PeerKinds.NameOf(peer);
                 case PairState.NotHudCode: return given ? message : "Not a HUD pairing code";
                 case PairState.Failed: return given ? "Pairing failed: " + message : "Pairing failed";
                 default: return given ? message : "The camera is not available.";
             }
         }
 
-        static string Hint(PairState state)
+        string Hint(PairState state)
         {
+            bool phone = peer == PeerKind.Phone;
+            string name = PeerKinds.NameOf(peer);
             switch (state)
             {
-                case PairState.Looking: return "Open the pairing screen in the PC app";
-                case PairState.NotHudCode: return "Look at the code on your PC";
+                // While the camera starts there is time to get the phone's screen up.
+                case PairState.Starting: return phone ? "Open the pairing screen in the phone app" : "";
+                // A phone's code is small, so it has to be close.
+                case PairState.Looking:
+                    return phone ? "Hold the phone about 25 cm away" : "Open the pairing screen in the PC app";
+                case PairState.NotHudCode: return "Look at the code on your " + name;
                 case PairState.Failed: return "Look at the code again to retry";
                 default: return "";
             }

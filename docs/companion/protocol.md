@@ -1,12 +1,12 @@
 # Companion link protocol, version 1
 
-The contract between the headset app (`apps/vr`, C#) and the PC (`packages/schema`, `packages/core`, TypeScript). Each side can be built from this document alone.
+The contract between the headset app (`apps/vr`, C#), the PC (`packages/schema`, `packages/core`, TypeScript) and the Android app (`apps/android`, Kotlin). Each side can be built from this document alone.
 
 - Numbers, limits, enum values, widgets and sections: `packages/schema/hud-contract.json`. If a number here differs from that file, the file wins.
-- Test vectors: `packages/schema/vectors/handshake.json` and `revisions.json`. Both languages run them.
-- **Must**, **must not** and **may** are used strictly. "Headset" and "PC" name the two sides.
+- Test vectors: `packages/schema/vectors/handshake.json`, `revisions.json` and `sensors.json`. All three languages run them.
+- **Must**, **must not** and **may** are used strictly. "Headset" and "PC" name the two sides; "PC" also covers a phone acting as server, with the differences in section 12.
 
-Contents: [1 Conventions](#1-conventions) · [2 Transport and HTTP](#2-transport-and-http) · [3 Pairing](#3-pairing) · [4 Handshake](#4-handshake) · [5 Documents](#5-documents) · [6 Revisions](#6-revisions) · [7 Sync](#7-sync) · [8 Timer edits](#8-timer-edits) · [9 Message list](#9-message-list) · [10 Known weaknesses](#10-known-weaknesses)
+Contents: [1 Conventions](#1-conventions) · [2 Transport and HTTP](#2-transport-and-http) · [3 Pairing](#3-pairing) · [4 Handshake](#4-handshake) · [5 Documents](#5-documents) · [6 Revisions](#6-revisions) · [7 Sync](#7-sync) · [8 Timer edits](#8-timer-edits) · [9 Message list](#9-message-list) · [10 Known weaknesses](#10-known-weaknesses) · [11 Clarifications](#11-clarifications) · [12 A phone as the second server](#12-a-phone-as-the-second-server)
 
 ## 1. Conventions
 
@@ -29,7 +29,7 @@ Contents: [1 Conventions](#1-conventions) · [2 Transport and HTTP](#2-transport
 
 ### Device ids
 
-`hs_` (headset) or `pc_` (PC) and 16 lowercase hex digits (8 random bytes), for example `hs_0011223344556677`. Made once per installation and kept. An id is not a secret.
+`hs_` (headset), `pc_` (PC) or `ph_` (phone) and 16 lowercase hex digits (8 random bytes), for example `hs_0011223344556677`. Made once per installation and kept. An id is not a secret.
 
 ### Link time
 
@@ -38,7 +38,7 @@ Contents: [1 Conventions](#1-conventions) · [2 Transport and HTTP](#2-transport
 - `linkNow = headset clock + offsetMs` for revisions and signed requests;
 - `wire = local + offsetMs`, `local = wire − offsetMs` for `anchorUtcMs` and `alertDueUtcMs` of the timer, where 0 stays 0.
 
-No other time is converted (`savedUtcMs` is display data). Before the first measurement `offsetMs` is 0. The PC never converts anything.
+No other time is converted (`savedUtcMs` is display data). Before the first measurement `offsetMs` is 0. The PC never converts anything. For a headset that has a phone, see 12.3.
 
 ## 2. Transport and HTTP
 
@@ -54,10 +54,12 @@ The PC runs one HTTP/1.1 server, port **47800** by default (a PC setting), on al
 
 For every request the PC must:
 
-- close the connection if the remote address is not local, by the rule of `LocalNetwork.IsLocalHost`: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, and for IPv6 `::1`, fc00::/7, fe80::/10 and IPv4-mapped forms of the above;
+- close the connection if the remote address is not local, by the rule of `LocalNetwork.IsLocalHost`: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, and for IPv6 `::1`, fc00::/7, fe80::/10 and IPv4-mapped forms of the above; A phone also closes a connection that reached it on an address it does not offer (12.1), such as mobile data, and serves IPv4 only. It may do either before reading the request, with or without a 403;
 - answer 403 if there is an `Origin` header (a web page is asking) or if the `Host` header is not an IP literal or `localhost` (DNS rebinding);
 - send no CORS headers and no redirects;
 - never log a key, signature, proof, code, picture or body.
+
+A server may also close the connection after any refusal, limit the request head to 8 KiB and 10 s, and refuse a request for `/link` that has a body. The phone does all three.
 
 Unknown routes answer 404; a wrong method answers 405.
 
@@ -179,7 +181,7 @@ The headset checks a downloaded picture against `picture.sha256` and discards it
 
 ## 3. Pairing
 
-A headset is paired with one PC, and in the MVP a PC with one headset. Completing a pairing replaces the earlier one on each side: the PC deletes the old device record (after sending `unpair` if that headset is connected), the headset overwrites its pairing file. Synced documents stay on both sides.
+A headset is paired with one PC and, separately, one phone (12.1), and in the MVP a PC with one headset. Completing a pairing replaces the earlier one on each side: the PC deletes the old device record (after sending `unpair` if that headset is connected), the headset overwrites its pairing file. Synced documents stay on both sides.
 
 ### 3.1 The offer
 
@@ -207,13 +209,14 @@ q3hud://pair?v=1&a=192.168.1.20,10.0.0.5&p=47800&i=pc_ffeeddccbbaa9988&n=Worksho
 | `v` | Payload version: `1` |
 | `a` | One or two local IPv4 addresses of the PC, best first, separated by a plain comma |
 | `p` | Port, 1 to 65535 |
-| `i` | PC device id |
+| `i` | The server's device id |
+| `k` | *Optional.* `phone` for a phone (12.1) |
 | `n` | *Optional.* PC name, percent-encoded UTF-8 |
 | `s` | `pairingSecret`, base64url, 22 characters |
 
-**Builder.** Order as shown. The whole must be at most **130 characters**: shorten `n` by whole characters until it fits (and leave it out if empty). With two addresses of full length, 22 encoded characters remain for the name. Choose addresses from interfaces that are up and not internal, skipping container and virtual-machine bridges (`docker*`, `br-*`, `veth*`, `virbr*`), with 192.168/16 first, then 10/8, then 172.16/12, then the rest.
+**Builder.** Order as shown. The whole must be at most **130 characters**: shorten `n` by whole characters until it fits (and leave it out if empty). With two addresses of full length, 22 encoded characters remain for the name. Choose addresses from interfaces that are up and not internal, skipping container and virtual-machine bridges (`docker*`, `br-*`, `veth*`, `virbr*`), with 192.168/16 first, then 10/8, then 172.16/12, then the rest. For a phone, see 12.1.
 
-**Drawing.** Byte mode, error correction M, black on white in every app theme, with a quiet zone of 4 modules. 130 characters give at most QR version 8. The desktop must draw the code **at least 12 cm wide on screen** (10 cm is the lowest that may work) and offer a full-window view; the headset's camera image is 1280×960.
+**Drawing.** Byte mode, error correction M, black on white in every app theme, with a quiet zone of 4 modules. 130 characters give at most QR version 8. The desktop must draw the code **at least 12 cm wide on screen** (10 cm is the lowest that may work) and offer a full-window view; the headset's camera image is 1280×960. For a phone, see 12.1.
 
 **Parser.** Parameters may come in any order. Unknown ones are ignored; a repeated one is invalid. `+` is a plus sign, not a space. Every address must pass `LocalNetwork.IsLocalHost` and be an IP literal. Results: `not-pairing` (another scheme or host; keep scanning silently), `version-unsupported` (`v` is not 1), `invalid`. Cases are in `handshake.json`.
 
@@ -249,7 +252,7 @@ The PC saves the device record (`deviceId`, name, `deviceSecret`) **before** it 
 ```
 headset                                    PC
   hello  { mode, deviceId, nonce, .. } ->
-                                        <- challenge { pcId, nonce, codeSalt? }
+                                        <- challenge { pcId, nonce, codeSalt?, kind? }
   auth   { proof } ->                      checks the proof
                                         <- welcome { proof, .. }
   checks the proof
@@ -263,7 +266,7 @@ Each side first proves itself with the secret and never sends it. The headset pr
 - Each side waits 10 s for the next message; the PC waits 30 s for `auth`, since the headset may be deriving a key from the code.
 - Before `welcome` a message may hold at most 4096 bytes, and any type other than the one expected ends the link with `bad-message`.
 - The PC may close the connection with 1009, without an `error` message, on a message of more than 8192 bytes before `welcome`.
-- The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof.
+- The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof. When all are taken, a phone may close one to let another in: the oldest of the address that holds the most, or else the oldest that has gone 2 s without a valid `hello`, or 10 s since its `hello` without a valid `auth`.
 - Proofs are compared in constant time (`CryptographicOperations.FixedTimeEquals`, `crypto.timingSafeEqual`).
 - The headset must check `pcId` in `challenge`: against the QR code in `pair-qr`, against the saved pairing in `resume`. On a mismatch, or a wrong proof in `welcome`, it closes the link, saves nothing and sends nothing more.
 - A new authenticated link from the same headset replaces the old one, which the PC closes with 4409.
@@ -353,7 +356,7 @@ The part after the slash matches `^[A-Za-z0-9_-]{1,64}$` and equals `id` in the 
 ### 5.2 Validation
 
 - **The sender cleans before sending.** It applies the limits and text rules below, so a valid sender is never rejected.
-- **The receiver validates before applying.** On a wrong type, a missing field, an unknown enum value or a number out of range it keeps its own copy and revision, logs the document id only, and answers `sync.reject` (7.5). It never sends the bad body back.
+- **The receiver validates before applying.** On a wrong type, a missing field, an unknown enum value or a number out of range it keeps its own copy and revision, logs the document id only, and answers `sync.reject` (7.5). It never sends the bad body back. A document of a kind the link does not serve is `unknown-kind` (12.2).
 - Two things are repaired rather than rejected, as built in `NotesBook.Apply`: a blank or clashing list name and blank lines (5.4).
 - Applying normalises (`Profile.Normalise` and the like). If the stored result differs only by that, the revision stays as received.
 
@@ -581,8 +584,8 @@ Next(previous, now, device) = { t: previous == null ? now : max(now, previous.t 
 
 - A tombstone is made **only for a delete seen while the app runs**. A document with a revision entry that is simply absent at startup was lost, not deleted: drop its entry, and the peer will send it again.
 - `timer`, `weather` and `prefs` cannot be deleted. A tombstone for one is rejected with `invalid`.
-- **A refused delete.** A tombstone that wins but cannot be carried out (a shipped profile, the last profile, the last note list) is answered by keeping the local copy, giving it `Next(tombstone's revision, now, own id)` and sending it. No `sync.reject` is sent.
-- Kept for 90 days after `t`, at most 1000, oldest dropped first. A device that stays away longer may bring a deleted document back.
+- **A refused delete.** A tombstone that wins but cannot be carried out (a shipped profile, the last profile, the last note list) is answered by keeping the local copy, giving it `Next(tombstone's revision, now, own id)` and sending it. No `sync.reject` is sent. A shipped profile that the receiver holds no revision for is not a document: the tombstone is ignored.
+- Kept for 90 days after `t`, at most 1000, oldest dropped first. A device that stays away longer may bring a deleted document back. The exception is a phone's tombstone stamped before it had synced (12.1).
 
 ### 6.5 Revisions in the future
 
@@ -619,7 +622,7 @@ A manifest lists every document and tombstone the side holds. On receiving it, a
 
 The headset sends `ping` every **15 s**; the PC answers `pong` at once. This is required. WebSocket control frames must not be relied on. A side that has received nothing for **45 s** closes the link.
 
-For each pong, with `t0 = sentMs` and `t1` the headset's clock on arrival: `rtt = t1 − t0`, `offset = pcMs − (t0 + t1) / 2`, rounded. After connecting, the headset takes the offset of the sample with the smallest `rtt` of the five. Later it does the same over the last five, and adopts the result only if it differs from the present offset by more than 100 ms.
+For each pong, with `t0 = sentMs` and `t1` the headset's clock on arrival: `rtt = t1 − t0`, `offset = pcMs − (t0 + t1) / 2`, rounded. After connecting, the headset takes the offset of the sample with the smallest `rtt` of the five. Later it does the same over the last five, and adopts the result only if it differs from the present offset by more than 100 ms. With a phone paired, `ping` may carry `linkMs` (12.3).
 
 ### 7.3 Sending
 
@@ -636,7 +639,7 @@ For each document in the message, in the order `profile, notes, timer, weather, 
 
 1. Validate (5.2). If it fails, note it for `sync.reject` and go on with the others.
 2. Compare revisions. If the received one is too far ahead (6.5), note it for `sync.reject`. If the local one is equal or greater, ignore the document.
-3. Apply it and store its revision **exactly as received**. It is not a local edit: do not make a new revision and do not send it back.
+3. Apply it and store its revision **exactly as received**. It is not a local edit: do not make a new revision and do not send it back. The headset does forward it to the other server (12.4).
 
 A bad document does not stop the rest of the message. The headset rebuilds its HUD once, after the whole message. Then answer `sync.reject` if anything was rejected, then always `sync.ack`.
 
@@ -650,7 +653,7 @@ A bad document does not stop the rest of the message. The headset rebuilds its H
 | `limit` | Too long or too many |
 | `id-mismatch` | `body.id` differs from the document id |
 | `conflict` | A profile id that differs from a stored one only in case. A tombstone counts as a stored one |
-| `unknown-kind` | An id this version does not know |
+| `unknown-kind` | An id this version does not know, or a kind the server does not serve (12.2) |
 | `too-large` | Body over 64 KiB |
 | `storage-failed` | Valid, but could not be saved |
 
@@ -660,7 +663,7 @@ A side acts on a rejection only for the latest revision it sent of that document
 
 ### 7.6 Reconnecting
 
-The headset connects when the app starts, resumes or regains the network. After a failure it waits 1, 2, 5, 10, then 30 s each time. It tries the last address that worked first, then the others. `welcome` lists the PC's present addresses and the headset saves them. If the PC has none of the known addresses any more, the wearer pairs again.
+The headset connects when the app starts, resumes or regains the network. After a failure it waits 1, 2, 5, 10, then 30 s each time. It tries the last address that worked first, then the others. `welcome` lists the PC's present addresses and the headset saves them. If the PC has none of the known addresses any more, the wearer pairs again. For a phone's addresses, see 12.1.
 
 ### 7.7 Notes for the headset (not visible on the wire)
 
@@ -705,7 +708,7 @@ Each WebSocket message is one JSON object with a `type`.
 { "type": "hello", "protocolMin": 1, "protocolMax": 1, "mode": "pair-qr", "deviceId": "hs_0011223344556677", "deviceName": "Quest 3", "appVersion": "0.1.0", "nonce": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8" }
 ```
 
-**2. `challenge`** (PC → headset). `codeSalt` is present only in mode `pair-code`.
+**2. `challenge`** (PC → headset). `codeSalt` is present only in mode `pair-code`. *Optional* `kind`: see 12.1.
 
 ```json
 { "type": "challenge", "protocol": 1, "pcId": "pc_ffeeddccbbaa9988", "pcName": "Workshop PC", "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8", "codeSalt": "oKGio6SlpqeoqaqrrK2urw" }
@@ -717,13 +720,13 @@ Each WebSocket message is one JSON object with a `type`.
 { "type": "auth", "proof": "<43 characters of base64url>" }
 ```
 
-**4. `welcome`** (PC → headset). `proof` is `pcProof`. `addresses` holds 1 to 4 local IPv4 addresses, best first.
+**4. `welcome`** (PC → headset). `proof` is `pcProof`. `addresses` holds 1 to 4 local IPv4 addresses, best first. *Optional* `docKinds`: see 12.2.
 
 ```json
 { "type": "welcome", "proof": "<43 characters of base64url>", "addresses": ["192.168.1.20", "10.0.0.5"], "port": 47800, "appVersion": "0.1.0" }
 ```
 
-**5. `ping`** (headset → PC). `sentMs` is the headset's own clock.
+**5. `ping`** (headset → PC). `sentMs` is the headset's own clock. *Optional* `linkMs`: see 12.3.
 
 ```json
 { "type": "ping", "sentMs": 1798675199500 }
@@ -786,17 +789,37 @@ Each WebSocket message is one JSON object with a `type`.
 { "type": "error", "code": "bad-proof", "message": "The proof was wrong.", "attemptsLeft": 2 }
 ```
 
-After the handshake an unknown `type` is ignored. A known type with a missing or wrong field outside a document body is `bad-message`.
+**15. `sensors.sub`** (headset → phone). Phone links only; see 12.5.
+
+```json
+{ "type": "sensors.sub", "groups": ["location", "heading", "steps", "battery", "signal"], "locationRate": "live" }
+```
+
+**16. `sensors.data`** (phone → headset). Phone links only; see 12.5.
+
+```json
+{ "type": "sensors.data", "v": 1, "atMs": 1798675200000, "location": { "lat": 53.79648, "lon": -1.54785, "accuracyM": 4.5, "altitudeM": 63.2, "speedMps": 1.4, "courseDeg": 271.5, "fixMs": 1798675199600 }, "heading": { "magneticDeg": 268.25, "trueDeg": 267.5, "accuracy": "high" }, "steps": { "today": 4210, "sinceMs": 1798639200000 }, "battery": { "percent": 81, "charging": false }, "signal": { "network": "cell", "generation": "5g", "bars": 3 } }
+```
+
+**17. `sensors.align`** (phone → headset). Phone links only; see 12.5.
+
+```json
+{ "type": "sensors.align", "atMs": 1798675200000 }
+```
+
+After the handshake an unknown `type` is ignored. A known type with a missing or wrong field outside a document body is `bad-message`. The exception: an invalid sensor message is dropped and the link stays open (12.5).
 
 ## 10. Known weaknesses
 
 Accepted for the MVP. The user documentation should say the first three.
 
-- **Traffic is not encrypted, and messages after the handshake are not signed.** Anyone who can read the network sees notes, pictures and the describer key, and with that key can use the PC's AI provider until the pairing is removed. Anyone who can alter traffic can alter documents. The signed handshake keeps strangers from connecting; it does not protect against someone in the middle.
+- **Traffic is not encrypted, and messages after the handshake are not signed.** Anyone who can read the network sees notes, pictures and the describer key, and with that key can use the PC's AI provider until the pairing is removed. The phone's location also crosses the network unencrypted. Anyone who can alter traffic can alter documents. The signed handshake keeps strangers from connecting; it does not protect against someone in the middle.
 - **The typed code is weaker than the QR code.** It holds 40 bits, against 128. The long-term secret is derived from it (4.3, 4.4), and the only other inputs are nonces and a salt that travel in the clear. Someone who records the pairing can therefore try codes offline, with no limit on time or attempts, and on success knows the device secret. PBKDF2 makes each guess cost 100000 iterations, which makes this expensive but not impossible. The three attempts and five minutes stop only guessing against the PC itself. A false PC at a mistyped address gets the same chance.
 - **A QR code that is photographed while valid** lets someone pair first. A photo together with a recording of the pairing reveals the device secret, also later.
 - Newest edit wins for a whole document: two edits to one note list made apart keep only the later.
 - A device with a wrong clock distorts which edit counts as newest until its offset is measured.
+- **Two servers with clocks far apart can undo an edit.** When the PC's and the phone's clocks differ by more than the 10-minute future limit, pairing the second server makes the headset lower the revisions that look too far ahead (6.5). If the wearer then edits such a document while the other server is away, that server may on its return restamp its older copy above the edit, and the older copy wins on all three devices. This is accepted for this version; it needs clocks more than 10 minutes apart. The intended fix is for the headset to remember the replaced revision and restamp its own later edit above it.
+- **The headset names itself before the server has proved itself.** Every `hello`, also on `resume` to a remembered address or the gateway, carries the headset's `deviceId`, device model and app version, so whatever answers there learns them. The `deviceId` is stable and required, so it can identify this headset across networks.
 
 ## 11. Clarifications
 
@@ -815,3 +838,97 @@ Settled while the first implementations were written. Both languages follow them
 - **A body that cannot be read** (nested too deeply to walk, for example) is rejected as `invalid`, never thrown.
 - **The reject code for an id that does not parse is `unknown-kind`**, as in 7.5. "Invalid" above describes the outcome, not the code.
 - **Timer refusals** (already running, not running) are reported to the caller as refused edits; nothing is sent.
+
+## 12. A phone as the second server
+
+A phone may take the PC's role on a link of its own. The headset then holds up to two links, one to a PC and one to a phone, each optional and each with its own pairing, connection, `seq`, acknowledgements and reconnect delays. **Every rule this document gives for the PC holds for the phone too, except where this section says otherwise.** "Server" means either. The field names `pcId`, `pcName` and `pcMs` stay and mean the server's; the proof role stays `pc`.
+
+A PC and a headset built before this section keep working with each other. Before a phone is paired, the headset app and the PC app must both be updated: an older PC refuses documents whose revision names a `ph_` device.
+
+### 12.1 Peer kind and pairing
+
+- A phone's device id is `ph_` and 16 lowercase hex digits. The `d` of a revision may be `hs_`, `pc_` or `ph_`; ties break by code unit as before, so `hs_` < `pc_` < `ph_`.
+- `challenge` has an *optional* `kind`: `"pc"` (meant when absent) or `"phone"`. `kind: "phone"` requires a `ph_` id in `pcId`; `"pc"` or absent requires a `pc_` id. Anything else is `bad-message`. A phone always sends it.
+- The QR payload has an *optional* `k`, written after `i`. Its only value is `phone`; any other value, `pc` and empty included, makes the payload `invalid`. With `k=phone`, `i` must be a `ph_` id; without `k`, a `pc_` id. The 130-character limit holds, which leaves a phone 14 encoded characters for `n` with two addresses of full length.
+- A phone draws the code as large as its screen allows, with error correction M, black on white and a quiet zone of 4 modules, and asks the wearer to hold it about 25 cm from the headset. The 12 cm rule of 3.2 is for the desktop.
+- The addresses in the QR code and in `welcome` come from the phone's hotspot or Wi-Fi interface, never from a mobile-data interface.
+- Until a phone has completed its first sync with a headset (`sync.done` sent both ways), its own edits are stamped `Next(previous, 0, id)`, so `t` = 1, 2 and so on: they beat untouched content (6.3) and lose to any real edit. It keeps its tombstones until then, and remembers that it has synced across restarts and after forgetting the pairing. A document whose headset version the phone refused (before the first sync, or over content the phone never edited) goes on being stamped this way until the phone takes a version of that id. A tombstone stamped this way has no age: the 90-day expiry of 6.4 does not apply to it.
+- The headset keeps one pairing per kind. Pairing a phone never replaces the PC, nor the reverse. A phone is paired with one headset.
+- Pairing a phone does not touch the scan server settings (step 2 of 3.4), and neither does forgetting one. A phone answers 404 on every HTTP route but `/link`.
+- The phone's address changes between networks. For a phone the headset keeps the last 8 addresses, most recently working first, and merges `welcome.addresses` into them instead of replacing them. When all fail it tries the gateway of its own Wi-Fi network, which on a hotspot is the phone, if that address passes the rule of section 2. The handshake proves whether it is the paired phone.
+- The phone's address is not stable, so a refusal at a remembered address or the gateway that arrives before the server has proved itself, `unknown-device` included, does not stop the headset retrying (unlike 3.5 and 4.5); it waits the reconnect delays and tries again, and reports that the phone could not be reached if a remembered address was merely unreachable. A gateway that does not answer does not count: when every remembered address answered with a refusal, the headset reports the refusal. A pairing attempt still ends at the first refusal.
+
+### 12.2 Served kinds
+
+`welcome` has an *optional* `docKinds`: the document kinds the server holds, as a list of text. Absent means all. Unknown and repeated entries are ignored. A phone sends `["profile","notes","timer","weather","prefs"]` (`phoneDocumentKinds`).
+
+- The headset leaves every other kind out of its manifest on that link, never sends one, and ignores one in the server's manifest.
+- A document or tombstone of a kind the link does not serve is rejected with `unknown-kind`, by either side, before its body is looked at. The link stays open.
+- A server that does not serve `scan` never sends `pictures.want`, and is never asked for or sent a picture.
+
+### 12.3 One link time
+
+Link time is the clock of the **authority**: the PC while a PC is paired and `offsetMs` has been measured on its link, connected or not; otherwise the phone. The headset keeps **one** stored `offsetMs`, and only measurements on the authority's link change it (7.2). It measures the other link too, but does not use the result while that peer is not the authority.
+
+- `ping` has an *optional* `linkMs`: the headset's `linkNow` at the moment of `sentMs`. The headset sends it on **every ping to the phone while a PC is paired and `offsetMs` has been measured on the PC's link**, and otherwise leaves it out. It never sends it to a PC, which ignores it.
+- `pong.pcMs` is always the server's own unadjusted clock.
+- The phone keeps `linkOffsetMs`, 0 at first, and on each ping, before it answers:
+  - without `linkMs`: `linkOffsetMs = 0`;
+  - with it: `sample = linkMs − own clock`. It adopts the sample if this is the first ping of the connection or the ping before had no `linkMs`; otherwise only if it differs from `linkOffsetMs` by more than `clockOffsetDeadbandMs`.
+- The phone uses `own clock + linkOffsetMs` for revisions, the future-skew check, tombstone ages and timer times. It stores `linkOffsetMs` and keeps using it while not connected. A new pairing starts at 0.
+- Timer times on the wire are always in link time.
+- When the authority changes (a PC is first measured, forgotten or replaced by another), the headset takes its offset from the new authority's link as soon as it has samples there, at once if that link is up. If the offset moves by more than 1 s, the timer rule of 6.2 applies.
+- A phone whose link time moves by more than 1 s before the manifests are exchanged adds the difference to `anchorUtcMs` and, if not 0, `alertDueUtcMs` of a running or alerting timer that it made and the headset's manifest does not hold at that revision or later, with `previous.t + 1`. Every other timer is the headset's to restamp.
+
+### 12.4 Forwarding
+
+Servers never talk to each other; the headset carries documents between them.
+
+- When the headset **applies** a document or tombstone from one server, it sends the same one, **with its revision unchanged**, to the other server if that link is up, has sent its manifest, and serves the kind. Documents applied from one message are forwarded together. A document that was ignored or rejected is not forwarded.
+- Where the headset made a new revision in answer (5.4, 5.6, 6.4), it sends that new revision to **both** servers in place of the original.
+- The headset's own edits go to both servers with one revision.
+- It never forwards back to the server a document came from. That server ignores an equal revision anyway (7.4), so nothing can loop.
+- A server that is away catches up from its next manifest.
+- For the timer, the phone is a server like the PC (section 8): while the headset is connected, only the headset writes automatic changes.
+
+### 12.5 Sensor messages
+
+Three messages, valid only after `welcome` and only on a link whose server said `kind: "phone"`. On any other link they are ignored. They have no `seq` and no reply, are never stored or forwarded, and their content is **never logged**. They count as received traffic for the 45 s rule.
+
+An invalid one is **dropped whole, and the link stays open**; this is the exception to the `bad-message` rule of section 9. What went before stays in force. Unknown fields and unknown groups are ignored, and null is absent.
+
+**`sensors.sub`** (headset → phone) says which groups the headset wants. It replaces the subscription before it; an empty list stops the feed. Repeated names count once. A new connection starts with no subscription, so the headset sends it again. The phone runs only the sensors of wanted groups (the step counter excepted, see below).
+
+*Optional* `locationRate`: `"live"` (meant when absent), a fix about every second, or `"slow"`, a low-power rate that is enough for weather. At that rate the phone takes a fix about every `slowLocationIntervalMs` (5 minutes), by time and with no distance filter, so that a phone at rest still sends fresh ones. It matters only when `location` is wanted. The headset asks for `"slow"` only when nothing on the HUD needs `"live"`.
+
+**`sensors.data`** (phone → headset) is sent only while the subscription is not empty, at most once every `sensorIntervalMs`. `v` (`sensorDataVersion`) and `atMs`, the phone's own clock, are required. Every group, and every field in a group, is optional.
+
+- A group that is present replaces the whole group held before; a field missing from it is unknown. An empty group says that all of it is unknown, for example after a permission was withdrawn.
+- A group that is absent changes nothing. The headset treats a group as unknown when it has not arrived for `sensorStaleAfterMs` by the headset's own clock. The time counts from when the message was received, not from when it was processed.
+- So the phone repeats the latest reading of every wanted group in each message, sent every `sensorIntervalMs`, also when nothing changed. The exception: when only `location` is wanted, at the `"slow"` rate, it may send only on a new fix. The weather's use of a fix does not follow the staleness rule.
+- The headset does not show a position as current when its fix is more than three times `slowLocationIntervalMs` old. A position repeated without `fixMs` keeps the time it first arrived.
+- The phone leaves out a value it does not have, one that is not finite, and one outside the range below; it never cuts one to fit. It rounds integer fields.
+- `lat` and `lon` come together: one without the other is invalid.
+- The phone may repeat an old position, and `fixMs` says how old: the age is `atMs − fixMs`. It leaves out `speedMps` and `courseDeg` when the fix is older than `sensorMotionMaxAgeMs`.
+
+| Group | Field | Type and range | Meaning |
+| --- | --- | --- | --- |
+| `location` | `lat`, `lon` | number, −90 to 90 and −180 to 180 | Degrees |
+| | `accuracyM` | number, 0 to 100000 | Radius of the position's error |
+| | `altitudeM` | number, −1000 to 20000 | Metres above sea level |
+| | `speedMps` | number, 0 to 500 | |
+| | `courseDeg` | number, 0 to 360 | Direction of travel from true north |
+| | `fixMs` | integer, at least 0 | Phone clock at the fix |
+| `heading` | `magneticDeg`, `trueDeg` | number, 0 to 360 | Where the top edge of the phone points; 360 is 0 |
+| | `accuracy` | `"low"`, `"medium"`, `"high"` | |
+| `steps` | `today` | integer, 0 to 1000000 | Steps counted today while sharing was on |
+| | `sinceMs` | integer, at least 0 | Phone clock when today's count began |
+| `battery` | `percent` | integer, 0 to 100 | |
+| | `charging` | boolean | |
+| `signal` | `network` | `"none"`, `"wifi"`, `"cell"` | What carries the phone's internet |
+| | `generation` | `"2g"`, `"3g"`, `"4g"`, `"5g"` | Sent only with `"cell"`; ignored otherwise |
+| | `bars` | integer, 0 to 4 | |
+
+The step counter counts only while registered, so it may stay registered while the phone is sharing, whatever the subscription.
+
+**`sensors.align`** (phone → headset) is sent once when the wearer presses Align on the phone. `atMs` is the phone's clock. The phone does not repeat it, nor send it later if the link is down. If the subscription is not empty, the phone first sends a `sensors.data` carrying `heading`, wanted or not, waiting up to 1.5 s for a reading, and then sends `sensors.align`. With an empty subscription it sends only `sensors.align`, and no `sensors.data`. The headset acts only if "Use phone north" is on and it holds a `heading` with a bearing that arrived within `sensorStaleAfterMs`; it tells the wearer the result either way.

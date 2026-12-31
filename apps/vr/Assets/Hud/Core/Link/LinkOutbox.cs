@@ -5,8 +5,8 @@ using Newtonsoft.Json.Linq;
 namespace Hud.Core
 {
     /// <summary>
-    /// The documents waiting to go to the PC on one link: size limits, numbering, acknowledgements and
-    /// what the PC refused (protocol 7.3 to 7.5). Bodies are made when they are sent, a few at a time,
+    /// The documents waiting to go to a peer on one link: size limits, numbering, acknowledgements and
+    /// what the peer refused (protocol 7.3 to 7.5). Bodies are made when they are sent, a few at a time,
     /// so that a first sync does not hold up a frame.
     /// </summary>
     public sealed class LinkOutbox
@@ -16,15 +16,18 @@ namespace Hud.Core
 
         readonly Func<LinkMessage, bool> send;
         readonly Action<string> log;
+        readonly string peerName;
         readonly List<List<string>> groups = new List<List<string>>();
         readonly Dictionary<int, long> unacknowledged = new Dictionary<int, long>();    // seq, sent at
         readonly Dictionary<string, Revision> refused = new Dictionary<string, Revision>(StringComparer.OrdinalIgnoreCase);
         int seq;
 
-        public LinkOutbox(Func<LinkMessage, bool> send, Action<string> log)
+        /// <param name="peerName">What the log calls the other side.</param>
+        public LinkOutbox(Func<LinkMessage, bool> send, Action<string> log, string peerName = "PC")
         {
             this.send = send;
             this.log = log;
+            this.peerName = peerName;
         }
 
         /// <summary>Nothing is waiting to be sent.</summary>
@@ -47,6 +50,14 @@ namespace Hud.Core
         public void AddEach(IEnumerable<string> ids)
         {
             foreach (string id in ids) groups.Add(new List<string> { id });
+        }
+
+        /// <summary>Forgets that these documents wait to be sent. What went out stays unacknowledged.</summary>
+        public void Remove(List<string> ids)
+        {
+            var gone = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+            foreach (List<string> group in groups) group.RemoveAll(gone.Contains);
+            groups.RemoveAll(group => group.Count == 0);
         }
 
         /// <summary>Sends one message, if anything is waiting.</summary>
@@ -149,7 +160,7 @@ namespace Hud.Core
             {
                 if (!DocumentIds.IsValid(doc.Id)) continue;
                 refused[doc.Id] = doc.Rev;
-                log("The PC refused " + doc.Id + " (" + KnownCode(doc.Code) + ")");
+                log("The " + peerName + " refused " + doc.Id + " (" + KnownCode(doc.Code) + ")");
             }
         }
 
@@ -169,7 +180,7 @@ namespace Hud.Core
             }
         }
 
-        /// <summary>True when the PC has left a message unacknowledged for too long.</summary>
+        /// <summary>True when the peer has left a message unacknowledged for too long.</summary>
         public bool IsOverdue(long nowMs)
         {
             foreach (var pair in unacknowledged)

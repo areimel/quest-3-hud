@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:phone-link": "vitest run --config vitest.phone-link.config.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.129",

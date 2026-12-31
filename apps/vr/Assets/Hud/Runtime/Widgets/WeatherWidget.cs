@@ -51,7 +51,7 @@ namespace Hud
             details = null;
             rule = null;
             shownMinute = -1;
-            builtLocation = State.Weather.HasLocation;
+            builtLocation = service.Settings.HasLocation;
             builtReport = service.Report != null;
             builtSearch = service.SearchVersion;
 
@@ -240,7 +240,7 @@ namespace Hud
 
         public override void Tick(HudTime now)
         {
-            if (builtSearch != service.SearchVersion || builtLocation != State.Weather.HasLocation
+            if (builtSearch != service.SearchVersion || builtLocation != service.Settings.HasLocation
                 || builtReport != (service.Report != null)) Rebuild();
             else Refresh(now);
         }
@@ -253,12 +253,12 @@ namespace Hud
             long fetched = report != null ? report.FetchedUtcMs : 0L;
             long minute = now.UtcMs / 60000;    // covers the age text and hours passing
             if (minute == shownMinute && fetched == shownFetched && service.LastError == shownError
-                && service.IsFetching == shownFetching && State.Weather.PlaceName == shownPlace) return;
+                && service.IsFetching == shownFetching && service.Settings.PlaceName == shownPlace) return;
             shownMinute = minute;
             shownFetched = fetched;
             shownError = service.LastError;
             shownFetching = service.IsFetching;
-            shownPlace = State.Weather.PlaceName;
+            shownPlace = service.Settings.PlaceName;
 
             if (report == null)
             {

@@ -28,6 +28,19 @@ describe("contract lists written in TypeScript", () => {
     expect(c.REJECT_CODES).toEqual(raw.protocol.rejectCodes);
   });
 
+  it("match the lists of the phone link", () => {
+    expect(c.PEER_KINDS).toEqual(raw.protocol.peerKinds);
+    expect(c.PHONE_DOCUMENT_KINDS).toEqual(raw.protocol.phoneDocumentKinds);
+    expect(c.SENSOR_GROUPS).toEqual(raw.protocol.sensorGroups);
+    expect(c.SENSOR_GROUPS).toEqual(Object.keys(c.sensorFields));
+    expect(c.LOCATION_RATES).toEqual(raw.protocol.locationRates);
+    expect(c.COMPASS_ACCURACIES).toEqual(raw.sensorFields.heading.accuracy.values);
+    expect(c.PHONE_NETWORKS).toEqual(raw.sensorFields.signal.network.values);
+    expect(c.PHONE_GENERATIONS).toEqual(raw.sensorFields.signal.generation.values);
+    expect(c.phoneOps).toEqual(raw.phoneOps);
+    for (const kind of c.PHONE_DOCUMENT_KINDS) expect(c.DOCUMENT_KINDS).toContain(kind);
+  });
+
   it("match the ids of widgets, sections, themes, profiles and modes", () => {
     expect(c.WIDGET_IDS).toEqual(raw.widgets.map((widget) => widget.id));
     expect(c.SECTION_IDS).toEqual(raw.layout.sections.map((section) => section.id));
