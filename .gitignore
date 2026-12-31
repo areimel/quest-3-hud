@@ -61,3 +61,6 @@ dist-renderer/
 release/
 playwright-report/
 *.tsbuildinfo
+
+# Claude Code worktrees
+/.claude/worktrees/
