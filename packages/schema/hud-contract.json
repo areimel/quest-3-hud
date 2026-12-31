@@ -1,5 +1,5 @@
 {
-  "description": "Values shared by the headset (C#) and the PC (TypeScript). A Vitest test and a C# EditMode test each assert that their code matches this file. Existing values were copied from apps/vr/Assets/Hud; entries under 'addedByLink' are new with the link work. Prose is in docs/companion/protocol.md.",
+  "description": "Values shared by the headset (C#) and the PC (TypeScript). A Vitest test and a C# EditMode test each assert that their code matches this file. Existing values were copied from apps/vr/Assets/Hud; entries under 'addedByLink' are new with the link work. Prose is in docs/companion/protocol.md. The Android app (Kotlin) reads this file too.",
   "protocol": {
     "version": 1,
     "minVersion": 1,
@@ -9,7 +9,7 @@
     "pairUriScheme": "q3hud",
     "pairUriMaxLength": 130,
     "qrMinPrintedSizeCm": 12,
-    "deviceIdPattern": "^(hs|pc)_[0-9a-f]{16}$",
+    "deviceIdPattern": "^(hs|pc|ph)_[0-9a-f]{16}$",
     "documentIdPattern": "^(?:(?:profile|notes|scan)/[A-Za-z0-9_-]{1,64}|timer|weather|prefs)$",
     "documentKinds": ["profile", "notes", "timer", "weather", "prefs", "scan"],
     "nonceBytes": 32,
@@ -50,7 +50,8 @@
     "reconnectDelaysMs": [1000, 2000, 5000, 10000, 30000],
     "messageTypes": [
       "hello", "challenge", "auth", "welcome", "ping", "pong", "sync.manifest", "sync.docs",
-      "sync.done", "sync.reject", "sync.ack", "pictures.want", "unpair", "error"
+      "sync.done", "sync.reject", "sync.ack", "pictures.want", "unpair", "error",
+      "sensors.sub", "sensors.data", "sensors.align"
     ],
     "handshakeModes": ["pair-qr", "pair-code", "resume"],
     "errorCodes": [
@@ -68,8 +69,53 @@
       "unpaired": 4410,
       "tooLarge": 4413,
       "internal": 4500
+    },
+    "peerKinds": ["pc", "phone"],
+    "phoneDocumentKinds": ["profile", "notes", "timer", "weather", "prefs"],
+    "sensorDataVersion": 1,
+    "sensorGroups": ["location", "heading", "steps", "battery", "signal"],
+    "locationRates": ["live", "slow"],
+    "sensorIntervalMs": 1000,
+    "sensorStaleAfterMs": 5000,
+    "sensorMotionMaxAgeMs": 10000,
+    "slowLocationIntervalMs": 60000,
+    "slowLocationDistanceM": 200
+  },
+  "sensorFields": {
+    "location": {
+      "lat": { "type": "number", "min": -90, "max": 90 },
+      "lon": { "type": "number", "min": -180, "max": 180 },
+      "accuracyM": { "type": "number", "min": 0, "max": 100000 },
+      "altitudeM": { "type": "number", "min": -1000, "max": 20000 },
+      "speedMps": { "type": "number", "min": 0, "max": 500 },
+      "courseDeg": { "type": "number", "min": 0, "max": 360 },
+      "fixMs": { "type": "integer", "min": 0 }
+    },
+    "heading": {
+      "magneticDeg": { "type": "number", "min": 0, "max": 360 },
+      "trueDeg": { "type": "number", "min": 0, "max": 360 },
+      "accuracy": { "type": "enum", "values": ["low", "medium", "high"] }
+    },
+    "steps": {
+      "today": { "type": "integer", "min": 0, "max": 1000000 },
+      "sinceMs": { "type": "integer", "min": 0 }
+    },
+    "battery": {
+      "percent": { "type": "integer", "min": 0, "max": 100 },
+      "charging": { "type": "boolean" }
+    },
+    "signal": {
+      "network": { "type": "enum", "values": ["none", "wifi", "cell"] },
+      "generation": { "type": "enum", "values": ["2g", "3g", "4g", "5g"] },
+      "bars": { "type": "integer", "min": 0, "max": 4 }
     }
   },
+  "phoneOps": [
+    "profiles.list", "profiles.activate", "prefs.get", "prefs.set", "weather.get", "weather.searchPlaces",
+    "weather.setPlace", "weather.clearPlace", "weather.setUnit", "notes.lists", "notes.get", "notes.addLine",
+    "notes.setLine", "notes.toggleLine", "notes.removeLine", "notes.clearDone", "timer.get", "timer.start",
+    "timer.pause", "timer.reset", "timer.acknowledge", "timer.setMode", "timer.setCountdown"
+  ],
   "enums": {
     "TimerMode": ["Countdown", "Stopwatch", "Pomodoro"],
     "PomodoroPhase": ["Work", "Break"],
@@ -170,6 +216,21 @@
           "meaning": "The readings shown. Where the section is too small for all of them, the last ones are left out."
         }
       }
+    },
+    {
+      "id": "location", "name": "Location", "forms": ["Corner", "Strip"],
+      "minSizes": { "Corner": { "width": 220, "height": 116 }, "Strip": { "width": 320, "height": 76 } },
+      "options": {}
+    },
+    {
+      "id": "motion", "name": "Motion", "forms": ["Corner", "Strip"],
+      "minSizes": { "Corner": { "width": 200, "height": 100 }, "Strip": { "width": 300, "height": 100 } },
+      "options": {}
+    },
+    {
+      "id": "phone", "name": "Phone", "forms": ["Corner", "Strip"],
+      "minSizes": { "Corner": { "width": 200, "height": 100 }, "Strip": { "width": 300, "height": 84 } },
+      "options": {}
     }
   ],
   "widgetFit": {

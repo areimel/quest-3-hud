@@ -1,5 +1,5 @@
 {
-  "description": "Handshake vectors for docs/companion/protocol.md sections 2 to 4. Values equal to TO_BE_COMPUTED are filled in by the TypeScript implementation; the C# tests then assert the same values. Do not change an input after that.",
+  "description": "Handshake vectors for docs/companion/protocol.md sections 2 to 4. Values equal to TO_BE_COMPUTED are filled in by the TypeScript implementation; the C# tests then assert the same values. Do not change an input after that. 'phonePairingUris' and 'phoneMessages' are the phone cases of section 12; 'handshakes' also holds one.",
   "notation": {
     "LP": "LP(x) = uint16 big-endian byte length of x, then the bytes of x. Strings are UTF-8; integers are first written as ASCII decimal.",
     "HMAC": "HMAC(key, message) = HMAC-SHA256, 32 bytes.",
@@ -234,6 +234,41 @@
         "deviceSecretHex": "abababababababababababababababababababababababababababababababab",
         "describerKey": "q3h_vtWQpuGkmCSdXXTlvfyVU9bWi2c8_s_KEMWX-AK20A4",
         "httpKeyHex": "55eb5ffe7b8643fdc3c93ef3fc5ea2b550a306b43d5ad9cf58a2f1d4cc107ff9"
+      }
+    },
+    {
+      "name": "pair with a phone by typed code",
+      "input": {
+        "mode": "pair-code",
+        "protocolMin": 1,
+        "protocolMax": 1,
+        "protocol": 1,
+        "deviceId": "hs_0011223344556677",
+        "pcId": "ph_8899aabbccddeeff",
+        "code": "7K3M9QXT",
+        "codeSalt": {
+          "hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+          "base64url": "oKGio6SlpqeoqaqrrK2urw"
+        },
+        "pbkdf2Iterations": 100000,
+        "headsetNonce": {
+          "hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+          "base64url": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+        },
+        "pcNonce": {
+          "hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+          "base64url": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"
+        }
+      },
+      "expected": {
+        "transcriptHex": "000c71336875642d6c696e6b2f310001310001310001310009706169722d636f6465001368735f30303131323233333434353536363737001370685f383839396161626263636464656566660020202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0020404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f0010a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "ikmHex": "14a3a35301c64b2629dafbd84f9a7324c0ee7c118fe343224275dcba526c7173",
+        "proofKeyHex": "38e07f881a62fbe64d0a34c841dbaf6ea9d13202cbd60205f695adde8e297a87",
+        "headsetProof": "rz62mG_SiNKe-GViUFI7a2or8zmWgSFnS4SV_P7I7V4",
+        "pcProof": "Y1a4D9v5q6TTwBDQqB-qYInq95N-mrZsyvvF-T_080U",
+        "deviceSecretHex": "d273c6071b22fbbf6116bd54b64a226476148730d85c1a30ba8294b00c0dd221",
+        "describerKey": "q3h_Qr4XyuLAw9xrm52J44UrLu_yKK_usg6ePYaYF-FqoQI",
+        "httpKeyHex": "464aa4edeaec7079ee839a5ae77a70bcc0c9012de7eb142c5bb84b771047e3ea"
       }
     }
   ],
@@ -524,6 +559,354 @@
         "ok": false,
         "reason": "invalid"
       }
+    }
+  ],
+  "phonePairingUris": [
+    {
+      "name": "a phone",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=ph_8899aabbccddeeff&k=phone&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "kind": "phone",
+          "addresses": [
+            "192.168.43.1"
+          ],
+          "port": 47800,
+          "pcId": "ph_8899aabbccddeeff",
+          "pcName": "Pixel 9",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "the longest allowed, 130 characters",
+      "uri": "q3hud://pair?v=1&a=192.168.100.200,192.168.200.100&p=65535&i=ph_8899aabbccddeeff&k=phone&n=NNNNNNNNNNNNNN&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "kind": "phone",
+          "addresses": [
+            "192.168.100.200",
+            "192.168.200.100"
+          ],
+          "port": 65535,
+          "pcId": "ph_8899aabbccddeeff",
+          "pcName": "NNNNNNNNNNNNNN",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "k before i and no name",
+      "uri": "q3hud://pair?k=phone&s=AAECAwQFBgcICQoLDA0ODw&i=ph_8899aabbccddeeff&p=47800&a=192.168.43.1&v=1",
+      "expected": {
+        "ok": true,
+        "value": {
+          "version": 1,
+          "kind": "phone",
+          "addresses": [
+            "192.168.43.1"
+          ],
+          "port": 47800,
+          "pcId": "ph_8899aabbccddeeff",
+          "pcName": "",
+          "secretHex": "000102030405060708090a0b0c0d0e0f"
+        }
+      }
+    },
+    {
+      "name": "a phone id without k",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=ph_8899aabbccddeeff&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "a PC id with k=phone",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=pc_ffeeddccbbaa9988&k=phone&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "an unknown k",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=ph_8899aabbccddeeff&k=tablet&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "k=pc is never written",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=pc_ffeeddccbbaa9988&k=pc&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "k is case-sensitive",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=ph_8899aabbccddeeff&k=Phone&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "an empty k",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=ph_8899aabbccddeeff&k=&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    },
+    {
+      "name": "a repeated k",
+      "uri": "q3hud://pair?v=1&a=192.168.43.1&p=47800&i=ph_8899aabbccddeeff&k=phone&n=Pixel%209&s=AAECAwQFBgcICQoLDA0ODw&k=phone",
+      "expected": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    }
+  ],
+  "phoneMessages": [
+    {
+      "name": "challenge from a phone",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "ph_8899aabbccddeeff",
+        "kind": "phone"
+      },
+      "ok": true
+    },
+    {
+      "name": "challenge from a PC that names its kind",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "kind": "pc"
+      },
+      "ok": true
+    },
+    {
+      "name": "challenge from a PC without kind",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "pc_ffeeddccbbaa9988"
+      },
+      "ok": true
+    },
+    {
+      "name": "challenge with kind null, read as absent",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "kind": null
+      },
+      "ok": true
+    },
+    {
+      "name": "phone id without kind",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "ph_8899aabbccddeeff"
+      },
+      "ok": false
+    },
+    {
+      "name": "phone id with kind pc",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "ph_8899aabbccddeeff",
+        "kind": "pc"
+      },
+      "ok": false
+    },
+    {
+      "name": "PC id with kind phone",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "pc_ffeeddccbbaa9988",
+        "kind": "phone"
+      },
+      "ok": false
+    },
+    {
+      "name": "an unknown kind",
+      "message": {
+        "type": "challenge",
+        "protocol": 1,
+        "pcName": "Pixel 9",
+        "nonce": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+        "pcId": "ph_8899aabbccddeeff",
+        "kind": "tablet"
+      },
+      "ok": false
+    },
+    {
+      "name": "welcome with the kinds of a phone",
+      "message": {
+        "type": "welcome",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "addresses": [
+          "192.168.43.1"
+        ],
+        "port": 47800,
+        "appVersion": "0.1.0",
+        "docKinds": [
+          "profile",
+          "notes",
+          "timer",
+          "weather",
+          "prefs"
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "welcome without docKinds",
+      "message": {
+        "type": "welcome",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "addresses": [
+          "192.168.43.1"
+        ],
+        "port": 47800,
+        "appVersion": "0.1.0"
+      },
+      "ok": true
+    },
+    {
+      "name": "welcome with a kind this version does not know",
+      "message": {
+        "type": "welcome",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "addresses": [
+          "192.168.43.1"
+        ],
+        "port": 47800,
+        "appVersion": "0.1.0",
+        "docKinds": [
+          "notes",
+          "calendar"
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "welcome with an empty list",
+      "message": {
+        "type": "welcome",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "addresses": [
+          "192.168.43.1"
+        ],
+        "port": 47800,
+        "appVersion": "0.1.0",
+        "docKinds": []
+      },
+      "ok": true
+    },
+    {
+      "name": "docKinds is not a list",
+      "message": {
+        "type": "welcome",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "addresses": [
+          "192.168.43.1"
+        ],
+        "port": 47800,
+        "appVersion": "0.1.0",
+        "docKinds": "notes"
+      },
+      "ok": false
+    },
+    {
+      "name": "docKinds holds a number",
+      "message": {
+        "type": "welcome",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "addresses": [
+          "192.168.43.1"
+        ],
+        "port": 47800,
+        "appVersion": "0.1.0",
+        "docKinds": [
+          "notes",
+          1
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "ping with link time",
+      "message": {
+        "type": "ping",
+        "sentMs": 1798675200000,
+        "linkMs": 1798675200500
+      },
+      "ok": true
+    },
+    {
+      "name": "ping without link time",
+      "message": {
+        "type": "ping",
+        "sentMs": 1798675200000
+      },
+      "ok": true
+    },
+    {
+      "name": "negative link time",
+      "message": {
+        "type": "ping",
+        "sentMs": 1798675200000,
+        "linkMs": -1
+      },
+      "ok": false
+    },
+    {
+      "name": "fractional link time",
+      "message": {
+        "type": "ping",
+        "sentMs": 1798675200000,
+        "linkMs": 1798675200000.5
+      },
+      "ok": false
+    },
+    {
+      "name": "link time as text",
+      "message": {
+        "type": "ping",
+        "sentMs": 1798675200000,
+        "linkMs": "1798675200000"
+      },
+      "ok": false
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Revision vectors for docs/companion/protocol.md section 6. 'winner' is 'incoming' (apply it and store its revision as received), 'local' (ignore the incoming document) or 'same' (nothing to do). null means the receiver has no entry for that id.",
+  "description": "Revision vectors for docs/companion/protocol.md section 6. 'winner' is 'incoming' (apply it and store its revision as received), 'local' (ignore the incoming document) or 'same' (nothing to do). null means the receiver has no entry for that id. 'phoneCompare', 'phoneNext', 'servedKinds' and 'phoneClock' are the phone cases of section 12.",
   "order": "Compare t as integers, then d by UTF-16 code unit (C# string.CompareOrdinal, JavaScript < and >). deleted never takes part.",
   "compare": [
     {
@@ -964,6 +964,321 @@
       "nowMs": 1798675200000,
       "device": "hs_0011223344556677",
       "expected": null
+    }
+  ],
+  "phoneCompare": [
+    {
+      "name": "nothing stored, a phone edit arrives",
+      "local": null,
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "same time, the phone id is greater than the PC id",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "same time, the phone id is greater than the headset id",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "hs_0011223344556677"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "same time, a PC edit does not replace a phone edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "local"
+    },
+    {
+      "name": "a newer PC edit beats a phone edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200001,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "winner": "incoming"
+    },
+    {
+      "name": "a forwarded document that comes back changes nothing",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": false
+      },
+      "winner": "same"
+    },
+    {
+      "name": "a newer phone tombstone beats a PC edit",
+      "local": {
+        "rev": {
+          "t": 1798675200000,
+          "d": "pc_ffeeddccbbaa9988"
+        },
+        "deleted": false
+      },
+      "incoming": {
+        "rev": {
+          "t": 1798675200005,
+          "d": "ph_8899aabbccddeeff"
+        },
+        "deleted": true
+      },
+      "winner": "incoming"
+    }
+  ],
+  "phoneNext": [
+    {
+      "name": "first edit on the phone",
+      "previous": null,
+      "nowMs": 1798675200000,
+      "device": "ph_8899aabbccddeeff",
+      "expected": {
+        "t": 1798675200000,
+        "d": "ph_8899aabbccddeeff"
+      }
+    },
+    {
+      "name": "phone edit after a PC edit in the same millisecond",
+      "previous": {
+        "t": 1798675200000,
+        "d": "pc_ffeeddccbbaa9988"
+      },
+      "nowMs": 1798675200000,
+      "device": "ph_8899aabbccddeeff",
+      "expected": {
+        "t": 1798675200001,
+        "d": "ph_8899aabbccddeeff"
+      }
+    },
+    {
+      "name": "PC edit after a phone edit slightly in the future",
+      "previous": {
+        "t": 1798675209000,
+        "d": "ph_8899aabbccddeeff"
+      },
+      "nowMs": 1798675200000,
+      "device": "pc_ffeeddccbbaa9988",
+      "expected": {
+        "t": 1798675209001,
+        "d": "pc_ffeeddccbbaa9988"
+      }
+    }
+  ],
+  "servedKinds": [
+    {
+      "name": "absent docKinds means every kind",
+      "docKinds": null,
+      "ids": [
+        "profile/desk",
+        "notes/bench",
+        "timer",
+        "weather",
+        "prefs",
+        "scan/a1"
+      ],
+      "served": [
+        "profile/desk",
+        "notes/bench",
+        "timer",
+        "weather",
+        "prefs",
+        "scan/a1"
+      ]
+    },
+    {
+      "name": "a phone is never told about scans",
+      "docKinds": [
+        "profile",
+        "notes",
+        "timer",
+        "weather",
+        "prefs"
+      ],
+      "ids": [
+        "profile/desk",
+        "notes/bench",
+        "timer",
+        "weather",
+        "prefs",
+        "scan/a1"
+      ],
+      "served": [
+        "profile/desk",
+        "notes/bench",
+        "timer",
+        "weather",
+        "prefs"
+      ]
+    },
+    {
+      "name": "unknown and repeated kinds are ignored",
+      "docKinds": [
+        "notes",
+        "calendar",
+        "notes"
+      ],
+      "ids": [
+        "notes/bench",
+        "timer",
+        "scan/a1"
+      ],
+      "served": [
+        "notes/bench"
+      ]
+    },
+    {
+      "name": "an empty list serves nothing",
+      "docKinds": [],
+      "ids": [
+        "timer",
+        "prefs"
+      ],
+      "served": []
+    }
+  ],
+  "phoneClock": [
+    {
+      "name": "no link time: the phone is the authority",
+      "pings": [
+        {
+          "nowMs": 1798675200000
+        },
+        {
+          "nowMs": 1798675215000
+        }
+      ],
+      "offsets": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "the first link time is adopted, however small",
+      "pings": [
+        {
+          "nowMs": 1798675200000,
+          "linkMs": 1798675200040
+        }
+      ],
+      "offsets": [
+        40
+      ]
+    },
+    {
+      "name": "exactly the deadband away is kept, one more is adopted",
+      "pings": [
+        {
+          "nowMs": 1798675200000,
+          "linkMs": 1798674900000
+        },
+        {
+          "nowMs": 1798675201000,
+          "linkMs": 1798674901100
+        },
+        {
+          "nowMs": 1798675202000,
+          "linkMs": 1798674902101
+        }
+      ],
+      "offsets": [
+        -300000,
+        -300000,
+        -299899
+      ]
+    },
+    {
+      "name": "the PC is forgotten: link time stops and the offset returns to 0",
+      "pings": [
+        {
+          "nowMs": 1798675200000,
+          "linkMs": 1798675205000
+        },
+        {
+          "nowMs": 1798675201000
+        }
+      ],
+      "offsets": [
+        5000,
+        0
+      ]
+    },
+    {
+      "name": "the PC is paired later: the first link time after a ping without one is adopted",
+      "pings": [
+        {
+          "nowMs": 1798675200000
+        },
+        {
+          "nowMs": 1798675201000,
+          "linkMs": 1798675201050
+        }
+      ],
+      "offsets": [
+        0,
+        50
+      ]
     }
   ]
 }
