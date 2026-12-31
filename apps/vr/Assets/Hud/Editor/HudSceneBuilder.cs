@@ -20,8 +20,19 @@ namespace Hud.Editor
         public const string ScenePath = "Assets/Scenes/Hud.unity";
         const string RigPrefab = "Assets/MRTemplateAssets/Prefabs/MR Interaction Setup.prefab";
 
-        /// <summary>Demo objects in the template rig that the HUD does not want.</summary>
-        static readonly string[] RemoveObjects = { "Goal Manager", "Object Spawner", "Contact Spawn Trigger" };
+        /// <summary>Objects in the template rig that the HUD does not want.</summary>
+        static readonly string[] RemoveObjects =
+        {
+            "Goal Manager", "Object Spawner", "Contact Spawn Trigger",
+            // Stick movement, turning and teleport: the sticks belong to the HUD's menus.
+            "Locomotion", "Teleport Interactor"
+        };
+
+        /// <summary>
+        /// The template's stick actions on each controller. Left set, tilting a stick forward starts
+        /// its teleport mode, which hides the pointer the HUD is pressed with.
+        /// </summary>
+        static readonly string[] ClearStickActions = { "m_TeleportMode", "m_TeleportModeCancel", "m_Turn", "m_SnapTurn", "m_Move" };
 
         /// <summary>Components to switch off: environment sensing the HUD does not use.</summary>
         static readonly string[] DisableComponents =
@@ -50,6 +61,19 @@ namespace Hud.Editor
 
             foreach (var behaviour in rig.GetComponentsInChildren<Behaviour>(true))
                 if (Array.IndexOf(DisableComponents, behaviour.GetType().Name) >= 0) behaviour.enabled = false;
+
+            foreach (var behaviour in rig.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (behaviour == null || behaviour.GetType().Name != "ControllerInputActionManager") continue;
+                var serialized = new SerializedObject(behaviour);
+                foreach (var name in ClearStickActions)
+                {
+                    var property = serialized.FindProperty(name);
+                    if (property == null) throw new InvalidOperationException("No " + name + " on the controller input manager");
+                    property.objectReferenceValue = null;
+                }
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             // Depth ray casts for Scan mode. It stays off until DepthLocator has the scene permission.
             var origin = rig.GetComponentInChildren<XROrigin>(true);

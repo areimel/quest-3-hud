@@ -10,6 +10,7 @@ namespace Hud
     {
         readonly HudEvents events;
         readonly InputAction editMode, nextProfile, recentre, nextMode, scan;
+        readonly InputAction leftStick, rightStick;
         readonly InputAction devBudget, devMark;     // null outside development builds
 
         public event Action EditModePressed;
@@ -24,6 +25,10 @@ namespace Hud
         /// <summary>Whether the scan trigger is down now.</summary>
         public bool ScanHeld { get { return scan.IsPressed(); } }
 
+        /// <summary>Where the left thumbstick is now, each axis from -1 to 1. The stick menus read these.</summary>
+        public Vector2 LeftStick { get { return leftStick.ReadValue<Vector2>(); } }
+        public Vector2 RightStick { get { return rightStick.ReadValue<Vector2>(); } }
+
         /// <param name="events">Told of each press; null tells nobody.</param>
         public HudInput(HudEvents events = null)
         {
@@ -34,6 +39,8 @@ namespace Hud
             recentre = Create("<XRController>{RightHand}/{Primary2DAxisClick}", "<Keyboard>/r", "recentre", () => RecentrePressed);
             nextMode = Create("<XRController>{LeftHand}/{SecondaryButton}", "<Keyboard>/m", "mode", () => NextModePressed);
             scan = Create("<XRController>{RightHand}/{TriggerButton}", "<Keyboard>/space");
+            leftStick = CreateStick("<XRController>{LeftHand}/{Primary2DAxis}");
+            rightStick = CreateStick("<XRController>{RightHand}/{Primary2DAxis}");
             if (Debug.isDebugBuild)
             {
                 devBudget = Create("<XRController>{LeftHand}/{PrimaryButton}", "<Keyboard>/b", "budget", () => DevBudgetPressed);
@@ -60,8 +67,19 @@ namespace Hud
             return action;
         }
 
+        /// <summary>A stick has no keyboard stand-in: scene tests feed the menus directly.</summary>
+        static InputAction CreateStick(string controllerPath)
+        {
+            var action = new InputAction(type: InputActionType.Value, expectedControlType: "Vector2");
+            action.AddBinding(controllerPath);
+            action.Enable();
+            return action;
+        }
+
         public void Dispose()
         {
+            leftStick.Dispose();
+            rightStick.Dispose();
             editMode.Dispose();
             nextProfile.Dispose();
             recentre.Dispose();

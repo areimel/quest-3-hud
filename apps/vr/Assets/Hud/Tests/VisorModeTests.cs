@@ -12,6 +12,9 @@ namespace Hud.Tests
         {
             Assert.That(VisorModeIds.Standard, Is.EqualTo("standard"));
             Assert.That(VisorModeIds.Scan, Is.EqualTo("scan"));
+            Assert.That(VisorModeIds.Highlight, Is.EqualTo("highlight"));
+            Assert.That(VisorModeIds.Thermal, Is.EqualTo("thermal"));
+            Assert.That(VisorModeIds.NightVision, Is.EqualTo("night-vision"));
         }
 
         [TestCase("standard", "scan")]

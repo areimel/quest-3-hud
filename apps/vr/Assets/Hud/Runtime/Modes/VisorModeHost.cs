@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
 
@@ -12,17 +13,27 @@ namespace Hud
     {
         readonly HudApp app;
         readonly IVisorMode[] modes;
-        readonly string[] ids;
+        readonly string[] ids, names;
         bool suspended;
 
         public IVisorMode Current { get; private set; }
+
+        /// <summary>The registered modes' ids, in the order they are cycled.</summary>
+        public IReadOnlyList<string> Ids { get { return ids; } }
+        /// <summary>Their names, in the same order.</summary>
+        public IReadOnlyList<string> Names { get { return names; } }
 
         public VisorModeHost(HudApp app)
         {
             this.app = app;
             modes = VisorModeRegistry.CreateAll();
             ids = new string[modes.Length];
-            for (int i = 0; i < modes.Length; i++) ids[i] = modes[i].Id;
+            names = new string[modes.Length];
+            for (int i = 0; i < modes.Length; i++)
+            {
+                ids[i] = modes[i].Id;
+                names[i] = modes[i].Name;
+            }
 
             Current = modes[0];
             Start();

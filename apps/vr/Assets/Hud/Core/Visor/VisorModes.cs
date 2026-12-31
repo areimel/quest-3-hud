@@ -7,6 +7,12 @@ namespace Hud.Core
     {
         public const string Standard = "standard";
         public const string Scan = "scan";
+        /// <summary>No mode with this id is registered yet.</summary>
+        public const string Highlight = "highlight";
+        /// <summary>No mode with this id is registered yet.</summary>
+        public const string Thermal = "thermal";
+        /// <summary>No mode with this id is registered yet.</summary>
+        public const string NightVision = "night-vision";
         /// <summary>Not registered, so it is only entered from the settings and is not in the cycle.</summary>
         public const string Pair = "pair";
     }

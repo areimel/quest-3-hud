@@ -35,6 +35,8 @@ namespace Hud.Tests
             { typeof(LinkSynced), new[] { "Peer" } },
             { typeof(LinkPaired), new[] { "Peer" } },
             { typeof(PhoneFeedChanged), new[] { "Group" } },
+            { typeof(MenuOpened), new[] { "Hand", "Menu" } },
+            { typeof(MenuPicked), new[] { "Hand", "Menu", "Id" } },
         };
 
         /// <summary>How many Name fields of an event are written from an enum rather than a string.</summary>

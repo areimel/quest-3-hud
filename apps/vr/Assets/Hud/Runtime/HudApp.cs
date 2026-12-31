@@ -31,6 +31,8 @@ namespace Hud
         public AlertOverlay Alerts { get; private set; }
         public EditMode Edit { get; private set; }
         public VisorModeHost Modes { get; private set; }
+        /// <summary>The thumbstick menus, one a controller.</summary>
+        public RadialMenus Menus { get; private set; }
         /// <summary>The rays and landing dots of both controllers and hands.</summary>
         public HudPointers Pointers { get; private set; }
         public HudHands Hands { get; private set; }
@@ -99,6 +101,7 @@ namespace Hud
             Input.EditModePressed += () => { Alerts.Acknowledge(); Edit.Toggle(); };
             Modes = new VisorModeHost(this);
             Input.NextModePressed += Modes.Next;
+            Menus = new RadialMenus(this);
 
             Rig.Apply(Active.Follow);
             Rebuild(true);
@@ -112,6 +115,7 @@ namespace Hud
             if (Hands != null) Hands.Dispose();
             if (Controllers != null) Controllers.Dispose();
             if (Services != null) Services.Dispose();
+            if (Menus != null) Menus.Dispose();
             if (Modes != null) Modes.Dispose();
             if (widgets != null) widgets.Dispose();
             if (Input != null) Input.Dispose();
@@ -129,6 +133,7 @@ namespace Hud
             Edit.Tick();
             Pointers.Tick();
             Modes.Tick(now);
+            Menus.Tick();
 
             widgets.Frame(now);
             if (Time.unscaledTime >= nextTick)
