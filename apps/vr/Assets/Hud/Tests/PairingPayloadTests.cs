@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Hud.Core;
 using NUnit.Framework;
 
@@ -58,6 +59,75 @@ namespace Hud.Tests
             PairingPayload payload;
             Assert.AreEqual(expected, PairingPayload.TryParseTyped(address, code, out payload));
             Assert.IsNull(payload);
+        }
+
+        [Test]
+        public void APhonesCodeSaysSo()
+        {
+            const string Phone = "q3hud://pair?v=1&a=192.168.43.1&p=47800&s=AAECAwQFBgcICQoLDA0ODw";
+            PairingPayload payload;
+            Assert.AreEqual(PairingParse.Ok,
+                PairingPayload.TryParseUri(Phone + "&i=ph_ffeeddccbbaa9988&k=phone", out payload));
+            Assert.AreEqual(PeerKind.Phone, payload.Peer);
+            Assert.AreEqual("ph_ffeeddccbbaa9988", payload.PcId);
+
+            foreach (string bad in new[]
+                {
+                    "&i=ph_ffeeddccbbaa9988", "&i=pc_ffeeddccbbaa9988&k=phone", "&i=pc_ffeeddccbbaa9988&k=pc",
+                    "&i=ph_ffeeddccbbaa9988&k=Phone", "&i=ph_ffeeddccbbaa9988&k="
+                })
+                Assert.AreEqual(PairingParse.Invalid, PairingPayload.TryParseUri(Phone + bad, out payload), bad);
+        }
+
+        [Test]
+        public void ATypedCodeIsForThePageItWasTypedOn()
+        {
+            PairingPayload payload;
+            PairingPayload.TryParseTyped("192.168.43.1", "7K3M9QXT", out payload);
+            Assert.AreEqual(PeerKind.Pc, payload.Peer);
+            PairingPayload.TryParseTyped("192.168.43.1", "7K3M9QXT", out payload, PeerKind.Phone);
+            Assert.AreEqual(PeerKind.Phone, payload.Peer);
+        }
+
+        static PairingRecord Record(string pcId)
+        {
+            var record = new PairingRecord
+            {
+                PcId = pcId, DeviceId = "hs_0011223344556677", Secret = LinkProof.Base64Url(new byte[32])
+            };
+            record.Addresses.Add("192.168.43.1");
+            return record;
+        }
+
+        [Test]
+        public void ARecordIsForOneKind()
+        {
+            PairingRecord phone = Record("ph_ffeeddccbbaa9988"), pc = Record("pc_ffeeddccbbaa9988");
+            Assert.IsTrue(phone.IsValid);
+            Assert.IsTrue(phone.IsFor(PeerKind.Phone));
+            Assert.IsFalse(phone.IsFor(PeerKind.Pc));
+            Assert.IsTrue(pc.IsFor(PeerKind.Pc));
+            Assert.IsFalse(pc.IsFor(PeerKind.Phone));
+            Assert.IsFalse(Record("hs_0011223344556677").IsValid);
+            phone.Secret = "short";
+            Assert.IsFalse(phone.IsFor(PeerKind.Phone));
+        }
+
+        [Test]
+        public void KnownAddressesFollowThePresentOnesUpToEight()
+        {
+            PairingRecord record = Record("ph_ffeeddccbbaa9988");
+            record.Addresses.Add("10.0.0.1");
+            var older = new List<string> { "10.0.0.1", "8.8.8.8" };
+            for (int i = 2; i <= 9; i++) older.Add("10.0.0." + i);
+            record.KeepKnown(older);
+            CollectionAssert.AreEqual(new[]
+            {
+                "192.168.43.1", "10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.7"
+            }, record.Addresses);
+            Assert.AreEqual(PairingRecord.MaxKnownAddresses, record.Addresses.Count);
+            record.KeepKnown(null);
+            Assert.AreEqual(8, record.Addresses.Count);
         }
 
         [Test]

@@ -57,6 +57,18 @@ namespace Hud.Tests
         }
 
         [Test]
+        public void TheWordsFollowTheKind()
+        {
+            var form = new PairingForm(PeerKind.Phone);
+            Assert.AreEqual("Enter the phone's local IP address.", form.Missing);
+            Assert.AreEqual("Enter the phone's local IP address.", form.SetAddress("example.com"));
+            form.SetAddress("192.168.43.1");
+            Assert.AreEqual("Enter the code shown on the phone.", form.Missing);
+            Assert.AreEqual(PairingForm.NeedAddress, PairingForm.NeedAddressFor(PeerKind.Pc));
+            Assert.AreEqual(PairingForm.NeedCode, PairingForm.NeedCodeFor(PeerKind.Pc));
+        }
+
+        [Test]
         public void TheLastSyncIsWordedByItsAge()
         {
             const long Now = 1000000000000, Minute = 60000;

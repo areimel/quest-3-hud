@@ -17,9 +17,6 @@ namespace Hud.Core
     /// <summary>Why a connection, or an attempt at one, is over (protocol 4.5).</summary>
     public sealed class LinkEnd
     {
-        const string Offline = "Could not reach the PC.";
-        const string Broken = "The link to the PC was lost.";
-
         public LinkEndKind Kind { get; private set; }
 
         /// <summary>A sentence for the wearer.</summary>
@@ -39,60 +36,81 @@ namespace Hud.Core
             return new LinkEnd { Kind = kind, Message = message, Detail = detail };
         }
 
+        static string Broken(PeerKind peer) { return "The link to the " + PeerKinds.NameOf(peer) + " was lost."; }
+
         /// <param name="error">The transport's error; null when this side gave up waiting.</param>
-        public static LinkEnd Unreachable(string error)
+        public static LinkEnd Unreachable(string error, PeerKind peer = PeerKind.Pc)
         {
-            LinkEnd end = Make(LinkEndKind.Unreachable, Offline, error ?? "connect timed out");
+            // A phone is only there while it shares, and may have a new address.
+            string message = "Could not reach the " + PeerKinds.NameOf(peer) + ".";
+            if (peer == PeerKind.Phone) message += " Turn sharing on there, or pair again.";
+            LinkEnd end = Make(LinkEndKind.Unreachable, message, error ?? "connect timed out");
             end.SocketAtFault = error != null && !error.StartsWith("SocketException", StringComparison.Ordinal)
                 && error != "connect timed out" && error != "closed while connecting";
             return end;
         }
 
-        public static LinkEnd WrongPc()
+        public static LinkEnd WrongPc(PeerKind peer = PeerKind.Pc)
         {
-            return Make(LinkEndKind.WrongPc, "Another PC answered at that address.", "not the expected PC");
+            // "Another phone" would be wrong: whatever answered at a gateway need not be one.
+            string other = peer == PeerKind.Pc ? "Another PC" : "Another device";
+            return Make(LinkEndKind.WrongPc, other + " answered at that address.",
+                "not the expected " + PeerKinds.NameOf(peer));
+        }
+
+        /// <summary>The code or address of the other kind of peer was given.</summary>
+        public static LinkEnd WrongKind(PeerKind expected)
+        {
+            return Make(LinkEndKind.WrongPc, PeerKinds.WrongKind(expected), "not the expected kind");
         }
 
         /// <summary>This side closed the link for the given <see cref="LinkErrors"/> code.</summary>
-        public static LinkEnd Failed(string code) { return Make(LinkEndKind.Lost, Broken, code); }
-
-        /// <summary>What an <c>error</c> message from the PC means in this mode.</summary>
-        public static LinkEnd FromError(string code, string mode)
+        public static LinkEnd Failed(string code, PeerKind peer = PeerKind.Pc)
         {
+            return Make(LinkEndKind.Lost, Broken(peer), code);
+        }
+
+        /// <summary>What an <c>error</c> message from the peer means in this mode.</summary>
+        public static LinkEnd FromError(string code, string mode, PeerKind peer = PeerKind.Pc)
+        {
+            string name = PeerKinds.NameOf(peer);
             switch (code)
             {
                 case LinkErrors.VersionUnsupported:
-                    return Make(LinkEndKind.Refused, "Update the app on the PC or the headset.", code);
+                    return Make(LinkEndKind.Refused, "Update the app on the " + name + " or the headset.", code);
                 case LinkErrors.PairingClosed:
-                    return Make(LinkEndKind.Refused, "Start pairing on the PC first.", code);
+                    return Make(LinkEndKind.Refused, "Start pairing on the " + name + " first.", code);
                 case LinkErrors.CodeLocked:
-                    return Make(LinkEndKind.Refused, "Too many tries. Show a new code on the PC.", code);
+                    return Make(LinkEndKind.Refused, "Too many tries. Show a new code on the " + name + ".", code);
                 case LinkErrors.BadProof:
                     return Make(LinkEndKind.Refused, mode == LinkModes.Resume ? "Pair again." : "That code did not work.", code);
                 case LinkErrors.UnknownDevice:
-                    return Make(LinkEndKind.Refused, "The PC no longer knows this headset. Pair again.", code);
+                    return Make(LinkEndKind.Refused, "The " + name + " no longer knows this headset. Pair again.", code);
                 case LinkErrors.BadMessage:
                 case LinkErrors.Timeout:
                 case LinkErrors.TooLarge:
                 case LinkErrors.Internal:
-                    return Make(LinkEndKind.Lost, Broken, code);
+                    return Make(LinkEndKind.Lost, Broken(peer), code);
                 default:
-                    return Make(LinkEndKind.Lost, Broken, "unknown error code");
+                    return Make(LinkEndKind.Lost, Broken(peer), "unknown error code");
             }
         }
 
         /// <summary>The socket closed without an <c>error</c> message.</summary>
-        public static LinkEnd FromClose(int closeCode, string error)
+        public static LinkEnd FromClose(int closeCode, string error, PeerKind peer = PeerKind.Pc)
         {
+            string name = PeerKinds.NameOf(peer);
             string detail = "closed with " + closeCode + (error != null ? " (" + error + ")" : "");
             switch (closeCode)
             {
-                case LinkClose.Refused: return Make(LinkEndKind.Refused, "The PC refused the link. Pair again.", detail);
+                case LinkClose.Refused:
+                    return Make(LinkEndKind.Refused, "The " + name + " refused the link. Pair again.", detail);
                 case LinkClose.VersionUnsupported:
-                    return Make(LinkEndKind.Refused, "Update the app on the PC or the headset.", detail);
+                    return Make(LinkEndKind.Refused, "Update the app on the " + name + " or the headset.", detail);
                 case LinkClose.Replaced: return Make(LinkEndKind.Refused, "A newer link took over.", detail);
-                case LinkClose.Unpaired: return Make(LinkEndKind.Refused, "The PC ended the pairing. Pair again.", detail);
-                default: return Make(LinkEndKind.Lost, Broken, detail);
+                case LinkClose.Unpaired:
+                    return Make(LinkEndKind.Refused, "The " + name + " ended the pairing. Pair again.", detail);
+                default: return Make(LinkEndKind.Lost, Broken(peer), detail);
             }
         }
 

@@ -32,11 +32,11 @@ namespace Hud.Tests
             GoLive();
             content.State.BrightRoom = true;
             edits.MarkState();
-            sync.TakeEdits(Utc);
+            hub.TakeEdits(Utc);
             Assert.IsFalse(edits.TombstoneUnsaved);
             content.Profiles.Delete("own");
             edits.MarkProfiles();
-            sync.TakeEdits(Utc);
+            hub.TakeEdits(Utc);
             Assert.IsTrue(edits.TombstoneUnsaved);
         }
 

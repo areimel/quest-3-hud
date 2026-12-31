@@ -13,6 +13,12 @@ namespace Hud.Core
         public int Port { get; set; } = LinkProtocol.DefaultPort;
         /// <summary>For pairing: give up after every address was tried once.</summary>
         public bool Once { get; set; }
+
+        /// <summary>
+        /// One more address to try when all of <see cref="Addresses"/> failed, or null: on a phone's
+        /// hotspot the phone is the gateway. The handshake proves who answers, so a wrong one is harmless.
+        /// </summary>
+        public Func<string> LastResort { get; set; }
     }
 
     public enum ConnectorState
@@ -45,8 +51,11 @@ namespace Hud.Core
         LinkClient client;
         LinkEnd refusal, failure;   // of this round over the addresses
         int addressIndex, failures;
+        List<string> round;         // the addresses of this round
+        bool askedLastResort;
         long nowMs, linkedMs, retryMs;
         bool socketWorks;
+        Func<long, long?> linkMs;
 
         /// <param name="createTransport">True for the platform's socket, false for the plain TCP one.</param>
         public LinkConnector(Func<bool, ILinkTransport> createTransport, string deviceName, string appVersion,
@@ -62,6 +71,17 @@ namespace Hud.Core
 
         /// <summary>The plain TCP socket is in use, because the platform's failed.</summary>
         public bool UsesFallback { get; private set; }
+
+        /// <summary><see cref="LinkClient.LinkMs"/> of every client opened from now on, and of the present one.</summary>
+        public Func<long, long?> LinkMs
+        {
+            get { return linkMs; }
+            set
+            {
+                linkMs = value;
+                if (client != null) client.LinkMs = value;
+            }
+        }
 
         /// <summary>The clock offset of the link that is up.</summary>
         public long OffsetMs { get { return client != null ? client.OffsetMs : 0; } }
@@ -121,6 +141,12 @@ namespace Hud.Core
             return State == ConnectorState.Linked && client != null && client.Send(message);
         }
 
+        /// <summary><see cref="LinkClient.PingSoon"/> of the present client, if there is one.</summary>
+        public void PingSoon()
+        {
+            if (client != null) client.PingSoon();
+        }
+
         /// <summary>Ends the present link with an error, after which it is tried again.</summary>
         public void Fail(string code)
         {
@@ -139,16 +165,31 @@ namespace Hud.Core
         {
             addressIndex = 0;
             refusal = failure = null;
-            if (target.Addresses.Count == 0) GiveUp(LinkEnd.Unreachable(null));
+            round = new List<string>(target.Addresses);
+            askedLastResort = false;
+            if (round.Count == 0) AddLastResort();
+            if (round.Count == 0) GiveUp(LinkEnd.Unreachable(null, target.Who.Peer));
             else Open();
+        }
+
+        /// <summary>Asks once a round, and only when the saved addresses are used up.</summary>
+        void AddLastResort()
+        {
+            if (askedLastResort || target.LastResort == null) return;
+            askedLastResort = true;
+            string address;
+            try { address = target.LastResort(); }
+            catch (Exception) { return; }     // the platform could not say, which is the same as not knowing
+            if (PairingPayload.IsLocalIPv4(address) && !round.Contains(address)) round.Add(address);
         }
 
         void Open()
         {
             State = ConnectorState.Trying;
             var handshake = new LinkHandshake(target.Who, codeKey);
-            var next = new LinkClient(CreateTransport(), target.Addresses[addressIndex], target.Port, handshake,
+            var next = new LinkClient(CreateTransport(), round[addressIndex], target.Port, handshake,
                 deviceName, appVersion);
+            next.LinkMs = linkMs;
             next.Welcomed += welcome =>
             {
                 State = ConnectorState.Linked;
@@ -206,7 +247,8 @@ namespace Hud.Core
             }
             // "Could not reach" says the least, so it does not replace another reason.
             if (failure == null || end.Kind != LinkEndKind.Unreachable) failure = end;
-            if (++addressIndex < target.Addresses.Count)
+            if (++addressIndex >= round.Count) AddLastResort();
+            if (addressIndex < round.Count)
             {
                 Open();
                 return;

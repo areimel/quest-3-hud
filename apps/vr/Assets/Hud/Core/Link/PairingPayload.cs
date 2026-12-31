@@ -33,6 +33,9 @@ namespace Hud.Core
 
         public string PcName { get; set; } = "";
 
+        /// <summary>What is being paired: said by a QR code, or by the page a code was typed on.</summary>
+        public PeerKind Peer { get; set; }
+
         /// <summary>The pairing secret of a QR code; null on the typed route.</summary>
         public byte[] Secret { get; set; }
 
@@ -64,16 +67,23 @@ namespace Hud.Core
                 values[key] = equals < 0 ? "" : Uri.UnescapeDataString(part.Substring(equals + 1));
             }
 
-            string version, addresses, port, pcId, secretText, name;
+            string version, addresses, port, pcId, secretText, name, kind;
             if (!values.TryGetValue("v", out version)) return PairingParse.Invalid;
             if (version != "1") return PairingParse.VersionUnsupported;
 
             var parsed = new PairingPayload();
             int portNumber;
             byte[] secret;
+            // Only a phone says its kind, so that a PC's code is what it always was.
+            PeerKind peer = PeerKind.Pc;
+            if (values.TryGetValue("k", out kind))
+            {
+                if (kind != PeerKinds.PhoneWire) return PairingParse.Invalid;
+                peer = PeerKind.Phone;
+            }
             if (!values.TryGetValue("a", out addresses) || !values.TryGetValue("p", out port)
                 || !values.TryGetValue("i", out pcId) || !values.TryGetValue("s", out secretText)
-                || !TryPort(port, out portNumber) || !LinkProof.IsDeviceId(pcId, LinkProof.PcPrefix)
+                || !TryPort(port, out portNumber) || !LinkProof.IsDeviceId(pcId, PeerKinds.PrefixOf(peer))
                 || !LinkProof.TryBase64Url(secretText, LinkProtocol.PairingSecretBytes, out secret))
                 return PairingParse.Invalid;
 
@@ -84,6 +94,7 @@ namespace Hud.Core
             }
             if (parsed.Addresses.Count > LinkProtocol.MaxPcAddressesInQr) return PairingParse.Invalid;
 
+            parsed.Peer = peer;
             parsed.Port = portNumber;
             parsed.PcId = pcId;
             parsed.PcName = values.TryGetValue("n", out name) ? name : "";
@@ -93,7 +104,8 @@ namespace Hud.Core
         }
 
         /// <summary>Reads a typed address, with or without a port, and code (protocol 3.3).</summary>
-        public static PairingParse TryParseTyped(string address, string code, out PairingPayload payload)
+        public static PairingParse TryParseTyped(string address, string code, out PairingPayload payload,
+            PeerKind peer = PeerKind.Pc)
         {
             payload = null;
             string host = (address ?? "").Trim();
@@ -109,7 +121,7 @@ namespace Hud.Core
             string normalised = NormaliseCode(code);
             if (normalised == null) return PairingParse.BadCode;
 
-            payload = new PairingPayload { Addresses = new List<string> { host }, Port = port, Code = normalised };
+            payload = new PairingPayload { Addresses = new List<string> { host }, Port = port, Code = normalised, Peer = peer };
             return PairingParse.Ok;
         }
 

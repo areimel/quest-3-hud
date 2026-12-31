@@ -4,12 +4,14 @@ using Newtonsoft.Json;
 namespace Hud.Core
 {
     /// <summary>
-    /// The paired PC, saved as <c>pairing.json</c> in the private folder. It holds the long-term secret:
-    /// never log it.
+    /// A paired PC or phone, one file for each kind in the private folder (the PC's is
+    /// <c>pairing.json</c>). The names say PC for both. It holds the long-term secret: never log it.
     /// </summary>
     public sealed class PairingRecord
     {
         public const int CurrentVersion = 1;
+        /// <summary>How many addresses are kept for a peer that moves between networks.</summary>
+        public const int MaxKnownAddresses = 8;
 
         public int Version { get; set; } = CurrentVersion;
         public string PcId { get; set; } = "";
@@ -33,11 +35,19 @@ namespace Hud.Core
             get
             {
                 byte[] secret;
-                return LinkProof.IsDeviceId(PcId, LinkProof.PcPrefix)
+                PeerKind kind;
+                return PeerKinds.TryOfId(PcId, out kind)
                     && LinkProof.IsDeviceId(DeviceId, LinkProof.HeadsetPrefix)
                     && Addresses != null && Addresses.Count > 0 && Port >= 1 && Port <= 65535
                     && TryGetSecret(out secret);
             }
+        }
+
+        /// <summary>Usable, and of this kind of peer.</summary>
+        public bool IsFor(PeerKind kind)
+        {
+            PeerKind own;
+            return IsValid && PeerKinds.TryOfId(PcId, out own) && own == kind;
         }
 
         public bool TryGetSecret(out byte[] secret)
@@ -55,6 +65,19 @@ namespace Hud.Core
                 foreach (string address in Addresses)
                     if (PairingPayload.IsLocalIPv4(address) && !kept.Contains(address)) kept.Add(address);
             Addresses = kept;
+        }
+
+        /// <summary>
+        /// Keeps addresses that worked before behind the present ones: a phone has another address on its
+        /// own hotspot than on home Wi-Fi.
+        /// </summary>
+        public void KeepKnown(IEnumerable<string> older)
+        {
+            if (Addresses == null) Addresses = new List<string>();
+            if (older != null) Addresses.AddRange(older);
+            Normalise();
+            if (Addresses.Count > MaxKnownAddresses)
+                Addresses.RemoveRange(MaxKnownAddresses, Addresses.Count - MaxKnownAddresses);
         }
 
         /// <summary>Moves the address that just worked to the front.</summary>

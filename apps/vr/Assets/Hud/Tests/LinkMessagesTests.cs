@@ -66,6 +66,74 @@ namespace Hud.Tests
             Assert.IsNull(Read<ErrorMessage>("{\"type\":\"error\",\"code\":\"internal\",\"message\":\"x\"}").AttemptsLeft);
         }
 
+        static ChallengeMessage Challenge(string pcId, string kind)
+        {
+            return new ChallengeMessage
+            {
+                Protocol = 1, PcId = pcId, PcName = "x", Nonce = LinkProof.Base64Url(new byte[32]), Kind = kind
+            };
+        }
+
+        [Test]
+        public void ThePhonesFieldsAreLeftOutOrReadBack()
+        {
+            string wire = LinkMessages.Write(Challenge("pc_ffeeddccbbaa9988", null));
+            StringAssert.DoesNotContain("kind", wire);
+            StringAssert.DoesNotContain("peer", wire);
+            Assert.AreEqual(PeerKind.Pc, Read<ChallengeMessage>(wire).Peer);
+            var phone = Read<ChallengeMessage>(LinkMessages.Write(Challenge("ph_ffeeddccbbaa9988", "phone")));
+            Assert.AreEqual("phone", phone.Kind);
+            Assert.AreEqual(PeerKind.Phone, phone.Peer);
+
+            var welcome = new WelcomeMessage
+            {
+                Proof = LinkProof.Base64Url(new byte[32]), Addresses = new List<string> { "192.168.1.2" }, Port = 47800,
+                AppVersion = "1"
+            };
+            wire = LinkMessages.Write(welcome);
+            StringAssert.DoesNotContain("docKinds", wire);
+            Assert.IsNull(Read<WelcomeMessage>(wire).DocKinds);
+            welcome.DocKinds = new List<string>();
+            Assert.IsEmpty(Read<WelcomeMessage>(LinkMessages.Write(welcome)).DocKinds);
+            welcome.DocKinds = new List<string> { "notes", "notes", "later" };
+            CollectionAssert.AreEqual(welcome.DocKinds, Read<WelcomeMessage>(LinkMessages.Write(welcome)).DocKinds);
+
+            wire = LinkMessages.Write(new PingMessage { SentMs = 1 });
+            StringAssert.DoesNotContain("linkMs", wire);
+            Assert.IsNull(Read<PingMessage>(wire).LinkMs);
+            Assert.AreEqual(0, Read<PingMessage>(LinkMessages.Write(new PingMessage { SentMs = 1, LinkMs = 0 })).LinkMs);
+        }
+
+        [TestCase("pc_ffeeddccbbaa9988", "phone")]
+        [TestCase("ph_ffeeddccbbaa9988", "pc")]
+        [TestCase("ph_ffeeddccbbaa9988", null)]
+        [TestCase("ph_ffeeddccbbaa9988", "tablet")]
+        [TestCase("hs_0011223344556677", null)]
+        public void AKindMustFitTheId(string pcId, string kind)
+        {
+            LinkMessage message;
+            Assert.AreEqual(LinkRead.Bad, LinkMessages.Read(LinkMessages.Write(Challenge(pcId, kind)), out message));
+        }
+
+        [Test]
+        public void ReadingsAreNotLookedInto()
+        {
+            var data = Read<SensorsDataMessage>("{\"type\":\"sensors.data\",\"v\":\"two\",\"location\":[1],\"at\":\""
+                + DateLike + "\"}");
+            Assert.AreEqual("two", (string)data.Body["v"]);
+            Assert.AreEqual(JTokenType.Array, data.Body["location"].Type);
+            Assert.AreEqual(JTokenType.String, data.Body["at"].Type);
+            Assert.AreEqual("sensors.align", (string)Read<SensorsAlignMessage>("{\"type\":\"sensors.align\"}").Body["type"]);
+        }
+
+        [Test]
+        public void APhonesRevisionsAreRead()
+        {
+            var sent = new ManifestMessage();
+            sent.Docs["timer"] = new Revision(5, "ph_ffeeddccbbaa9988");
+            Assert.AreEqual(sent.Docs["timer"], Read<ManifestMessage>(LinkMessages.Write(sent)).Docs["timer"]);
+        }
+
         [Test]
         public void UnknownFieldsAreIgnored()
         {
@@ -153,7 +221,11 @@ namespace Hud.Tests
                 new PicturesWantMessage { Ids = new List<string> { "a1" } },
                 new UnpairMessage(),
                 new ErrorMessage { Code = "internal", Message = "x" },
-                new ErrorMessage { Code = "busy", Message = "x", AttemptsLeft = 0, ProtocolMin = 1, ProtocolMax = 2 }
+                new ErrorMessage { Code = "busy", Message = "x", AttemptsLeft = 0, ProtocolMin = 1, ProtocolMax = 2 },
+                new ChallengeMessage { Protocol = 1, PcName = "Phone", Kind = "phone" },
+                new WelcomeMessage { Proof = "proof", Port = 47800, DocKinds = new List<string> { "notes" } },
+                new PingMessage { SentMs = 1, LinkMs = 2 },
+                new SensorsSubMessage { Groups = new List<string> { "location" }, LocationRate = "slow" }
             };
         }
 

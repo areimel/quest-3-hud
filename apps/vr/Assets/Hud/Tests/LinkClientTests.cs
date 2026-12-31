@@ -92,9 +92,12 @@ namespace Hud.Tests
                 if ((int)input["protocolMax"] != LinkProtocol.Version) continue;
                 var mode = (string)input["mode"];
                 string name = (string)c["name"];
+                PeerKind peer;
+                Assert.IsTrue(PeerKinds.TryOfId((string)input["pcId"], out peer), name);
                 var handshake = new LinkHandshake(new LinkCredentials
                 {
                     Mode = mode, DeviceId = (string)input["deviceId"], PcId = (string)input["pcId"], Code = (string)input["code"],
+                    Peer = peer,
                     Secret = mode == LinkModes.PairCode ? null : FromHex((string)expected["ikmHex"])
                 }, (code, salt) => Task.FromResult(LinkProof.CodeKey(code, salt)), FromHex((string)input["headsetNonce"]["hex"]));
 

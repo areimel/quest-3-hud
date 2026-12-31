@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Hud.Core;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -158,10 +159,11 @@ namespace Hud.Tests
                 Assert.AreEqual((string)c["expected"], PairingPayload.NormaliseCode((string)c["typed"]), (string)c["typed"]);
         }
 
-        [Test]
-        public void PairingUris()
+        [TestCase("pairingUris")]
+        [TestCase("phonePairingUris")]
+        public void PairingUris(string cases)
         {
-            foreach (JToken c in Cases(Load("handshake.json"), "pairingUris"))
+            foreach (JToken c in Cases(Load("handshake.json"), cases))
             {
                 string name = (string)c["name"];
                 JToken expected = c["expected"];
@@ -180,11 +182,63 @@ namespace Hud.Tests
                 }
                 Assert.AreEqual(PairingParse.Ok, result, name);
                 JToken value = expected["value"];
+                PeerKind peer;
+                Assert.IsTrue(PeerKinds.TryRead((string)value["kind"], out peer), name);
+                Assert.AreEqual(peer, payload.Peer, name);
                 CollectionAssert.AreEqual(value["addresses"].Select(a => (string)a), payload.Addresses, name);
                 Assert.AreEqual((int)value["port"], payload.Port, name);
                 Assert.AreEqual((string)value["pcId"], payload.PcId, name);
                 Assert.AreEqual((string)value["pcName"], payload.PcName, name);
                 Assert.AreEqual((string)value["secretHex"], LinkProof.Hex(payload.Secret), name);
+            }
+        }
+
+        [Test]
+        public void PhoneMessages()
+        {
+            foreach (JToken c in Cases(Load("handshake.json"), "phoneMessages"))
+            {
+                LinkMessage message;
+                LinkRead read = LinkMessages.Read(c["message"].ToString(Formatting.None), out message);
+                Assert.AreEqual((bool)c["ok"], read == LinkRead.Ok, (string)c["name"]);
+            }
+        }
+
+        // ---- sensors.json: only how the link reads them; the values are tested with their parser
+
+        [Test]
+        public void SensorSubscriptions()
+        {
+            var sub = (JObject)Load("sensors.json")["sub"];
+            LinkMessage message;
+            foreach (JToken c in Cases(sub, "valid"))
+            {
+                string name = (string)c["name"];
+                JToken sent = c["message"];
+                Assert.AreEqual(LinkRead.Ok, LinkMessages.Read(sent.ToString(Formatting.None), out message), name);
+                var read = (SensorsSubMessage)message;
+                CollectionAssert.AreEqual(sent["groups"].Select(g => (string)g), read.Groups, name);
+                Assert.AreEqual((string)sent["locationRate"], read.LocationRate, name);
+            }
+            foreach (JToken c in Cases(sub, "invalid"))
+                Assert.AreEqual(LinkRead.UnknownType,
+                    LinkMessages.Read(c["message"].ToString(Formatting.None), out message), (string)c["name"]);
+        }
+
+        [TestCase("data", "sensors.data")]
+        [TestCase("align", "sensors.align")]
+        public void ReadingsNeverEndALink(string section, string type)
+        {
+            var cases = (JObject)Load("sensors.json")[section];
+            foreach (JToken c in Cases(cases, "valid").Concat(Cases(cases, "invalid")))
+            {
+                string name = (string)c["name"];
+                LinkMessage message;
+                LinkRead read = LinkMessages.Read(c["message"].ToString(Formatting.None), out message);
+                Assert.AreNotEqual(LinkRead.Bad, read, name);
+                if ((string)c["message"]["type"] != type) continue;
+                Assert.AreEqual(LinkRead.Ok, read, name);
+                Assert.AreEqual(type, message.Type, name);
             }
         }
 
@@ -207,10 +261,11 @@ namespace Hud.Tests
             return ((JObject)manifest).Properties().ToDictionary(p => p.Name, p => Rev(p.Value));
         }
 
-        [Test]
-        public void Comparisons()
+        [TestCase("compare")]
+        [TestCase("phoneCompare")]
+        public void Comparisons(string cases)
         {
-            foreach (JToken c in Cases(Load("revisions.json"), "compare"))
+            foreach (JToken c in Cases(Load("revisions.json"), cases))
             {
                 string name = (string)c["name"];
                 Revision incoming = Rev(c["incoming"]["rev"]);
@@ -228,12 +283,27 @@ namespace Hud.Tests
             }
         }
 
-        [Test]
-        public void NextRevisions()
+        [TestCase("next")]
+        [TestCase("phoneNext")]
+        public void NextRevisions(string cases)
         {
-            foreach (JToken c in Cases(Load("revisions.json"), "next"))
+            foreach (JToken c in Cases(Load("revisions.json"), cases))
                 Assert.AreEqual(Rev(c["expected"]),
                     Revision.Next(Rev(c["previous"]), (long)c["nowMs"], (string)c["device"]), (string)c["name"]);
+        }
+
+        /// <summary>The plain rule; for a phone the headset is stricter than this on purpose.</summary>
+        [Test]
+        public void ServedKinds()
+        {
+            foreach (JToken c in Cases(Load("revisions.json"), "servedKinds"))
+            {
+                HashSet<string> served = PeerKinds.Served(PeerKind.Pc,
+                    c["docKinds"].Type == JTokenType.Null ? null : c["docKinds"].Select(k => (string)k));
+                CollectionAssert.AreEqual(c["served"].Select(id => (string)id),
+                    c["ids"].Select(id => (string)id).Where(id => served == null || served.Contains(DocumentIds.KindOf(id))),
+                    (string)c["name"]);
+            }
         }
 
         [Test]

@@ -67,9 +67,14 @@ namespace Hud.Tests
     {
         public const string Id = "pc_ffeeddccbbaa9988";
         public const string Headset = "hs_0011223344556677";
+        public const string PhoneId = "ph_ffeeddccbbaa9988";
 
         public byte[] Secret = LinkProof.RandomBytes(16);
         public string PcId = Id;
+        /// <summary>A phone names its kind; give it <see cref="PhoneId"/> as well.</summary>
+        public PeerKind Kind = PeerKind.Pc;
+        /// <summary>Sent in <c>welcome</c>; null to leave it out.</summary>
+        public List<string> DocKinds;
         /// <summary>Never answers the connection.</summary>
         public bool Silent;
         public bool AnswersPings = true, LiesInWelcome;
@@ -112,7 +117,8 @@ namespace Hud.Tests
                 else Say(new ChallengeMessage
                 {
                     Protocol = 1, PcId = PcId, PcName = "Workshop PC", Nonce = LinkProof.Base64Url(nonce),
-                    CodeSalt = hello.Mode == LinkModes.PairCode ? LinkProof.Base64Url(salt) : null
+                    CodeSalt = hello.Mode == LinkModes.PairCode ? LinkProof.Base64Url(salt) : null,
+                    Kind = Kind == PeerKind.Phone ? PeerKinds.PhoneWire : null
                 });
             }
             else if (message is AuthMessage auth) Answer(auth);
@@ -139,7 +145,8 @@ namespace Hud.Tests
             Say(new WelcomeMessage
             {
                 Proof = LinkProof.Base64Url(LiesInWelcome ? LinkProof.NewNonce() : LinkProof.PcProof(key, transcript)),
-                Addresses = new List<string> { "192.168.1.20" }, Port = 47800, AppVersion = "0.1.0"
+                Addresses = new List<string> { "192.168.1.20" }, Port = 47800, AppVersion = "0.1.0",
+                DocKinds = DocKinds
             });
         }
     }

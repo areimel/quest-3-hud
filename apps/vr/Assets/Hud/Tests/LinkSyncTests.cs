@@ -17,6 +17,7 @@ namespace Hud.Tests
 
         FakeContent content;
         LinkEdits edits;
+        LinkHub hub;
         LinkSync sync;
         List<LinkMessage> sent;
         long now;
@@ -48,7 +49,8 @@ namespace Hud.Tests
             index.Normalise();
             var shipped = new ShippedProfiles(Shipped());
             edits = new LinkEdits(index, stored, stateLost, shipped, () => content.Content);
-            sync = new LinkSync(edits, content, shipped, _ => { });
+            hub = new LinkHub(edits, content, shipped, _ => { });
+            sync = hub.Pc;
             sent = new List<LinkMessage>();
         }
 
@@ -64,7 +66,11 @@ namespace Hud.Tests
         bool Run(long ms)
         {
             bool ok = true;
-            for (long end = now + ms; now < end; now += 50) ok &= sync.Tick(now, Utc + now);
+            for (long end = now + ms; now < end; now += 50)
+            {
+                hub.Tick(now, Utc + now);
+                ok &= sync.Tick(now, Utc + now);
+            }
             return ok;
         }
 
@@ -143,7 +149,7 @@ namespace Hud.Tests
             GoLive();
             content.State.Use24Hour = !content.State.Use24Hour;
             edits.MarkState();
-            sync.TakeEdits(Utc + 3600000);
+            hub.TakeEdits(Utc + 3600000);
             sent.Clear();
 
             sync.Start(Send, Offset, Utc + now);
@@ -233,17 +239,17 @@ namespace Hud.Tests
             TimerEngine.SetCountdown(timer, 1000, Utc);
             TimerEngine.Start(timer, Utc);
             edits.MarkState();
-            sync.TakeEdits(Utc);
+            hub.TakeEdits(Utc);
             Revision started = edits.Index.Find("timer").Rev;
 
             TimerEngine.Update(timer, Utc + 90000);
             edits.MarkState();
-            sync.TakeEdits(Utc + 90000);
+            hub.TakeEdits(Utc + 90000);
             Assert.AreEqual(started.T + 1, edits.Index.Find("timer").Rev.T);
 
             TimerEngine.Reset(timer, Utc + 95000);
             edits.MarkState();
-            sync.TakeEdits(Utc + 95000);
+            hub.TakeEdits(Utc + 95000);
             Assert.AreEqual(Utc + 95000 + Offset, edits.Index.Find("timer").Rev.T, "the wearer's own act counts in full");
         }
 
