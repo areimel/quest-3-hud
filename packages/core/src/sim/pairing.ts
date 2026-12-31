@@ -1,10 +1,12 @@
 // What the headset keeps of a pairing, and where it then points its Scan server (protocol 3.4, 3.5).
+import type { PeerKind } from "@quest3hud/schema/contract";
 import { deriveDescriberKey } from "@quest3hud/schema/link/crypto";
 
 import type { DescriberSettings } from "./describer.ts";
 import type { HandshakeResult } from "./handshake.ts";
 
 export interface Pairing {
+  kind: PeerKind;
   pcId: string;
   pcName: string;
   /** The address that worked last is first. */
@@ -25,13 +27,14 @@ export class PairingStore {
 
   /**
    * After `welcome`. A new pairing points the Scan server at the PC; a reconnect repeats that
-   * only if the Scan server was still the PC.
+   * only if the Scan server was still the PC. A phone never touches the Scan server (12.1).
    */
   save(address: string, port: number, result: HandshakeResult): void {
     const previous = this.pairing;
     const isNew = !previous || !previous.deviceSecret.equals(result.deviceSecret);
-    const repoint = isNew || this.#pointsAtPc();
+    const repoint = result.kind === "pc" && (isNew || this.#pointsAtPc());
     this.pairing = {
+      kind: result.kind,
       pcId: result.pcId,
       pcName: result.pcName,
       addresses: [...new Set([address, ...result.addresses])],
@@ -48,7 +51,7 @@ export class PairingStore {
   }
 
   drop(): void {
-    if (this.#pointsAtPc()) this.describer = { ...this.describer, apiKey: "", enabled: false };
+    if (this.pairing?.kind === "pc" && this.#pointsAtPc()) this.describer = { ...this.describer, apiKey: "", enabled: false };
     this.pairing = undefined;
   }
 

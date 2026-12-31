@@ -1,7 +1,7 @@
 // The headset's half of the handshake (protocol section 4). Nothing here is logged, and no
 // error message carries a secret, code, nonce or proof.
 import { PROTOCOL_MIN_VERSION, PROTOCOL_VERSION, protocol } from "@quest3hud/schema/contract";
-import type { ErrorCode, HandshakeMode } from "@quest3hud/schema/contract";
+import type { ErrorCode, HandshakeMode, PeerKind } from "@quest3hud/schema/contract";
 import {
   buildTranscript,
   deriveDeviceSecret,
@@ -61,6 +61,10 @@ export interface HandshakeInput {
 export interface HandshakeResult {
   pcId: string;
   pcName: string;
+  /** Which kind of server answered. */
+  kind: PeerKind;
+  /** The document kinds it holds; absent means all. */
+  docKinds: readonly string[] | undefined;
   deviceSecret: Buffer;
   addresses: string[];
   port: number;
@@ -133,6 +137,8 @@ export async function handshake(socket: LinkSocket, input: HandshakeInput): Prom
     return {
       pcId: challenge.pcId,
       pcName: challenge.pcName,
+      kind: challenge.kind ?? "pc",
+      docKinds: welcome.docKinds,
       // Resume keeps the secret it has (11).
       deviceSecret: mode === "resume" ? Buffer.from(ikm) : deriveDeviceSecret(ikm, headsetNonce, pcNonce),
       addresses: welcome.addresses,
