@@ -13,7 +13,8 @@ namespace Hud
 {
     /// <summary>
     /// YOLOX on the Inference Engine, run a few layers per <see cref="Tick"/>. A frame is
-    /// recognised as new by its texture reference, so the feed must alternate textures.
+    /// recognised as new by its texture reference, so the feed must alternate textures. A pass
+    /// that fails is dropped and the next frame tried; several in a row stop the detector.
     /// </summary>
     public sealed class ObjectDetector : IObjectDetector
     {
@@ -36,9 +37,14 @@ namespace Hud
         private readonly List<string> _labels = new List<string>();
         private readonly Stopwatch _watch = new Stopwatch();
 
+        private readonly RetryBudget _retries = new RetryBudget(MaxFailures);
+        private readonly BackendType _backend;
+
         private Worker _worker;
         private Tensor<float> _input;
-        private Tensor<float> _output;
+        private Tensor<float> _result;   // a CPU copy of the output, owned here until published
+        private Exception _readError;
+        private float[] _raw;
         private RenderTexture _square;
         private Texture2D _grey;
         private float[] _expanded;
@@ -47,12 +53,15 @@ namespace Hud
         private int _contentWidth;
         private int _contentHeight;
         private bool _running;
+        private bool _reading;           // a read-back is on its way; the worker must outlive it
         private bool _stale;
         private bool _disposed;
-        private int _failures;
-        private int _lastTickFrame;
-        private readonly BackendType _backend;
-        public ObjectDetector(BackendType? backend = null) { _backend = backend ?? (Application.isEditor ? BackendType.CPU : BackendType.GPUCompute); }
+
+        /// <param name="backend">Where the network runs. Null picks the GPU, or in the editor the CPU.</param>
+        public ObjectDetector(BackendType? backend = null)
+        {
+            _backend = backend ?? (Application.isEditor ? BackendType.CPU : BackendType.GPUCompute);
+        }
 
         /// <summary>Wearer-facing reason the detector does not work, or null.</summary>
         public string Problem { get; private set; }
@@ -84,36 +93,27 @@ namespace Hud
                 return;
             }
 
+            if (_worker == null && !TrySetUp())
+            {
+                return;
+            }
+
             try
             {
-                if (_worker == null && !SetUp())
-                {
-                    return;
-                }
-
-                // A readback's data lives one frame, so a run that missed a frame is out of date.
-                if (_running && Time.frameCount - _lastTickFrame > 1)
-                {
-                    _stale = true;
-                }
-
-                _lastTickFrame = Time.frameCount;
                 if (_running)
                 {
                     Advance(frame);
                 }
 
-                if (!_running && frame != null && frame != _submitted)
+                // The worker is not given new work while its last output is still being read.
+                if (!_running && !_reading && frame != null && frame != _submitted)
                 {
                     Submit(frame);
                 }
             }
             catch (Exception exception)
             {
-                Debug.LogException(exception);
-                Problem = "The object detector stopped.";
-                _running = false;
-                _schedule = null;
+                Fail(exception);
             }
         }
 
@@ -123,11 +123,16 @@ namespace Hud
             _disposed = true;
             _running = false;
             _schedule = null;
-            _output = null;
-            _worker?.Dispose();
-            _worker = null;
-            _input?.Dispose();
-            _input = null;
+            _readError = null;
+            _result?.Dispose();
+            _result = null;
+
+            // A read-back in flight still reads the worker's output; Read frees these when it ends.
+            if (!_reading)
+            {
+                FreeWorker();
+            }
+
             if (_square != null)
             {
                 _square.Release();
@@ -139,6 +144,46 @@ namespace Hud
             {
                 Object.Destroy(_grey);
                 _grey = null;
+            }
+        }
+
+        private void FreeWorker()
+        {
+            _worker?.Dispose();
+            _worker = null;
+            _input?.Dispose();
+            _input = null;
+        }
+
+        // One failed pass costs only itself. The reason is logged when it changes, never the data.
+        private void Fail(Exception exception)
+        {
+            _running = false;
+            _schedule = null;
+            _submitted = null;
+            if (_retries.Fail(exception.GetType().Name + ": " + exception.Message))
+            {
+                Debug.LogException(exception);
+            }
+
+            if (_retries.Spent)
+            {
+                Problem = "The object detector stopped.";
+            }
+        }
+
+        // A detector that cannot be set up will not work on a second try either.
+        private bool TrySetUp()
+        {
+            try
+            {
+                return SetUp();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                Problem = "The object detector stopped.";
+                return false;
             }
         }
 
@@ -164,6 +209,7 @@ namespace Hud
             }
 
             _input = new Tensor<float>(new TensorShape(1, 3, InputSize, InputSize));
+            _raw = new float[YoloxHead.BoxCount(InputSize) * (5 + ClassCount)];
             _expanded = new float[YoloxHead.BoxCount(InputSize) * (4 + ClassCount)];
             _square = new RenderTexture(
                 InputSize, InputSize, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -219,7 +265,7 @@ namespace Hud
             _running = true;
         }
 
-        // Schedules more layers, or once they are all scheduled, polls for the result.
+        // Schedules more layers, or once they are all scheduled, waits for the copy of the result.
         private void Advance(Texture frame)
         {
             // A different frame while running means the feed restarted.
@@ -231,20 +277,36 @@ namespace Hud
                 return;
             }
 
-            if (!_output.IsReadbackRequestDone())
+            if (_readError != null)
+            {
+                var error = _readError;
+                _readError = null;
+                throw error;
+            }
+
+            if (_result == null)
             {
                 return;
             }
 
             _running = false;
-            if (_stale)
+            var result = _result;
+            _result = null;
+            try
             {
-                // The feed may have refilled this texture, so let it be submitted again.
-                _submitted = null;
-                return;
-            }
+                if (_stale)
+                {
+                    // The feed may have refilled this texture, so let it be submitted again.
+                    _submitted = null;
+                    return;
+                }
 
-            Publish();
+                Publish(result);
+            }
+            finally
+            {
+                result.Dispose();
+            }
         }
 
         private void ScheduleSlice()
@@ -255,8 +317,7 @@ namespace Hud
                 if (!_schedule.MoveNext())
                 {
                     _schedule = null;
-                    _output = (Tensor<float>)_worker.PeekOutput(); // owned by the worker
-                    _output.ReadbackRequest();
+                    Read((Tensor<float>)_worker.PeekOutput()); // owned by the worker
                     break;
                 }
 
@@ -270,28 +331,66 @@ namespace Hud
             JobHandle.ScheduleBatchedJobs();
         }
 
-        private void Publish()
+        /// <summary>
+        /// Fetches a copy of the output without blocking a frame. The copy has the tensor's own
+        /// length; the buffer behind a GPU tensor is recycled and may be longer, so it is not read
+        /// directly.
+        /// </summary>
+        private async void Read(Tensor<float> output)
         {
-            float[] raw;
+            _reading = true;
+            Tensor copy = null;
+            Exception error = null;
             try
             {
-                raw = _output.DownloadToArray();
+                copy = await output.ReadbackAndCloneAsync();
             }
-            catch (Exception) when (++_failures < MaxFailures)
+            catch (Exception exception)
             {
-                // One lost readback only costs its run. The last one allowed reaches Tick's catch.
-                _submitted = null;
+                error = exception;
+            }
+
+            _reading = false;
+            if (_disposed)
+            {
+                copy?.Dispose();
+                FreeWorker();
                 return;
             }
 
-            YoloxHead.Expand(raw, InputSize, ClassCount, _expanded);
+            // A pass that failed meanwhile has moved on; its copy is of no use.
+            if (!_running)
+            {
+                copy?.Dispose();
+                return;
+            }
+
+            _result = copy as Tensor<float>;
+            if (_result == null)
+            {
+                copy?.Dispose();
+                _readError = error ?? new InvalidOperationException("The detector gave no output.");
+            }
+        }
+
+        private void Publish(Tensor<float> result)
+        {
+            var values = result.AsReadOnlyNativeArray();
+            if (values.Length != _raw.Length)
+            {
+                throw new InvalidOperationException(
+                    $"Expected {_raw.Length} output values, got {values.Length}.");
+            }
+
+            values.CopyTo(_raw);
+            YoloxHead.Expand(_raw, InputSize, ClassCount, _expanded);
 
             // Dividing by the content size, not the square's, normalises to the camera image.
             DetectionDecoder.Decode(
                 _expanded, YoloxHead.BoxCount(InputSize), ClassCount, false,
                 _contentWidth, _contentHeight, MinConfidence, _detections);
             DetectionDecoder.NonMaxSuppress(_detections, IouThreshold, MaxResults);
-            _failures = 0;
+            _retries.Succeed();
             ResultId++;
         }
     }
