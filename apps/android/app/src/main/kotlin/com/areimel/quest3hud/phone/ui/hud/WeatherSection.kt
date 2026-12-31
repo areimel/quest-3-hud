@@ -56,7 +56,7 @@ fun WeatherSection(model: HudModel, search: PlaceSearchState, holder: HudHolder)
     )
     Button(onClick = { holder.searchPlaces(query) }, enabled = canSearch) { Text(stringResource(R.string.hud_search)) }
     if (search.searching) Hint(stringResource(R.string.hud_searching))
-    search.results?.let { results ->
+    search.resultsFor(query)?.let { results ->
         if (results.isEmpty()) Hint(stringResource(R.string.hud_no_results))
         for (result in results) {
             Box(

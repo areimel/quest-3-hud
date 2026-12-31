@@ -26,12 +26,19 @@ class HolderFixture {
 
     /** Every write throws, as with full storage. */
     var full = false
+
+    /** Runs before each write; a test can hold the disk thread here. */
+    var beforeWrite: () -> Unit = {}
     private val store = object : DocStore {
         private val memory = MemoryDocStore()
         override fun <T> transaction(block: () -> T) = memory.transaction(block)
         override fun read(id: String) = memory.read(id)
         override fun readAll() = memory.readAll()
-        override fun write(row: DocRow) = if (full) throw IllegalStateException("full") else memory.write(row)
+        override fun write(row: DocRow) {
+            beforeWrite()
+            if (full) throw IllegalStateException("full")
+            memory.write(row)
+        }
         override fun delete(ids: Collection<String>) = memory.delete(ids)
     }
     val documents = Documents(store, "ph_0000000000000001") { now }.also { it.seed() }

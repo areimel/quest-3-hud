@@ -58,7 +58,8 @@ fun HudScreen(graph: AppGraph) {
         SwitchRow(stringResource(R.string.hud_bright_room), prefs.brightRoom) { on ->
             holder.setPrefs { it.copy(brightRoom = on) }
         }
-        Brightness(prefs.brightness) { value -> holder.setPrefs { it.copy(brightness = value) } }
+        val failures by holder.brightnessFailures.collectAsStateWithLifecycle()
+        Brightness(prefs.brightness, failures) { holder.setBrightness(it) }
 
         Effect(R.string.hud_glow, prefs.glow) { level -> holder.setPrefs { it.copy(glow = level) } }
         Effect(R.string.hud_texture, prefs.displayTexture) { level -> holder.setPrefs { it.copy(displayTexture = level) } }
@@ -83,11 +84,11 @@ private fun ProfileRow(profile: ProfileChoice, onSelect: () -> Unit) = Row(
 
 /** Holds the value while the slider moves and saves it on release. */
 @Composable
-private fun Brightness(stored: Double, onCommit: (Double) -> Unit) {
+private fun Brightness(stored: Double, failures: Int, onCommit: (Double) -> Unit) {
     val range = Contract.PrefsLimits.brightness
     var moving by remember { mutableStateOf(false) }
     var value by remember { mutableStateOf(stored.toFloat()) }
-    LaunchedEffect(stored) { if (!moving) value = stored.toFloat() }
+    LaunchedEffect(stored, failures) { if (!moving) value = stored.toFloat() }
     val label = stringResource(R.string.hud_brightness)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label)

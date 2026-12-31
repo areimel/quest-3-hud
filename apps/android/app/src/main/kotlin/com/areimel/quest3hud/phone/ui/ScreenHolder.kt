@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -31,6 +32,7 @@ fun <T> Documents.watch(read: suspend () -> T): Flow<T> = callbackFlow {
 class Message(val text: String? = null, val textRes: Int = 0, val actionRes: Int = 0, val action: () -> Unit = {})
 
 const val SAVE_FAILED = "Could not save."
+const val READ_FAILED = "Could not read."
 
 open class ScreenHolder(protected val scope: CoroutineScope) {
     private val outbox = Channel<Message>(Channel.BUFFERED)
@@ -59,6 +61,10 @@ open class ScreenHolder(protected val scope: CoroutineScope) {
         outbox.trySend(message)
     }
 
-    /** Listens to the documents only while a screen collects. Null until the first read. */
-    protected fun <T> Flow<T>.held(): StateFlow<T?> = stateIn(scope, SharingStarted.WhileSubscribed(), null)
+    /**
+     * Listens to the documents only while a screen collects. Null until the first read. A failed read
+     * would end the app from here: it is said instead, and the next visit to the screen reads again.
+     */
+    protected fun <T> Flow<T>.held(): StateFlow<T?> =
+        catch { show(Message(text = READ_FAILED)) }.stateIn(scope, SharingStarted.WhileSubscribed(), null)
 }
