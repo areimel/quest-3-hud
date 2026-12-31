@@ -116,7 +116,7 @@ namespace Hud
         /// <summary>Drops a mode that threw and returns to the first. If the first one throws, only logs.</summary>
         void Fail(Exception e)
         {
-            Debug.LogException(e);
+            HudLog.Error("mode", e);
             var failed = Current;
             app.Events.Publish(new ModeFailed(failed.Id, e.GetType().Name));
             if (failed == modes[0]) return;
@@ -129,7 +129,7 @@ namespace Hud
         static void TryExit(IVisorMode mode)
         {
             try { mode.Exit(); }
-            catch (Exception e) { Debug.LogException(e); }
+            catch (Exception e) { HudLog.Error("mode", e); }
         }
     }
 }

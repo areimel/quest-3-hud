@@ -217,7 +217,7 @@ namespace Hud
             connector.Stop(LinkClose.Unpaired);
             RaiseDown();
             scanServer?.Clear(record);
-            if (!files.DeletePairing(kind)) Debug.LogWarning(Prefix + "the pairing file could not be removed.");
+            if (!files.DeletePairing(kind)) HudLog.Warn("link", Prefix + "the pairing file could not be removed.");
             record = null;
             DocKinds = null;
             Reason = null;
@@ -350,8 +350,8 @@ namespace Hud
             if (online && !before && connector.State == ConnectorState.Waiting) connector.RetryNow();
         }
 
-        string Prefix { get { return kind == PeerKind.Phone ? "[HUD] Phone link: " : "[HUD] Link: "; } }
+        string Prefix { get { return kind == PeerKind.Phone ? "Phone link: " : "Link: "; } }
 
-        void Log(string text) { Debug.Log(Prefix + text); }
+        void Log(string text) { HudLog.Info("link", Prefix + text); }
     }
 }

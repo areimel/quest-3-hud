@@ -172,7 +172,7 @@ namespace Hud
             available = textShader != null && textShader.isSupported && uiShader != null && uiShader.isSupported;
             if (!available)
             {
-                Debug.LogWarning("[HUD] The visor shaders in Resources/hud/shaders are missing or do not compile; the HUD will be drawn flat.");
+                HudLog.Warn("visor", "The visor shaders in Resources/hud/shaders are missing or do not compile; the HUD will be drawn flat.");
                 return;
             }
             uiMaterial = new Material(uiShader) { name = "Hud Visor UI", hideFlags = HideFlags.HideAndDontSave };

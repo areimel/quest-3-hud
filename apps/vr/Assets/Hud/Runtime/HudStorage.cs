@@ -58,7 +58,7 @@ namespace Hud
                         }
                     }
                 }
-                catch (Exception e) { Debug.LogWarning("[HUD] No internal storage, using the data folder: " + e.Message); }
+                catch (Exception e) { HudLog.Warn("storage", "No internal storage, using the data folder: " + e.Message); }
 #endif
                 return privateDir;
             }
@@ -68,7 +68,7 @@ namespace Hud
         {
             // PrivateDir is asked first, as it is what finds out.
             if (string.IsNullOrEmpty(secret) || (PrivateDir != null && !privateDirExposed)) return true;
-            Debug.LogWarning("[HUD] No internal storage, so a secret was not saved.");
+            HudLog.Warn("storage", "No internal storage, so a secret was not saved.");
             return false;
         }
 
@@ -79,7 +79,7 @@ namespace Hud
 
         public static ProfileStore LoadProfiles()
         {
-            return new ProfileStore(ShippedJson("hud/profiles"), ProfilesDir, message => Debug.LogWarning("[HUD] " + message));
+            return new ProfileStore(ShippedJson("hud/profiles"), ProfilesDir, message => HudLog.Warn("storage", message));
         }
 
         /// <summary>
@@ -114,17 +114,17 @@ namespace Hud
             {
                 if (!File.Exists(StatePath)) return;
                 File.Copy(StatePath, Path.ChangeExtension(StatePath, ".bad"), true);
-                Debug.LogWarning("[HUD] Could not read state.json (" + error + "). A copy was kept as state.bad.");
+                HudLog.Warn("storage", "Could not read state.json (" + error + "). A copy was kept as state.bad.");
             }
-            catch (IOException e) { Debug.LogWarning("[HUD] Could not read or copy state.json: " + e.Message); }
-            catch (UnauthorizedAccessException e) { Debug.LogWarning("[HUD] Could not read or copy state.json: " + e.Message); }
+            catch (IOException e) { HudLog.Warn("storage", "Could not read or copy state.json: " + e.Message); }
+            catch (UnauthorizedAccessException e) { HudLog.Warn("storage", "Could not read or copy state.json: " + e.Message); }
         }
 
         public static bool SaveState(AppState state) { return HudJson.TryWriteFile(StatePath, state); }
 
         public static ScanCatalogStore OpenScans()
         {
-            return new ScanCatalogStore(ScansDir, message => Debug.LogWarning("[HUD] " + message));
+            return new ScanCatalogStore(ScansDir, message => HudLog.Warn("storage", message));
         }
 
         /// <summary>Never logs why reading failed: the reason can quote the key.</summary>
@@ -133,7 +133,7 @@ namespace Hud
             ScanSecrets secrets;
             if (!HudJson.TryReadFile(SecretsPath, out secrets))
             {
-                if (File.Exists(SecretsPath)) Debug.LogWarning("[HUD] Could not read scan-secrets.json.");
+                if (File.Exists(SecretsPath)) HudLog.Warn("storage", "Could not read scan-secrets.json.");
                 secrets = new ScanSecrets();
             }
             secrets.ApiKey = ApiKeyText.Clean(secrets.ApiKey);
@@ -155,7 +155,7 @@ namespace Hud
                 record.Normalise();
                 if (record.IsFor(kind)) return record;
             }
-            if (File.Exists(path)) Debug.LogWarning("[HUD] " + Path.GetFileName(path) + " holds no usable pairing.");
+            if (File.Exists(path)) HudLog.Warn("storage", Path.GetFileName(path) + " holds no usable pairing.");
             return null;
         }
 
@@ -188,7 +188,7 @@ namespace Hud
             {
                 bool exists = File.Exists(SyncIndexPath) || File.Exists(SyncIndexPath + HudJson.TempSuffix);
                 found = exists ? StoredIndex.Unreadable : StoredIndex.Missing;
-                if (exists) Debug.LogWarning("[HUD] Could not read sync.json.");
+                if (exists) HudLog.Warn("storage", "Could not read sync.json.");
                 index = new SyncIndex();
             }
             index.Normalise();

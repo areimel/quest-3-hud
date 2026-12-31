@@ -216,7 +216,7 @@ namespace Hud
             catch (InvalidOperationException e)     // for example plain HTTP in a build that forbids it
             {
                 request.Dispose();
-                Debug.LogWarning("[HUD] Request refused: " + e.Message);
+                HudLog.Warn("scan", "Request refused: " + e.Message);
                 done(0, null, "The app could not use that address.");
             }
         }

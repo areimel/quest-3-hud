@@ -166,7 +166,7 @@ namespace Hud
             _submitted = null;
             if (_retries.Fail(exception.GetType().Name + ": " + exception.Message))
             {
-                Debug.LogException(exception);
+                HudLog.Error("scan", exception);
             }
 
             if (_retries.Spent)
@@ -184,7 +184,7 @@ namespace Hud
             }
             catch (Exception exception)
             {
-                Debug.LogException(exception);
+                HudLog.Error("scan", exception);
                 Problem = "The object detector stopped.";
                 return false;
             }

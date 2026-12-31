@@ -84,7 +84,7 @@ namespace Hud
             if (result.Status != DescribeStatus.Done || entry == null) return;
 
             entry.Description = result.Description;
-            if (!store.Save(catalog)) Debug.LogWarning("[HUD] A scan's description was not saved.");
+            if (!store.Save(catalog)) HudLog.Warn("scan", "A scan's description was not saved.");
             EntryChanged?.Invoke(entry.Id, false, false);
             Changed?.Invoke();
         }
@@ -270,7 +270,7 @@ namespace Hud
 
         static Texture2D Unreadable(Exception e)
         {
-            Debug.LogWarning("[HUD] Could not read a scan's picture: " + e.Message);
+            HudLog.Warn("scan", "Could not read a scan's picture: " + e.Message);
             return null;
         }
 

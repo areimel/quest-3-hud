@@ -70,6 +70,7 @@ namespace Hud
         void Awake()
         {
             Instance = this;
+            HudLogService.Prepare();
             Events = new HudEvents();
             State = HudStorage.LoadState();
             Themes = HudStorage.LoadThemes();
@@ -177,7 +178,7 @@ namespace Hud
             }
             if (unsavedProfile != profile)
             {
-                Debug.LogWarning("[HUD] Could not save profile " + profile.Id + " to " + HudStorage.ProfilesDir);
+                HudLog.Warn("app", "Could not save profile " + profile.Id + " to " + HudStorage.ProfilesDir);
                 Events.Publish(new SaveFailed("profile"));
                 if (Alerts != null) Alerts.Notify("Could not save this layout.");
             }
@@ -199,7 +200,7 @@ namespace Hud
             if (!stateDirty) return;
             // Still dirty, so Update tries again.
             saveAt = Time.unscaledTime + SaveRetrySeconds;
-            Debug.LogWarning("[HUD] Could not save state to " + HudStorage.StatePath);
+            HudLog.Warn("app", "Could not save state to " + HudStorage.StatePath);
             Events.Publish(new SaveFailed("state"));
         }
 

@@ -1,6 +1,5 @@
 using System;
 using Hud.Core;
-using UnityEngine;
 
 namespace Hud
 {
@@ -71,7 +70,7 @@ namespace Hud
             try { sample = source.Read(now.UtcMs); }
             catch (Exception e)
             {
-                if (!warned) Debug.LogWarning("[HUD] Resource readings failed: " + e.Message);
+                if (!warned) HudLog.Warn("monitor", "Resource readings failed: " + e.Message);
                 warned = true;
             }
             // Nothing read shows as unknown: numbers left standing would be believed.

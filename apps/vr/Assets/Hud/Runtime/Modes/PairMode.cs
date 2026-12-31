@@ -175,7 +175,7 @@ namespace Hud
             decode = null;
             if (finished.IsFaulted)
             {
-                Debug.LogWarning("[HUD] A QR decode failed: " + finished.Exception.GetBaseException().GetType().Name);
+                HudLog.Warn("link", "A QR decode failed: " + finished.Exception.GetBaseException().GetType().Name);
                 return true;
             }
             if (decodeGeneration != generation) return true;

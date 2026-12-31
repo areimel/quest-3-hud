@@ -98,7 +98,7 @@ namespace Hud
             var shader = Resources.Load<Shader>(ShaderPath);
             if (shader == null || !shader.isSupported)
             {
-                if (!warned) Debug.LogWarning("[HUD] The visor glass shader is missing or does not compile; no glass is drawn.");
+                if (!warned) HudLog.Warn("visor", "The visor glass shader is missing or does not compile; no glass is drawn.");
                 warned = true;
                 return;
             }

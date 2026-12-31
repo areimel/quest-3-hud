@@ -1,4 +1,5 @@
 using System;
+using Hud.Core;
 using UnityEngine;
 
 namespace Hud
@@ -23,7 +24,7 @@ namespace Hud
 
         static byte[] Refused(Exception e)
         {
-            Debug.LogWarning("[HUD] Could not encode a picture: " + e.Message);
+            HudLog.Warn("scan", "Could not encode a picture: " + e.Message);
             return null;
         }
     }

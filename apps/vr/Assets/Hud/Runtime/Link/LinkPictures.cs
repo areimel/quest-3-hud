@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Hud.Core;
-using UnityEngine;
 using UnityEngine.Networking;
 
 namespace Hud
@@ -124,7 +123,7 @@ namespace Hud
 
         static void Report(string id, string what, long status)
         {
-            Debug.LogWarning("[HUD] Link: the picture of scan " + id + " " + what + " (" + status + ")");
+            HudLog.Warn("link", "Link: the picture of scan " + id + " " + what + " (" + status + ")");
         }
 
         /// <summary>
@@ -181,7 +180,7 @@ namespace Hud
                 request.Dispose();
                 inFlight = null;
                 queue.LinkDown();       // every request would be refused the same way
-                Debug.LogWarning("[HUD] Link: picture request refused: " + e.GetType().Name);
+                HudLog.Warn("link", "Link: picture request refused: " + e.GetType().Name);
             }
         }
     }

@@ -1,4 +1,5 @@
 using System;
+using Hud.Core;
 using UnityEngine;
 
 namespace Hud
@@ -44,7 +45,7 @@ namespace Hud
             // typed in that case instead of silently dropping it.
             bool accepted = status == TouchScreenKeyboard.Status.Done
                 || (status == TouchScreenKeyboard.Status.LostFocus && !string.IsNullOrEmpty(text) && text != initialText);
-            Debug.Log("[HUD] Keyboard closed with status " + status);
+            HudLog.Info("ui", "Keyboard closed with status " + status);
             if (accepted && callback != null) callback(text);
         }
     }

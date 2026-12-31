@@ -204,7 +204,7 @@ namespace Hud
 
         void Warn(Exception e)
         {
-            if (!warned) Debug.LogWarning("[HUD] Phone readings failed: " + e.Message);
+            if (!warned) HudLog.Warn("phone", "Phone readings failed: " + e.Message);
             warned = true;
         }
 

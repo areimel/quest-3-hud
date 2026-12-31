@@ -1,3 +1,4 @@
+using Hud.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -12,7 +13,7 @@ namespace Hud
     {
         public const string DefaultFolder = "MetaTouchPlus";
         const string TemplateName = "UniversalController";
-        const string MissingMessage = "[HUD] Meta controller models not found; run tools/fetch-meta-controllers.sh";
+        const string MissingMessage = "Meta controller models not found; run tools/fetch-meta-controllers.sh";
 
         // From Meta's model space to the OpenXR grip pose. Neither value needs mirroring: X is zero.
         static readonly Vector3 GripOffsetPosition = new Vector3(0f, -0.020f, 0.046f);
@@ -43,7 +44,7 @@ namespace Hud
 
             if (!available)
             {
-                Debug.Log(MissingMessage);
+                HudLog.Info("controllers", MissingMessage);
                 return;
             }
             // The HUD outlives scene loads; the controllers do not.

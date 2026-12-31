@@ -50,7 +50,7 @@ namespace Hud
 
         static ResourcePoll Poll(string name, long everyMs, Func<bool> read, Action clear)
         {
-            return new ResourcePoll(name, everyMs, read, clear, line => Debug.LogWarning("[HUD] " + line));
+            return new ResourcePoll(name, everyMs, read, clear, line => HudLog.Warn("monitor", line));
         }
 
         public ResourceSample Read(long utcMs)
@@ -101,7 +101,7 @@ namespace Hud
                 if (!logged && value != 0f)
                 {
                     logged = true;
-                    Debug.Log("[HUD] First " + name + " value: " + value + " (expected on a 0 to 100 scale)");
+                    HudLog.Info("monitor", "First " + name + " value: " + value + " (expected on a 0 to 100 scale)");
                 }
                 return value;
             }
