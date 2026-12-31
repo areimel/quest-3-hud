@@ -8,8 +8,17 @@ namespace Hud.Core
         /// <summary>The contract's <c>sensorStaleAfterMs</c>.</summary>
         public const long StaleAfterMs = 5000;
 
+        /// <summary>The contract's <c>slowLocationIntervalMs</c>.</summary>
+        public const long SlowLocationIntervalMs = 300000;
+
+        /// <summary>Past this age a fix is not where the phone is now: two slow fixes were missed.</summary>
+        private const long OldFixAfterMs = 3 * SlowLocationIntervalMs;
+
         // When each held group arrived, on the headset clock.
         private long _locationMs, _headingMs, _stepsMs, _batteryMs, _signalMs;
+
+        // The last position that came without a fix time, kept also after it went stale.
+        private PhoneLocation _untimed;
 
         public PhoneMonitor()
         {
@@ -19,7 +28,14 @@ namespace Hud.Core
         /// <summary>Never null. A new object after every change.</summary>
         public PhoneSnapshot Latest { get; private set; }
 
+        /// <summary>For anything that would show or use a position as the current one.</summary>
+        public static bool IsFixOld(PhoneLocation fix, long nowMs)
+        {
+            return fix != null && nowMs - fix.FixUtcMs > OldFixAfterMs;
+        }
+
         /// <summary>A group present replaces that whole group.</summary>
+        /// <param name="nowMs">When the message was received, on the headset clock.</param>
         public void Add(PhoneSnapshot message, long nowMs)
         {
             if (message == null) return;
@@ -29,8 +45,7 @@ namespace Hud.Core
             var location = message.Location;
             if (location != null)
             {
-                long age = location.FixMs.HasValue ? Math.Max(0L, message.AtMs - location.FixMs.Value) : 0L;
-                location.FixUtcMs = nowMs - age;
+                location.FixUtcMs = FixTime(location, message.AtMs, nowMs);
                 next.Location = location;
                 _locationMs = nowMs;
             }
@@ -63,6 +78,7 @@ namespace Hud.Core
 
         public void Clear()
         {
+            _untimed = null;
             var held = Latest;
             if (held.AtMs == 0 && held.Location == null && held.Heading == null && held.Steps == null
                 && held.Battery == null && held.Signal == null)
@@ -71,6 +87,18 @@ namespace Hud.Core
             }
 
             Latest = new PhoneSnapshot();
+        }
+
+        private long FixTime(PhoneLocation location, long atMs, long nowMs)
+        {
+            if (location.FixMs.HasValue) return nowMs - Math.Max(0L, atMs - location.FixMs.Value);
+            if (!location.HasPosition) return nowMs;
+
+            // Without a fix time, the same position again is taken as the same fix.
+            bool repeated = _untimed != null && _untimed.Lat == location.Lat && _untimed.Lon == location.Lon;
+            long time = repeated ? Math.Min(_untimed.FixUtcMs, nowMs) : nowMs;
+            _untimed = location;    // the caller puts the time on it
+            return time;
         }
 
         private static bool Expired(object group, ref long arrivedMs, long nowMs)

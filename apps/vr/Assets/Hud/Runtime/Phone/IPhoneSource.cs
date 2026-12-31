@@ -9,6 +9,8 @@ namespace Hud
         public PhoneSnapshot Data;
         /// <summary>The wearer pressed Align on the phone.</summary>
         public bool Align;
+        /// <summary>When it came in (UTC ms); 0 means just now.</summary>
+        public long ReceivedMs;
     }
 
     /// <summary>Where the paired phone's readings come from. Used from the main thread only.</summary>

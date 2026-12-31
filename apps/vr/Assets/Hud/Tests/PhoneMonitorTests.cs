@@ -1,3 +1,4 @@
+using System;
 using Hud.Core;
 using NUnit.Framework;
 
@@ -63,6 +64,22 @@ namespace Hud.Tests
 
             _monitor.Add(new PhoneSnapshot { AtMs = 9000, Location = new PhoneLocation { FixMs = 9500 } }, Now);
             Assert.AreEqual(Now, _monitor.Latest.Location.FixUtcMs);
+        }
+
+        [Test]
+        public void Add_APositionRepeatedWithoutAFixTimeKeepsItsFirstTime()
+        {
+            var message = new Func<double, PhoneSnapshot>(lat => new PhoneSnapshot
+            {
+                Location = new PhoneLocation { Lat = lat, Lon = 20 }
+            });
+
+            _monitor.Add(message(10), Now);
+            _monitor.Add(message(10), Now + 1000);
+            Assert.AreEqual(Now, _monitor.Latest.Location.FixUtcMs, "The same position is not a new fix.");
+
+            _monitor.Add(message(10.5), Now + 2000);
+            Assert.AreEqual(Now + 2000, _monitor.Latest.Location.FixUtcMs, "A moved position is a new fix.");
         }
 
         [Test]

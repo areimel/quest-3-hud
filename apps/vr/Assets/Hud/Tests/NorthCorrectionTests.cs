@@ -131,6 +131,17 @@ namespace Hud.Tests
             AssertNorth(200f);
         }
 
+        [Test]
+        public void Walking_AWalkedNorthStaysWhenOnlyTheLatestSampleIsFarOff()
+        {
+            Walk(90f);
+            Walk(125f, 7);    // within 45 degrees, so north creeps a degree each time, to 97
+
+            // 48 degrees off north, but the agreeing window's mean, 127.5, is only 30.5 off.
+            Assert.IsFalse(Step(145f));
+            AssertNorth(97f);
+        }
+
         [TestCase(0.99)]
         [TestCase(4.01)]
         [TestCase(20)]
@@ -200,6 +211,16 @@ namespace Hud.Tests
             Align(100f);
             Step(110f);
             AssertNorth(100.5f);
+        }
+
+        [Test]
+        public void ForgetPhone_KeepsTheNorthSetByHand()
+        {
+            _north.SetByHand();
+            _north.ForgetPhone();
+
+            Assert.AreEqual(NorthSource.ByHand, _north.Source(true));
+            AssertNorth(123f);
         }
 
         [Test]

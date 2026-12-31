@@ -14,6 +14,9 @@ namespace Hud.Core
         /// <summary>A whole message, for <see cref="TransportEventKind.Text"/>. It may hold private content.</summary>
         public string Text { get; set; }
 
+        /// <summary>When a text message came in (UTC ms), stamped by the thread that read it.</summary>
+        public long ReceivedMs { get; set; }
+
         /// <summary>For <see cref="TransportEventKind.Closed"/>; 0 when there was no close frame.</summary>
         public int CloseCode { get; set; }
 
@@ -24,7 +27,11 @@ namespace Hud.Core
 
         public static TransportEvent Message(string text)
         {
-            return new TransportEvent { Kind = TransportEventKind.Text, Text = text };
+            return new TransportEvent
+            {
+                Kind = TransportEventKind.Text, Text = text,
+                ReceivedMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            };
         }
 
         public static TransportEvent Closed(int closeCode, string error = null)

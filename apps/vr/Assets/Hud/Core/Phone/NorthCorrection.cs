@@ -45,6 +45,14 @@ namespace Hud.Core
             _samples.Clear();
         }
 
+        /// <summary>Drops what a forgotten phone taught; a north set by hand stays as it was.</summary>
+        public void ForgetPhone()
+        {
+            _north = null;
+            _samples.Clear();
+            _lastFix = null;
+        }
+
         /// <summary>False without a bearing.</summary>
         public bool Align(float headYaw, PhoneHeading heading)
         {
@@ -93,7 +101,12 @@ namespace Hud.Core
             }
 
             // A long, steady disagreement with a north learnt by walking: the tracking was reset.
-            if (_phoneSource != NorthSource.Walking || !agreed) return false;
+            if (_phoneSource != NorthSource.Walking || !agreed
+                || Math.Abs(HeadingMath.DeltaDegrees(_north.Value, mean)) <= SidewaysDegrees)
+            {
+                return false;
+            }
+
             _north = mean;
             return true;
         }

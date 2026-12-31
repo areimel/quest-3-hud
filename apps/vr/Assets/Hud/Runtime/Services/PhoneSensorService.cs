@@ -113,7 +113,11 @@ namespace Hud
             if (news == PhoneNews.Connected) app.Alerts.Notify("Phone connected");
             else if (news == PhoneNews.Disconnected) app.Alerts.Notify("Phone disconnected");
             // Does nothing, and makes nothing, when nothing is held.
-            if (linkState == PhoneLinkState.NotPaired) monitor.Clear();
+            if (linkState == PhoneLinkState.NotPaired)
+            {
+                monitor.Clear();
+                north.ForgetPhone();
+            }
 
             UpdateSubscription(nowMs);
         }
@@ -126,7 +130,9 @@ namespace Hud
                 PhoneMessage next;
                 while (source.TryReceive(out next))
                 {
-                    if (next.Data != null) Take(next.Data, nowMs);
+                    // Ages from when it came in, however long it then waited for the main thread.
+                    long receivedMs = next.ReceivedMs > 0 ? Math.Min(next.ReceivedMs, nowMs) : nowMs;
+                    if (next.Data != null) Take(next.Data, receivedMs, nowMs);
                     else if (next.Align)
                     {
                         // A reading held too long must not set north.
@@ -138,9 +144,9 @@ namespace Hud
             catch (Exception e) { Warn(e); }
         }
 
-        void Take(PhoneSnapshot message, long nowMs)
+        void Take(PhoneSnapshot message, long receivedMs, long nowMs)
         {
-            monitor.Add(message, nowMs);
+            monitor.Add(message, receivedMs);
             if (message.Location == null || !app.State.UsePhoneNorth) return;
             var head = Camera.main;
             var fix = Latest.Location;
@@ -159,9 +165,7 @@ namespace Hud
             if (linkState != PhoneLinkState.Connected) return;
 
             widgetIds.Clear();
-            foreach (var group in app.Active.Groups)
-                foreach (var placement in group.Widgets)
-                    widgetIds.Add(placement.Widget);
+            app.AddShownWidgetIds(widgetIds);
             var wants = PhoneWants.For(widgetIds, app.State.UsePhoneLocation, app.State.UsePhoneNorth);
 
             try

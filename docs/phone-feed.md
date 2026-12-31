@@ -69,13 +69,14 @@ The phone sends `sensors.data` at most once a second, and only the groups subscr
 
 ## Stale and missing
 
-- A group is dropped 5 s after it last arrived (headset clock). A new group replaces the whole of the old one.
+- A group is dropped 5 s after it last arrived (headset clock), counted from when the headset received it, not from when the app got round to it. A new group replaces the whole of the old one.
+- A position whose fix is over 15 minutes old (`PhoneMonitor.IsFixOld`, three times `slowLocationIntervalMs`) is not shown as current: the Location widget and the speed read `--`. Without `fixMs`, the same position again keeps the time it first arrived.
 - `--` on the HUD means the value is unknown: not sent, or stale.
 - `No phone` means no phone is paired, none has connected since the app started, or the link has been down for more than 5 s. A shorter dropout goes unnoticed. The notices "Phone connected" and "Phone disconnected" follow the same rule.
 
 ## What is asked for
 
-The headset subscribes (`sensors.sub`) only to what the widgets on the HUD need. It looks once a second, after a rebuild and after each reconnect.
+The headset subscribes (`sensors.sub`) only to what the widgets on the HUD need; a widget left out for lack of room asks for nothing. It looks once a second, after a rebuild and after each reconnect.
 
 | Widget on the HUD | Toggle it needs | Groups | Location rate |
 | --- | --- | --- | --- |
@@ -92,8 +93,10 @@ The rate is `slow` (low power) only when weather is the one thing that needs the
 Three sources, in `NorthCorrection` (`Core/Phone/`):
 
 - **By hand.** "Set north" on the heading strip. It drops the phone's north, and walking does not correct it until the next Align. After a restart a saved hand-set north is still drawn, and walking may correct it.
-- **Align.** The button on the heading strip or in the phone app: north is head yaw less the phone's bearing (`trueDeg`, else `magneticDeg`), so point the phone where you are looking. The phone sends a `heading` reading just before its `sensors.align`, subscribed or not.
-- **Walking.** A fix counts when the speed is 1.0 to 4.0 m/s, the accuracy 20 m or better and the fix at most 5 s old; it is taken that you look where you walk. With no north from the phone, 8 fixes in a row (no gap over 10 s) all within 20° of their mean set it. After that, a fix within 45° of north nudges it by 5% of the difference, at most 1°. A north learnt by walking is replaced when 8 agreeing fixes disagree with it by more than 45°.
+- **Align.** The button on the heading strip or in the phone app: north is head yaw less the phone's bearing (`trueDeg`, else `magneticDeg`), so point the phone where you are looking. While the headset has a subscription, the phone sends a `heading` reading before its `sensors.align` (it waits up to 1.5 s for one), whether or not `heading` was asked for. With no subscription it sends only the `sensors.align`, so there is no reading to align with.
+- **Walking.** A fix counts when the speed is 1.0 to 4.0 m/s, the accuracy 20 m or better and the fix at most 5 s old; it is taken that you look where you walk. With no north from the phone, 8 fixes in a row (no gap over 10 s) all within 20° of their mean set it. After that, a fix within 45° of north nudges it by 5% of the difference, at most 1°. A north learnt by walking is replaced when the latest fix and the mean of 8 agreeing fixes both disagree with it by more than 45°.
+
+Forgetting or unpairing the phone drops the north it gave; the hand-set north is drawn again.
 
 With **Use phone north** off, the hand-set north is used.
 
