@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_open_count">%1$d open</string>
+    <string name="notes_none">No lists yet.</string>
+    <string name="notes_lists_elsewhere">Make, rename and delete lists on the headset or the PC.</string>
+    <string name="notes_back">All lists</string>
+    <string name="notes_line_count">%1$d of %2$d lines</string>
+    <string name="notes_full">The list is full. It holds %1$d lines.</string>
+    <string name="notes_empty">This list is empty.</string>
+    <string name="notes_new_line">New line</string>
+    <string name="notes_length">%1$d of %2$d characters</string>
+    <string name="notes_tick_box">Tick box</string>
+    <string name="notes_add">Add</string>
+    <string name="notes_tick">Tick %1$s</string>
+    <string name="notes_edit">Edit %1$s</string>
+    <string name="notes_edit_title">Edit line</string>
+    <string name="notes_remove">Remove %1$s</string>
+    <string name="notes_removed">Line removed.</string>
+    <string name="notes_undo">Undo</string>
+    <string name="notes_clear_done">Clear done</string>
+    <string name="notes_clear_confirm">Remove all ticked lines from this list?</string>
+    <string name="notes_clear_yes">Remove</string>
+</resources>
