@@ -221,13 +221,14 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - Selecting a group offers **Move**, **Earlier** / **Later** (order within the section), **Split** (the last widget becomes its own group) and **Remove**. A group whose widget has options (such as Resources) also offers **Options**, which lists those options in place of the group's actions.
 - After **Move**, each other section offers **Place here** or **Join** (merge into a group there), or says why not.
 
-**Settings** appear in the middle of the view during edit mode, as a titled panel of eight short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
+**Settings** appear in the middle of the view during edit mode, as a titled panel of nine short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
 - **Profile:** profile (with duplicate, rename, and reset or delete) and theme.
 - **Motion:** follow mode, sway strength or lazy dead zone and ease time, distance, size.
 - **Display:** curve radius, brightness, bright room.
 - **Effects:** effects, then glow, display texture, glass and motes, each **off**, **low** or **full** (full by default; motes low). Turning **Effects** off turns them all off.
 - **General:** sound, 12/24 h, °C/°F.
 - **Scan** and **PC**: the server and pairing settings.
+- **Logs**: detailed logging, this session's latest entries with a warnings or errors filter, **Mark** to flag a moment, and clearing old sessions.
 - **Phone**: pairing (by camera or typed code), reconnect, forget, **Use phone location** and **Use phone north**.
 
 Free-form dragging, a layer tree and nested groups are not in this version.
@@ -301,6 +302,7 @@ Every section is a flat canvas on one plane. Forked text and image shaders (`Hud
 - All data stays on the headset, with three exceptions the wearer sets up: a paired PC companion (§11) holds a synced copy of profiles, notes, timer, weather place, preferences and saved scans on that computer; Open-Meteo receives the chosen coordinates, and the Scan mode's optional server receives a cropped picture of each scanned object. With no server set, no image leaves the headset.
 - Highlight mode uses the camera on the headset only: it stores, sends and logs no picture, and never identifies a person.
 - A paired Android phone holds a synced copy of profiles, notes, timer, weather place and preferences, not scans. Its location and other readings are held on the headset in memory only, never stored, forwarded or logged; the one exception is that the weather request to Open-Meteo carries the phone's position rounded to 2 decimals while the weather follows the phone. The phone link runs on local addresses and is **not encrypted**. Untested on hardware.
+- The headset keeps a session log for finding faults: app events (such as mode, profile and link changes and button presses), the scanner's lock changes with the detector's class names, speeds, warnings and errors, and Unity's own log lines. The app puts no picture, secret or pairing data, location, note text, message body or address into it. It is kept in the app's data folder on the headset, where it can be read over USB, and only the newest 10 sessions stay. The app sends it nowhere.
 - Saved scans, their pictures and the server key are kept in the app's internal no-backup storage on the headset, apart from other settings and out of cloud backup. The key is sent only to the server it was typed for.
 - Plain HTTP is accepted only for a local IP address; named servers need https. On another network the same private address is someone else's machine, so the server should be switched off away from home.
 - Later integrations that need tokens (GitHub) store them only on the headset, never in the repo.

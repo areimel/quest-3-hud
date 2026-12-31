@@ -26,11 +26,13 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/deploy.sh` | `adb install -r` and launch on the connected headset | |
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
+| `tools/logs.sh` | Pulls the headset's session logs into `Logs/headset/`; `--summary` also summarises the newest, `--watch` only follows logcat | |
+| `tools/export-detector.sh` | Re-exports the YOLO11n detector, in a Python venv outside the repo | |
 | `tools/fetch-meta-controllers.sh` | Copies Meta's Touch Plus controller models into the git-ignored `Assets/ThirdParty/` (asks to accept Meta's SDK licence) | 184 MB download |
 
 On the headset the app is called **VR HUD - dev** and is listed under Library > Unknown Sources (not with Store apps). `Editor/AppIdentity.cs` sets that name and the icon on every APK build, from `Assets/Hud/Icon/` (source: Iconify `fluent:headset-vr-24-filled`, MIT). Change them there, not in Player Settings. Keep the application id `com.areimel.quest3hud`: a new id installs a second app without the saved settings and pairings.
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png` and `controllers.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png` (1 to 9), `settings-logs.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png` and `controllers.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -40,24 +42,27 @@ Assets/Hud/
               tokens, profiles and group editing, AppState, JSON stores, widget logic,
               Visor/ (mode ids and rules), Scan/ (detections, target lock, scan timing, catalog,
               server request and reply), Layout/ToolPlane (camera image to tool layer),
+              Events/ (the event bus and event structs),
+              Log/ (entries, ring buffer, JSON lines, retention),
               Link/ (pairing payload and proof, messages, sockets, client, revisions and sync, QR decode),
               Monitor/ (resource feed: catalog, samples, monitor, snapshot),
               Phone/ (phone readings, staleness, what to ask for, north, weather's place)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
+              Log/ (HudLogService, FileLogSink, ConsoleLogSink, EarlyLog), HudReactions,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
               Ui/ (themed element factory and instrument kit), Visor/ (rails, materials, mesh subdivision,
               ray-caster, VisorEffects, VisorGlass), EntranceMotion,
               Widgets/ (one file each), Services/, Monitor/ (resource sources, Skins/),
               Phone/ (phone sources: the link, or a simulated phone),
               Modes/ (IVisorMode, VisorModeRegistry, VisorModeHost),
-              Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
-              CatalogPanel, ScanSettingsPage, PairingSettingsPage, PhoneSettingsPage,
+              Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator, ScanReporter),
+              CatalogPanel, ScanSettingsPage, LogsSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
               Pointer/ (HudPointers: ray style, landing dot and haptics for each interactor),
               Hands/ (HudHands: restyles the rig's hand visuals), Controllers/ (ControllerModels, ControllerVisual)
   Editor/     HudSceneBuilder, BuildScript, AppIdentity, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests, Models/ (CC0 test models)
-  Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector.onnx, labels.txt)
+  Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector-yolo11n.onnx, detector.onnx, labels.txt)
 ```
 
 - `HudBootstrap` creates `HudApp` after scene load. `HudApp.Rebuild()` destroys and recreates every widget whenever the theme, profile or layout changes, so nothing restyles in place.
@@ -65,7 +70,10 @@ Assets/Hud/
 - A profile (format version 2) is a list of groups, each assigned to a section. `WidgetHost` places them with `SectionFlow`. All group edits go through `ProfileEditor`.
 - Profiles hold arrangement only (theme, follow mode, groups, per-placement options). Notes, the timer, weather location and preferences are shared content in `AppState`. Both autosave to the headset's persistent data folder.
 - `HudApp.Modes` (`VisorModeHost`) holds the one active visor mode; left Y cycles them. Edit mode and emergency alerts suspend a mode. Modes draw on two flat head-locked canvases, `Rig.ToolLayer` (reticle and brackets, no ray) and `Rig.ToolPanel` (readout and catalog, takes the ray), never in `Rig.CentreZone`, which belongs to `AlertOverlay`.
-- `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, YOLOX-Tiny, sliced over frames), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam, or a rendered CC0 test model (`RenderedCameraFeed`, in `PlayTests/Models/`) that the real detector scans.
+- `ScanMode` only wires its parts, which it gets from `ScanSources.Create`: a camera feed (`QuestCameraFeed` on the headset, `StillCameraFeed` scanning a photo elsewhere), `ObjectDetector` (Sentis, sliced over frames; YOLO11n by default, `DetectorModel.Shared`, with YOLOX-Tiny kept as `DetectorModel.YoloxTiny`), the catalog panel, and the describer and save hooks. Scene tests pass fakes through the same seam, or a rendered CC0 test model (`RenderedCameraFeed`, in `PlayTests/Models/`) that the real detector scans.
+- `HudApp.Events` (`HudEvents`) carries app-wide announcements as typed structs. It sits next to a class's own C# events, which stay for local wiring, and does not replace them.
+- `HudLogService` is the first service made and the last closed. It writes `persistentDataPath/logs/session-<time>.jsonl` on a background thread, keeps 10 sessions, mirrors entries to logcat and captures Unity's own log. Detailed entries are made only while the switch on the Logs settings page is on (on by default in development builds) and are not mirrored.
+- `HudReactions` is the one place where events drive effects.
 - `LinkService` (`HudApp.Link`) holds two links, `Pc` and `Phone`, each with its own pairing, and syncs content with both; the wire contract is `docs/companion/protocol.md` (the phone is section 12). It gets its files and socket from `LinkParts`, which tests fake.
 - `PairMode` reads the PC's or phone's QR code. It is not in `VisorModeRegistry`: `PairingSettingsPage` and `PhoneSettingsPage` enter it, and it returns to the previous mode. The Phone settings page also holds the **Use phone location** and **Use phone north** toggles.
 - `PhoneSensorService` (in `HudServices.CreateAll`) reads an `IPhoneSource` (`LinkPhoneSource` in the app, `SimulatedPhoneSource` in tests) into `PhoneMonitor`. It subscribes only to what the widgets on show want (`PhoneWants`), within the two headset-only toggles, and keeps the corrected north (`NorthCorrection`). `docs/phone-feed.md` describes the feed.
@@ -84,6 +92,8 @@ Assets/Hud/
 - **A new resource skin is one file** implementing `IResourceSkin`, plus one line in `ResourceSkins` and its name in the `skin` option of `hud-contract.json`. See `docs/resource-feed.md`.
 - **Widgets draw no cards or borders.** Do not call `Ui.Panel` (`WidgetHost` does). Align with `Ui.AnchorFor` / `Ui.AlignFor` and space with theme metrics. Opaque plates come only from `Ui.Dialog`.
 - **Put logic in `Hud.Core`** with tests; keep widgets thin. Widgets keep no state of their own beyond element references.
+- **Log through `HudLog`**, never `Debug.Log`, in `Runtime/`. An area is a short lower-case word.
+- **A new event is one struct** in `Core/Events/` implementing `IHudEvent`, described only through `LogFields` (numbers, flags, ids, short names). Add any string field to the list in `EventCatalogueTests`. Never put free text, a secret, a location, note text, an address or a device name in an event: the log folder can be read over USB. For an entry wanted only in detailed logs, call `HudLog.Event(e, detailed: true)` instead of publishing.
 - **Use wall-clock time** (`HudTime`) for anything time-based, so it survives pause and headset sleep.
 - **Keep files under about 300-400 lines.** Extract shared code on the third real repetition, not earlier.
 - **Comfort limits:** widgets stay within about +/-30 degrees horizontal and +10/-30 degrees vertical at about 1 m; text no smaller than `TextStyle.Small`; controls at least `ControlHeight`; the centre section holds no widgets; no constant blinking; effects brief and switchable off.
@@ -120,12 +130,16 @@ Assets/Hud/
 - A mode's `Redraw` runs after every rebuild: fetch `HudApp.FlatUi` there and never keep it.
 - The camera opens and closes only by restarting passthrough (toggling `ARCameraManager` with `ARCameraFeature.cameraImageSupportEnabled` changed while it is off). `QuestCameraFeed` clears that flag before scene load so the camera stays shut outside Scan mode.
 - The detector and the feed share two alternating frame textures: the feed fetches a new frame only when the detector is idle, so the frame behind the latest result stays valid for cropping. Do not fetch frames on a timer.
-- YOLOX wants BGR, 0..255, letterboxed at the top-left with grey 114; `ObjectDetector` does this. Swapping `detector.onnx` for YOLOX-Nano needs no code change; any other model needs a new head decode.
+- Preprocessing and head decode come from `DetectorModel`: YOLO11n takes RGB 0..1 and gives 1x84x3549, channels first; YOLOX-Tiny takes BGR 0..255 and needs `YoloxHead.Expand`. `ObjectDetector` letterboxes both at the top-left with grey 114. `DetectorBudget.Shared` is the per-frame work limit.
+- Scene tests run on Vulkan (`tools/test.sh` passes `-force-vulkan`): GPU compute on this PC's OpenGL gives wrong YOLO11n output, and the GPU compute runs are skipped on OpenGL.
+- `HudEvents` is for the main thread only; `HudLog` may be called from any thread.
+- The Logs settings page keeps its filter while the app lives, so a scene test resets it.
+- Development builds bind left X to step the detector's work limit (in Scan mode) and right B to write a log mark.
 - Plain HTTP is accepted only for local IP addresses (`LocalNetwork.IsLocalHost`); names need https. Never log the server key, a picture or a request body.
 - Scene tests that enter Scan through the registry run the real detector on the CPU; tests of the mode itself pass fakes with `new ScanMode(_ => sources)`. The registry path uses the default backend, which is CPU in the editor.
 - The headset reads detector output with `ReadbackAndCloneAsync()`. Do not go back to `ReadbackRequest()` with `DownloadToArray()`: `com.unity.ai.inference` 2.6.1 recycles GPU buffers on the GPU compute backend (on this PC too), so that read-back can be longer than the output tensor (519,168 values instead of 301,665) and stops the detector.
 - A failed detector pass is dropped and the next frame is tried. Only after 3 failures in a row does the wearer see "The object detector stopped." The count lives in `Hud.Core` (`Core/Scan/RetryBudget.cs`).
-- `ObjectDetector` takes an optional compute backend. `ScanPipelineTests` and `ScanSimulatedTests` run on both the CPU and the GPU compute backend; the GPU runs are skipped when the PC has no compute shader support. The headset uses GPU compute, so a detector change must pass the GPU runs.
+- `ObjectDetector` takes an optional compute backend. `ScanPipelineTests` and `ScanSimulatedTests` run on both the CPU and the GPU compute backend; the GPU runs are skipped on OpenGL or when the PC has no compute shader support. The headset uses GPU compute, so a detector change must pass the GPU runs.
 - Codex one-shot reviews cannot read the repo from inside Claude Code's sandbox: pass the files on stdin.
 - `LinkSocket` has no send or idle timeouts of its own: `LinkClient` and `LinkSync` time every step. If `ClientWebSocket` fails on the device, `LinkTransports.Create(false)` is the plain TCP fallback.
 - A change applied from the PC must not create a new revision, or it echoes back.
