@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
     "test": "pnpm -r --workspace-concurrency=1 test",
+    "test:phone-link": "pnpm --filter @quest3hud/core test:phone-link",
     "dev": "pnpm --filter quest3-hud-companion dev",
     "build": "pnpm --filter quest3-hud-companion build",
     "dist": "pnpm --filter quest3-hud-companion dist"

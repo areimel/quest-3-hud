@@ -20,6 +20,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
+import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.io.PrintStream
 import kotlin.system.exitProcess
 
@@ -32,7 +34,8 @@ private object StderrLog : LinkLog {
 }
 
 fun main(args: Array<String>) {
-    val out = System.out
+    // UTF-8 whatever the locale says: the commands and answers carry document text.
+    val out = PrintStream(FileOutputStream(FileDescriptor.out), true, "UTF-8")
     System.setOut(System.err) // nothing else may reach the protocol's stream
     val options = args.toList().chunked(2).filter { it.size == 2 }.associate { it[0] to it[1] }
     val port = options["--port"]?.toIntOrNull()?.takeIf { it in 0..65535 }
@@ -71,8 +74,9 @@ private fun run(out: PrintStream, port: Int, code: String, directory: File) = ru
     server.startPairing()
     answer("READY ${server.status.value.port}")
 
+    val input = System.`in`.bufferedReader(Charsets.UTF_8)
     while (true) {
-        val line = readlnOrNull()?.trim() ?: break
+        val line = input.readLine()?.trim() ?: break
         if (line == "quit") break
         if (line.isNotEmpty()) answer(command(line, documents, server))
     }
