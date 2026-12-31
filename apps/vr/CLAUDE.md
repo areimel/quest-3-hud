@@ -32,7 +32,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 
 On the headset the app is called **VR HUD - dev** and is listed under Library > Unknown Sources (not with Store apps). `Editor/AppIdentity.cs` sets that name and the icon on every APK build, from `Assets/Hud/Icon/` (source: Iconify `fluent:headset-vr-24-filled`, MIT). Change them there, not in Player Settings. Keep the application id `com.areimel.quest3hud`: a new id installs a second app without the saved settings and pairings.
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png` (1 to 9), `settings-logs.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png` and `controllers.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png` (1 to 10), `settings-menus.png`, `radial-modes.png`, `radial-profiles.png`, `settings-logs.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png` and `controllers.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -46,7 +46,8 @@ Assets/Hud/
               Log/ (entries, ring buffer, JSON lines, retention),
               Link/ (pairing payload and proof, messages, sockets, client, revisions and sync, QR decode),
               Monitor/ (resource feed: catalog, samples, monitor, snapshot),
-              Phone/ (phone readings, staleness, what to ask for, north, weather's place)
+              Phone/ (phone readings, staleness, what to ask for, north, weather's place),
+              Menus/ (stick menu settings, slots, ring maths and state)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
               Log/ (HudLogService, FileLogSink, ConsoleLogSink, EarlyLog), HudReactions,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
@@ -59,7 +60,8 @@ Assets/Hud/
               CatalogPanel, ScanSettingsPage, LogsSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
               Pointer/ (HudPointers: ray style, landing dot and haptics for each interactor),
-              Hands/ (HudHands: restyles the rig's hand visuals), Controllers/ (ControllerModels, ControllerVisual)
+              Hands/ (HudHands: restyles the rig's hand visuals), Controllers/ (ControllerModels, ControllerVisual),
+              Menus/ (RadialMenus, RadialMenuView), MenusSettingsPage
   Editor/     HudSceneBuilder, BuildScript, AppIdentity, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests, Models/ (CC0 test models)
   Resources/hud/  themes/*.json, profiles/*.json, fonts/*.ttf, shaders/, scan/ (detector-yolo11n.onnx, detector.onnx, labels.txt)
@@ -82,6 +84,7 @@ Assets/Hud/
 - `HudApp.Pointers`, `HudApp.Hands` and `HudApp.Controllers` restyle the XR rig from code: they find the rig's interactors, hand visuals and controller visuals after scene load, and `Rebuild` hands them the theme accent. The scene is not edited for them. Sizes and touch logic are in `Core/Pointer/PointerMath` and `Core/Controllers/ControllerTouchState`.
 - `ControllerModels` loads Meta's Touch Plus models from `Resources/MetaTouchPlus` when `tools/fetch-meta-controllers.sh` has put them in `Assets/ThirdParty/` (git-ignored, Meta's SDK licence, see `Assets/Hud/Licenses/META-SDK-NOTICE.md`). Without them it keeps the template controller. Never commit or modify those files.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
+- `HudApp.Menus` (`RadialMenus`) runs one thumbstick menu per controller: modes on the left, profiles on the right by default (`AppState.Menus`). The ring is a world-space canvas on the controller, built with `FlatUi`; the slots come from `MenuSlots` in `Hud.Core`, which greys a mode slot whose id is not registered. Scene tests drive it with `RadialMenus.Feed`.
 
 ## Rules
 
@@ -153,6 +156,7 @@ Assets/Hud/
 - `Hud.Core` types are created by Newtonsoft JSON through reflection; `Assets/Hud/link.xml` keeps them from being stripped. Persisted types need public get/set properties and a parameterless constructor.
 - Shipped JSON lives in `Resources`, not `StreamingAssets`, because `StreamingAssets` cannot be read with `System.IO` on Android.
 - Unity re-serialises template `.meta` and material files on import; that noise is expected.
+- The scene builder removes the template rig's `Locomotion` and `Teleport Interactor` objects and clears the stick actions on each `ControllerInputActionManager`: the sticks belong to the menus, and the template's teleport mode hides the pointer. Run `tools/scene.sh` after changing that list.
 
 ## Git
 

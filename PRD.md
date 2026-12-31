@@ -209,6 +209,11 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - **Left thumbstick click:** switch to the next profile, in any mode; outside edit mode its name shows briefly under the top strip.
 - **Right thumbstick click:** recentre the HUD in front of the wearer.
 - **Y button (left controller):** switch to the next visor mode (§6.7).
+- **Left thumbstick, tilted:** opens the mode menu, a ring of choices above the stick: Standard, Scan, Tracking, and Thermal and Night vision (both greyed, coming soon). Tilt toward a choice and let go to pick it. Letting go on the current choice or a greyed one does nothing. Tracking is greyed until Highlight mode is built.
+- **Right thumbstick, tilted:** opens the profile menu in the same way, with up to 8 profiles.
+- **Menus** in Settings sets each stick to Modes, Profiles or Off; it is kept on the headset and not synced. Both menus are shut during an alert, and the mode menu in edit mode.
+
+The template rig's stick locomotion (move, turn, teleport) is removed: the HUD never used it and it would fight the menus.
 - **Right trigger, held, in Scan mode:** scan the locked object.
 - The menu button and the right thumbstick click also **acknowledge** an alert.
 - **Normal mode:** trigger presses widget buttons. Each controller and each tracked hand has a pointer: a ray that runs solid all the way to the control it is on, and a small dot that marks where it meets the visor glass, anywhere on the HUD. The dot stays the same apparent size at any distance, is fainter on bare glass than on a control, and shrinks while pressing. Pointed away from the HUD, the ray is only a short faint stub.
@@ -253,7 +258,7 @@ The visor has one active **mode**. **Standard** is the HUD as described above. A
 - Scan and Highlight share one on-device detector, YOLO11n (Ultralytics, AGPL-3.0; see `apps/vr/Assets/Hud/Licenses/`).
 - Later: marks that follow the exact shape of a thing, motion prediction for walking people, and Scan mode using the same marks.
 
-Later modes (a thermal-style and a night-vision-style look) would draw the camera image through a shader; the headset has no thermal sensor.
+Later modes (a thermal-style and a night-vision-style look) would draw the camera image through a shader; the headset has no thermal sensor. Both already have greyed "coming soon" slots in the mode menu.
 
 ## 7. Technical design
 
@@ -356,7 +361,7 @@ In rough priority order:
 9. Phone notifications through an Android companion.
 10. Store submission.
 
-The **scanner tool** planned here is now the Scan mode (§6.7). Brackets pinned to things in the room are now the Highlight mode (§6.7). Later visor modes: thermal-style and night-vision-style looks over the whole view; recognising an object scanned before.
+The **scanner tool** planned here is now the Scan mode (§6.7). Brackets pinned to things in the room are now the Highlight mode (§6.7). Later visor modes: thermal-style and night-vision-style looks over the whole view (greyed "coming soon" slots already exist in the mode menu); recognising an object scanned before.
 
 Considered and deferred: **layers** (a layer tree over the groups). Groups are enough for now.
 
@@ -393,7 +398,7 @@ These were chosen by the developer and can be changed on review:
 - Profiles hold arrangement only; notes, weather location and preferences are shared across profiles.
 - Automatic saving; edited defaults are replaced by a user copy until reset.
 - Widgets are limited to the section forms they have a layout for.
-- Room-pinned placement is per session; thumbstick clicks switch profile and recentre.
+- Room-pinned placement is per session; thumbstick clicks switch profile and recentre; tilting a stick opens a radial menu (modes left, profiles right).
 - MIT licence.
 
 ## 12. Risks

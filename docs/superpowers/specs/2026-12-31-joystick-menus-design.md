@@ -24,7 +24,7 @@ Switching visor mode or profile today means pressing a button until the right on
 
 ## Behaviour
 
-- A menu opens when its stick passes 0.55 of full tilt and closes below 0.30. On closing, the slot last pointed at is picked.
+- A menu opens when its stick passes 0.55 of full tilt and closes below 0.30. On closing, the slot last pointed at is picked. Below 0.45 the pointed slot no longer changes, so the wobble of a stick springing back cannot move the pick.
 - Slot 0 is at the top (stick forward); the rest go clockwise in equal wedges. A pointed slot keeps the stick for 8 degrees past its edge, so the light does not flicker on a border.
 - Picking the current choice, or a slot that is greyed, does nothing. That is also how to cancel.
 - A light haptic tick when the pointed slot changes and a firmer one on a pick that changes something, both under the existing Haptics setting.
@@ -32,15 +32,15 @@ Switching visor mode or profile today means pressing a button until the right on
 - Mode slots are fixed: standard, scan, highlight (shown as "Tracking"), thermal, night vision. A mode slot is live only when the mode host has a mode with that id, so Tracking is greyed until Highlight mode is registered and then works with no change here. Thermal and Night vision carry a small "Soon" tag.
 - Profile slots are the store's profiles in its order, at most 8.
 - The stick clicks and the Y button keep their present meaning.
-- The template rig's stick locomotion (move, turn, teleport) is removed from the scene: the HUD never used it and it would fight the menus.
+- The template rig's stick locomotion (move, turn, teleport) is removed from the scene, and the stick actions on each controller's input manager are cleared: the HUD never used them, and the template's teleport mode hides the pointer when a stick is tilted forward.
 
 ## Look
 
-A world-space canvas, child of the controller's visual, about 6 cm above the stick, turned each frame to face the head. Built with `HudApp.FlatUi` and theme colours only. Labels at `TextStyle.Small`, scaled so they look the same size at 0.45 m as visor text does at 1 m. Pointed slot: `LiveColor`. Current choice: accent with a small mark. Greyed: `Muted` at reduced alpha. A short tick from the centre shows the stick's direction.
+A world-space canvas, child of the controller's visual, about 6 cm above the stick, turned each frame to face the head. Built with `HudApp.FlatUi` and theme colours only. The ring sits on the themed dialog plate, because it floats in front of both the room and the widgets and greyed labels are lost without one. Labels at `TextStyle.Small`, scaled so they look the same size at 0.45 m as visor text does at 1 m. Pointed slot: `LiveColor`. Current choice: accent with a small mark. Greyed: `Muted` at reduced alpha. A short tick from the centre shows the stick's direction.
 
 ## Setting
 
-`AppState.Menus` (`MenuSettings`): `Left` and `Right`, each `Off`, `Modes` or `Profiles`; defaults Modes and Profiles. Headset only, never synced (like Haptics), so the contract and the protocol do not change. A "Menus" settings page has one cycle row per stick.
+`AppState.Menus` (`MenuSettings`): `Left` and `Right`, each `Off`, `Modes` or `Profiles`; defaults Modes and Profiles. Headset only, never synced (like Haptics), so the contract and the protocol do not change. A "Menus" settings page, the last one, has one cycle row per stick.
 
 ## Code
 
