@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -126,7 +127,8 @@ class LinkServer(
         }
     }
 
-    private suspend fun unwant() {
+    /** To the end once begun: a caller that gives up must not leave connections nobody knows of. */
+    private suspend fun unwant() = withContext(NonCancellable) {
         retry?.cancel()
         retry = null
         retryDelayMs = FIRST_RETRY_MS
@@ -195,7 +197,8 @@ class LinkServer(
             if (door == null) return
             connection.serve(
                 handshake,
-                { peer, welcome -> hub.activate(peer, connection, welcome)?.also { visitor.trusted() } },
+                { peer, welcome -> hub.activate(peer, connection, visitor.claim, welcome) },
+                visitor.greeted,
             ) {
                 visitor.settled()
                 publish() // a wrong code may have locked or ended the offer

@@ -117,8 +117,14 @@ internal class LinkHub(
         changed()
     }
 
-    /** Saves the pairing (before `welcome`, 3.4), sends `welcome` and starts the sync. Null if refused. */
-    suspend fun activate(peer: Peer, connection: LinkConnection, sendWelcome: () -> Unit): LinkPeer? =
+    /**
+     * Saves the pairing (before `welcome`, 3.4), sends `welcome` and starts the sync. Null if refused.
+     *
+     * @param claim false when the connection was closed to make room for another; it then changes nothing
+     */
+    suspend fun activate(
+        peer: Peer, connection: LinkConnection, claim: () -> Boolean, sendWelcome: () -> Unit,
+    ): LinkPeer? =
         changes.withLock {
             val resume = peer.mode == "resume"
             // The proof was checked before this turn. If the headset was forgotten or paired again in
@@ -127,6 +133,7 @@ internal class LinkHub(
                 connection.fail("unknown-device")
                 return null
             }
+            if (!claim()) return null
             val current = live
             if (current != null && current.deviceId != peer.deviceId) unpairLive()
             else drop(current, Contract.Close.REPLACED)

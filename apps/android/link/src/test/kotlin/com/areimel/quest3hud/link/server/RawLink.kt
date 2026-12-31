@@ -6,12 +6,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.io.DataInputStream
 import java.io.EOFException
+import java.net.InetAddress
 import java.net.Socket
 import java.net.SocketException
 
 /** A WebSocket written by hand: it never answers a close and never closes unless told to. */
-internal class RawLink(port: Int) : Speaker, AutoCloseable {
-    private val socket = Socket("127.0.0.1", port).apply { soTimeout = 70_000 }
+internal class RawLink(port: Int, from: String = "127.0.0.1") : Speaker, AutoCloseable {
+    private val socket = Socket(InetAddress.getByName("127.0.0.1"), port, InetAddress.getByName(from), 0).apply { soTimeout = 70_000 }
     private val input = DataInputStream(socket.getInputStream())
     val status: Int
 
@@ -65,6 +66,21 @@ internal class RawLink(port: Int) : Speaker, AutoCloseable {
         } catch (e: SocketException) {
             Unit
         }
+    }
+
+    /** Sends [head], then [block] over and over; how many bytes went before a reset, at most [limit]. */
+    suspend fun floodUntilReset(head: ByteArray, block: ByteArray, limit: Long): Long = withContext(Dispatchers.IO) {
+        var sent = 0L
+        try {
+            socket.getOutputStream().write(head)
+            while (sent < limit) {
+                socket.getOutputStream().write(block)
+                sent += block.size
+            }
+        } catch (e: SocketException) {
+            Unit
+        }
+        sent
     }
 
     override fun close() = socket.close()

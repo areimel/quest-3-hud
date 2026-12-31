@@ -165,6 +165,32 @@ class HostileSocketTest {
     }
 
     @Test
+    fun aHeaderHiddenBehindAControlByteIsRefused() {
+        val port = serve().port
+        for (hidden in listOf("a\nOrigin: https://example.org", "a\rHost: phone.example", "a\u0000b", "a\n\nb")) {
+            val socket = open(port)
+            socket.say("GET /link HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Test: $hidden\r\n$UPGRADE\r\n")
+            assertEquals(400, socket.status())
+        }
+    }
+
+    @Test
+    fun theWebSocketHeadersMustBeWellFormed() {
+        val port = serve().port
+        val key = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        val version = "Sec-WebSocket-Version: 13\r\n"
+        val wrong = listOf(
+            version, "${version}Sec-WebSocket-Key: ???\r\n", "${version}Sec-WebSocket-Key: AAAA\r\n",
+            version + key + key, version + version + key,
+        )
+        for (headers in wrong) {
+            val socket = open(port)
+            socket.say("GET /link HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n$headers\r\n")
+            assertEquals(headers, 400, socket.status())
+        }
+    }
+
+    @Test
     fun oneAddressCannotKeepAnotherOut() {
         val port = serve().port
         val crowd = List(8) { open(port).also { assertEquals(101, it.upgrade()) } }
@@ -191,17 +217,30 @@ class HostileSocketTest {
         while (socket.getInputStream().read() >= 0) Unit
     }
 
-    /** As a phone's mobile-data address: the server listens on it, but the app does not offer it. */
-    @Test
-    fun aConnectionToAnAddressTheAppDoesNotOfferIsClosed() {
-        val other = NetworkInterface.getNetworkInterfaces().toList()
+    /** Skips the test on a machine that is on no local network. */
+    private fun ownAddress(): String {
+        val found = NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { it.inetAddresses.toList() }
             .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
-        assumeTrue("this machine has no second address", other != null)
+        assumeTrue("this machine has no second address", found != null)
+        return checkNotNull(found?.hostAddress)
+    }
+
+    @Test
+    fun aConnectionToAnAddressTheAppOffersIsServed() {
+        val own = ownAddress()
+        val port = serve(ServerFixture(listenHost = "0.0.0.0", addresses = listOf(own))).port
+        assertEquals(101, open(port, to = own).upgrade())
+    }
+
+    /** As a phone's mobile-data address: the server listens on it, but the app does not offer it. */
+    @Test
+    fun aConnectionToAnAddressTheAppDoesNotOfferIsClosed() {
+        val other = ownAddress()
         val port = serve(ServerFixture(listenHost = "0.0.0.0")).port
         assertEquals(101, open(port).upgrade())
-        assertTrue(open(port, to = checkNotNull(other?.hostAddress)).upgrade() in listOf(null, 403))
+        assertTrue(open(port, to = other).upgrade() in listOf(null, 403))
     }
 
     @Test

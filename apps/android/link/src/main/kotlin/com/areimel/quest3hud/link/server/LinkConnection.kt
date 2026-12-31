@@ -138,15 +138,20 @@ internal class LinkConnection(
     /**
      * Reads one message at a time and finishes it before the next, until the socket ends.
      * [accept] saves the pairing, calls `sendWelcome` and takes the connection over, or returns null.
+     * [greeted] is called after a proper `hello`, and [settled] when the handshake is over.
      */
     suspend fun serve(
         handshake: Handshake,
         accept: suspend (peer: Peer, sendWelcome: () -> Unit) -> LinkPeer?,
+        greeted: () -> Unit,
         settled: () -> Unit,
     ) {
         suspend fun apply(step: Step) {
             when (step) {
-                is Step.Continue -> send(step.send)
+                is Step.Continue -> {
+                    greeted()
+                    send(step.send)
+                }
                 is Step.Refuse -> {
                     log.warn("A headset was not let in: ${step.send.code}")
                     delay(step.delayMs)

@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeout
 internal const val PHONE_ID = "ph_00112233445566ff"
 internal const val CODE = "7K3M9QXT"
 
-internal class MemoryPairingStore : PairingStore {
+internal open class MemoryPairingStore : PairingStore {
     @Volatile
     var headset: PairedHeadset? = null
     override fun load() = headset
@@ -32,13 +32,14 @@ internal class ServerFixture(
     maxConnections: Int = MAX_CONNECTIONS,
     peerAddress: (String) -> String = { it },
     listenHost: String = "127.0.0.1",
+    addresses: List<String> = listOf("127.0.0.1"),
+    val pairing: MemoryPairingStore = MemoryPairingStore(),
 ) {
-    val pairing = MemoryPairingStore()
     val clock = LinkClock(System::currentTimeMillis)
     val documents = Documents(MemoryDocStore(), PHONE_ID, clock::now).apply { seed() }
     val server = LinkServer(
         PhoneIdentity(PHONE_ID, { "Test phone" }, "test"), documents, pairing, ScriptedSensors(clock::ownNow), clock,
-        { listOf("127.0.0.1") }, OfferBook(System::currentTimeMillis, fixedCode = CODE), LinkLog.None,
+        { addresses }, OfferBook(System::currentTimeMillis, fixedCode = CODE), LinkLog.None,
         listenHost = listenHost, maxConnections = maxConnections, peerAddress = peerAddress,
     )
     val port: Int get() = server.status.value.port

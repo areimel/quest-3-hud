@@ -27,7 +27,7 @@ class LinkConnectionTest {
             PhoneIdentity(PHONE_ID, { "Test phone" }, "test"), OfferBook(System::currentTimeMillis), { null },
             addresses = { emptyList() }, port = { 1 }, nonce = { ByteArray(32) },
         )
-        connection.serve(handshake, { _, _ -> null }) {}
+        connection.serve(handshake, { _, _ -> null }, greeted = {}) {}
         // The connection's sender is a child of this job.
         assertNotNull(withTimeoutOrNull(2000) { session.coroutineContext.job.join() })
     }

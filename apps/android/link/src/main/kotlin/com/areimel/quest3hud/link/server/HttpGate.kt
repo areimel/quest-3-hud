@@ -12,6 +12,8 @@ import java.util.Base64
 /** RFC 6455 section 1.3. */
 private const val ACCEPT_SUFFIX = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+private const val KEY_BYTES = 16
+
 internal class Refusal(
     private val status: String,
     private val type: String,
@@ -57,9 +59,16 @@ internal fun RequestHead.refusal(): Refusal? = when {
     method != "GET" -> Refusal.BAD_METHOD
     first("Transfer-Encoding") != null || all("Content-Length").any { it != "0" } -> Refusal.BAD_REQUEST
     !lists("Upgrade", "websocket") || !lists("Connection", "upgrade") -> Refusal.NOT_WEBSOCKET
+    all("Sec-WebSocket-Version").size > 1 -> Refusal.BAD_REQUEST
     first("Sec-WebSocket-Version") != "13" -> Refusal.NOT_WEBSOCKET
-    first("Sec-WebSocket-Key").isNullOrEmpty() -> Refusal.BAD_REQUEST
+    all("Sec-WebSocket-Key").singleOrNull()?.let(::isKey) != true -> Refusal.BAD_REQUEST
     else -> null
+}
+
+private fun isKey(text: String): Boolean = try {
+    Base64.getDecoder().decode(text).size == KEY_BYTES
+} catch (e: IllegalArgumentException) {
+    false
 }
 
 /** The answer to a request that [refusal] lets through. */

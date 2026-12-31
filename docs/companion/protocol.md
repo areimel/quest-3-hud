@@ -266,7 +266,7 @@ Each side first proves itself with the secret and never sends it. The headset pr
 - Each side waits 10 s for the next message; the PC waits 30 s for `auth`, since the headset may be deriving a key from the code.
 - Before `welcome` a message may hold at most 4096 bytes, and any type other than the one expected ends the link with `bad-message`.
 - The PC may close the connection with 1009, without an `error` message, on a message of more than 8192 bytes before `welcome`.
-- The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof. When all are taken, a phone may close the oldest one of the address that holds the most, to let another address in.
+- The PC allows 8 unauthenticated connections at once and waits 1 s before it answers a wrong proof. When all are taken, a phone may close one to let another in: the oldest of the address that holds the most, or else the oldest that has gone 2 s without a valid `hello`, or 10 s since its `hello` without a valid `auth`.
 - Proofs are compared in constant time (`CryptographicOperations.FixedTimeEquals`, `crypto.timingSafeEqual`).
 - The headset must check `pcId` in `challenge`: against the QR code in `pair-qr`, against the saved pairing in `resume`. On a mismatch, or a wrong proof in `welcome`, it closes the link, saves nothing and sends nothing more.
 - A new authenticated link from the same headset replaces the old one, which the PC closes with 4409.

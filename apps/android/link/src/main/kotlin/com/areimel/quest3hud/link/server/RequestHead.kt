@@ -31,6 +31,8 @@ internal fun readHead(input: InputStream): RequestHead {
         text.append(byte.toChar())
     }
     val lines = text.removeSuffix(HEAD_END).split("\r\n")
+    // Such as a bare line feed, which could hide a header from the gate that others would see.
+    if (lines.any { line -> line.any { (it < ' ' && it != '\t') || it == '\u007f' } }) throw BadHead(Refusal.BAD_REQUEST)
     val request = lines.first().split(' ')
     if (request.size != 3 || request[2] != "HTTP/1.1") throw BadHead(Refusal.BAD_REQUEST)
     val headers = lines.drop(1).map { line ->

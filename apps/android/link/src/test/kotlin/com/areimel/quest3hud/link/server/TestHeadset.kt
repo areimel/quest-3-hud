@@ -82,6 +82,11 @@ internal class TestHeadset(val deviceId: String = "hs_0123456789abcdef") {
         check(reply.type == "welcome")
     }
 
+    /** Resumes over such a socket, from an address of its own. */
+    suspend fun resumeRaw(port: Int, from: String): RawLink = RawLink(port, from).also { link ->
+        check(handshake(link, "resume") { checkNotNull(secret) }.type == "welcome")
+    }
+
     private suspend fun connect(port: Int, mode: String, ikmOf: (salt: ByteArray?) -> ByteArray): Result {
         val link = openLink(port)
         return Result(link, handshake(link, mode, ikmOf))

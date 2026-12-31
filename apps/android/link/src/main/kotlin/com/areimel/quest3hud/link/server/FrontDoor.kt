@@ -11,6 +11,7 @@ import io.ktor.websocket.ChannelOverflow
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.RawWebSocket
 import io.ktor.websocket.WebSocketChannelsConfig
+import io.ktor.websocket.WebSocketSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,10 +49,15 @@ internal class Visitor(
     val localAddress: String,
     /** Closes the TCP socket at once. */
     val drop: () -> Unit,
+    /** It said a proper `hello`, so it gets longer to go on. */
+    val greeted: () -> Unit,
     /** Gives up its place among the unauthenticated. */
     val settled: () -> Unit,
-    /** Proved to be the headset: no longer counted, and never closed to make room. */
-    val trusted: () -> Unit,
+    /**
+     * It proved to be the headset: no longer counted, and never closed to make room. False when it was
+     * closed for that just before.
+     */
+    val claim: () -> Boolean,
 )
 
 /**
@@ -106,16 +112,17 @@ internal class FrontDoor(
 
     private suspend fun acceptAll() {
         while (!listener.isClosed) {
+            // Errors too: without memory or threads for one connection, the next may still be served.
             val socket = try {
                 listener.accept()
-            } catch (e: IOException) {
+            } catch (e: Throwable) {
                 // Out of descriptors, or closed.
                 if (!listener.isClosed) delay(ACCEPT_RETRY_MS)
                 continue
             }
             try {
                 admit(socket)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 log.warn("A connection could not be taken: ${e.javaClass.simpleName}")
                 socket.drop()
             }
@@ -125,17 +132,25 @@ internal class FrontDoor(
     private fun admit(socket: Socket) {
         val peer = peerOf(socket) ?: return turnAway(socket, Refusal.FORBIDDEN)
         val place = sockets.take(peer) { socket.drop() } ?: return turnAway(socket, Refusal.FULL)
-        open.add(socket)
-        scope.launch(blocking) {
-            try {
-                receive(socket, peer, place)
-            } catch (e: IOException) {
-                Unit // the peer went, or was dropped
-            } finally {
-                socket.drop()
-                open.remove(socket)
-                place.release()
+        fun end() {
+            socket.drop()
+            open.remove(socket)
+            place.release()
+        }
+        try {
+            open.add(socket)
+            scope.launch(blocking) {
+                try {
+                    receive(socket, peer, place)
+                } catch (e: IOException) {
+                    Unit // the peer went, or was dropped
+                } finally {
+                    end()
+                }
             }
+        } catch (e: Throwable) {
+            end()
+            throw e
         }
     }
 
@@ -183,8 +198,10 @@ internal class FrontDoor(
                 incoming = bounded(1, ChannelOverflow.SUSPEND)
                 outgoing = bounded(1, ChannelOverflow.SUSPEND)
             }
-            val raw = RawWebSocket(
-                input.toByteReadChannel(blocking), socket.getOutputStream().asByteWriteChannel(),
+            lateinit var raw: WebSocketSession
+            val guarded = FrameGuard(input) { raw.maxFrameSize }
+            raw = RawWebSocket(
+                guarded.toByteReadChannel(blocking), socket.getOutputStream().asByteWriteChannel(),
                 FRAME_BEFORE_AUTH, masking = false, coroutineContext, channels,
             )
             // No pings: the protocol has its own (7.2).
@@ -194,8 +211,14 @@ internal class FrontDoor(
             try {
                 serve(
                     Visitor(
-                        session, socket.localAddress.hostAddress.orEmpty(), { socket.drop() }, waiting::release,
-                        place::release,
+                        session, socket.localAddress.hostAddress.orEmpty(),
+                        drop = { socket.drop() },
+                        greeted = {
+                            waiting.greeted()
+                            place.greeted()
+                        },
+                        settled = { waiting.release() },
+                        claim = { waiting.release() && place.release() },
                     ),
                 )
                 // The last frames, such as the answer to a close, may still be on their way out.
