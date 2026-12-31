@@ -35,6 +35,21 @@ describe("prefs", () => {
     expect((await ctx.store.get("prefs"))?.body).toEqual(set);
   });
 
+  it("sets the effect levels", async () => {
+    const { run } = setup();
+    const levels = { glow: "Off", displayTexture: "Low", glass: "Off", motes: "Full" };
+    expect(await run("prefs.set", levels)).toEqual({ ...defaultPrefs(), ...levels });
+    await expect(run("prefs.set", { glow: "Medium" })).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("reads defaults for levels a stored document lacks, without rewriting it", async () => {
+    const { glow, displayTexture, glass, motes, ...older } = defaultPrefs();
+    const { ctx, run } = setup({ prefs: older });
+    expect(await run("prefs.get")).toEqual(defaultPrefs());
+    await run("prefs.set", { glow: "Full" });
+    expect(ctx.changes).toEqual([]);
+  });
+
   it("activates a shipped or stored profile, ignoring case", async () => {
     const { run } = setup({ "profile/mine": { ...shippedProfile("desk"), id: "mine" } });
     expect(await run("prefs.set", { activeProfileId: "Desk" })).toMatchObject({

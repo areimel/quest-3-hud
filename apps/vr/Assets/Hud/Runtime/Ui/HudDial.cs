@@ -14,24 +14,31 @@ namespace Hud
         /// <summary>Share of a full circle the gauge covers.</summary>
         internal const float Sweep = 0.75f;
 
-        readonly Image fill;
+        readonly Ui ui;
+        readonly Image fill, core;
+        readonly RevealFill reveal;
         float value = -1f;
 
         public RectTransform Root { get; }
         /// <summary>The label in the middle of the ring, for the caller to write.</summary>
         public TMP_Text Value { get; }
 
-        internal HudDial(RectTransform root, TMP_Text value, Image fill)
+        internal HudDial(Ui ui, RectTransform root, TMP_Text value, Image fill, Image core, RevealFill reveal)
         {
+            this.ui = ui;
             Root = root;
             Value = value;
             this.fill = fill;
+            this.core = core;
+            this.reveal = reveal;
             Set(0f);
         }
 
         public void SetColor(Color c)
         {
-            if (c != fill.color) fill.color = c;
+            if (c == fill.color) return;
+            fill.color = c;
+            core.color = ui.CoreOf(c);
         }
 
         /// <summary>Sets the filled fraction, 0 to 1.</summary>
@@ -40,7 +47,7 @@ namespace Hud
             value01 = Mathf.Clamp01(value01);
             if (Mathf.Approximately(value01, value)) return;
             value = value01;
-            fill.fillAmount = value01 * Sweep;
+            reveal.Amount = value01 * Sweep;
         }
     }
 }

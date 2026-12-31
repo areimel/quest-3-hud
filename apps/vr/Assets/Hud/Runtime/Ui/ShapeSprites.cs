@@ -10,8 +10,9 @@ namespace Hud
     /// <summary>
     /// Draws the shapes themes ask for (rounded, notched and square panels, soft patches, tapered
     /// lines) at runtime, so the project needs no image assets and a theme can pick any radius or stroke.
+    /// ShapePatterns.cs holds the fills, marks, lit rings and skirts.
     /// </summary>
-    public static class ShapeSprites
+    public static partial class ShapeSprites
     {
         /// <summary>Texels per canvas unit. Canvas units are millimetres at one metre.</summary>
         const int Density = 4;
@@ -22,6 +23,12 @@ namespace Hud
         /// </summary>
         public const float LineCore = 0.5f;
         const float LineEdgeAlpha = 0.45f;
+        /// <summary>
+        /// The same share in a glowing line, whose sprite is wider to hold the light, and the light's
+        /// opacity beside the line at full glow.
+        /// </summary>
+        const float GlowCore = 0.2f, GlowSkirt = 0.6f;
+        const int GlowWidth = 32;                                      // texels
         const int LineLength = 32, PlainLength = 4, LineWidth = 16;    // texels
         const int RingMinSize = 64, RingMaxSize = 256;                 // texels
         /// <summary>How much of its thickness a tapered line keeps at the very tip.</summary>
@@ -91,21 +98,31 @@ namespace Hud
             return sprite;
         }
 
-        /// <summary>A line with a soft dark edge, to stretch along its length and tint.</summary>
-        public static Sprite Line(bool vertical, LineFade fade)
+        /// <summary>Share of the sprite's width that is the line itself, to size the quad by.</summary>
+        public static float CoreShare(float glow) { return glow > 0f ? GlowCore : LineCore; }
+
+        static int WidthFor(float glow) { return glow > 0f ? GlowWidth : LineWidth; }
+
+        /// <summary>
+        /// A line with a soft dark edge, to stretch along its length and tint. With
+        /// <paramref name="glow"/> above 0 it also has a skirt of light on both sides.
+        /// </summary>
+        public static Sprite Line(bool vertical, LineFade fade, float glow = 0f)
         {
-            string key = "Line/" + vertical + "/" + fade;
+            string key = "Line/" + vertical + "/" + fade + "/" + glow.ToString("0.00");
             Sprite sprite;
             if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
 
             // Few texels along the line: squeezing many into a short tick would pick a tiny mip level,
             // in which the line and its dark edge blur into one grey smudge.
             int length = fade == LineFade.None ? PlainLength : LineLength;
-            int width = vertical ? LineWidth : length, height = vertical ? length : LineWidth;
+            int across = WidthFor(glow);
+            int width = vertical ? across : length, height = vertical ? length : across;
             var pixels = new Color32[width * height];
             for (int y = 0; y < height; y++)
                 for (int x = 0; x < width; x++)
-                    pixels[y * width + x] = LineTexel(vertical ? x : y, FadeAt(((vertical ? y : x) + 0.5f) / length, fade), LineCore);
+                    pixels[y * width + x] = LineTexel(vertical ? x : y, FadeAt(((vertical ? y : x) + 0.5f) / length, fade),
+                        CoreShare(glow), glow);
             sprite = Create("HudLine", pixels, width, height, Vector4.zero);
             Cache[key] = sprite;
             return sprite;
@@ -115,40 +132,55 @@ namespace Hud
         /// A horizontal line whose fading ends stay <paramref name="taper"/> canvas units long and
         /// narrow to a point. Draw it sliced.
         /// </summary>
-        public static Sprite Taper(float taper, LineFade fade)
+        public static Sprite Taper(float taper, LineFade fade, float glow = 0f)
         {
             int ends = Mathf.Max(1, Mathf.RoundToInt(taper));
-            string key = "Taper/" + ends + "/" + fade;
+            string key = "Taper/" + ends + "/" + fade + "/" + glow.ToString("0.00");
             Sprite sprite;
             if (Cache.TryGetValue(key, out sprite) && sprite != null) return sprite;
 
             int start = fade == LineFade.Both || fade == LineFade.Start ? ends : 0;
             int end = fade == LineFade.Both || fade == LineFade.End ? ends : 0;
             int width = start + PlainLength + end;    // one texel per canvas unit
-            var pixels = new Color32[width * LineWidth];
+            int height = WidthFor(glow);
+            var pixels = new Color32[width * height];
             for (int x = 0; x < width; x++)
             {
                 float along = 1f;
                 if (x < start) along = (x + 0.5f) / start;
                 else if (x >= width - end) along = (width - x - 0.5f) / end;
-                float alpha = Mathf.SmoothStep(0f, 1f, along), core = LineCore * Mathf.Lerp(TipCore, 1f, along);
-                for (int y = 0; y < LineWidth; y++) pixels[y * width + x] = LineTexel(y, alpha, core);
+                float alpha = Mathf.SmoothStep(0f, 1f, along), core = CoreShare(glow) * Mathf.Lerp(TipCore, 1f, along);
+                for (int y = 0; y < height; y++) pixels[y * width + x] = LineTexel(y, alpha, core, glow);
             }
-            sprite = Create("HudTaper", pixels, width, LineWidth, new Vector4(start, 0f, end, 0f), 1);
+            sprite = Create("HudTaper", pixels, width, height, new Vector4(start, 0f, end, 0f), 1);
             Cache[key] = sprite;
             return sprite;
         }
 
         /// <summary>
         /// Black stays black under any tint, so one quad draws both the line and its dark edge.
-        /// <paramref name="core"/> is the share of the width that is the line itself.
+        /// <paramref name="core"/> is the share of the width that is the line itself. With
+        /// <paramref name="glow"/> the light outside the line takes the tint, more the further it
+        /// outweighs the dark edge.
         /// </summary>
-        static Color32 LineTexel(int texel, float alpha, float core)
+        static Color32 LineTexel(int texel, float alpha, float core, float glow)
         {
-            float across = Mathf.Abs((texel + 0.5f) / LineWidth * 2f - 1f);
-            float line = Mathf.Clamp01((core - across) * LineWidth * 0.5f + 0.5f);
-            float edge = LineEdgeAlpha * Mathf.Clamp01((1f - across) / (1f - core));
-            byte tone = (byte)Mathf.RoundToInt(line * 255f);
+            int width = WidthFor(glow);
+            float across = Mathf.Abs((texel + 0.5f) / width * 2f - 1f);
+            float line = Mathf.Clamp01((core - across) * width * 0.5f + 0.5f);
+            // The dark edge stays as wide as on a plain line; only the light reaches the quad's edge.
+            float edgeEnd = CoreShare(glow) / LineCore;
+            float edge = LineEdgeAlpha * Mathf.Clamp01((edgeEnd - across) / (edgeEnd - core));
+            float light = line;
+            if (glow > 0f)
+            {
+                float falloff = Mathf.Clamp01((1f - across) / (1f - core));
+                float skirt = glow * GlowSkirt * falloff * falloff;
+                edge = Mathf.Max(edge, skirt);
+                // The texture is sRGB, and the share of light is meant in linear terms.
+                light = Mathf.LinearToGammaSpace(Mathf.Lerp(edge > 0f ? skirt / edge : 0f, 1f, line));
+            }
+            byte tone = (byte)Mathf.RoundToInt(Mathf.Clamp01(light) * 255f);
             return new Color32(tone, tone, tone, White(alpha * Mathf.Lerp(edge, 1f, line)).a);
         }
 
@@ -201,12 +233,12 @@ namespace Hud
 
         /// <summary><paramref name="border"/> is the nine-slice border in texels: left, bottom, right, top.</summary>
         static Sprite Create(string name, Color32[] pixels, int width, int height, Vector4 border,
-            int density = Density)
+            int density = Density, TextureWrapMode wrap = TextureWrapMode.Clamp)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
                 name = name,
-                wrapMode = TextureWrapMode.Clamp,
+                wrapMode = wrap,
                 filterMode = FilterMode.Trilinear,
                 hideFlags = HideFlags.HideAndDontSave
             };

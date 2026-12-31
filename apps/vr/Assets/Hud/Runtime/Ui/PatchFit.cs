@@ -116,13 +116,19 @@ namespace Hud
             }
             Graphics.Clear();
 
-            // An area of moving pieces is one steady ink, measured once.
+            // An area is one steady ink however its pieces move; it grows only if the area itself does.
             content.GetComponentsInChildren(false, Areas);
             for (int i = 0; i < Areas.Count; i++)
             {
-                if (inks.ContainsKey(Areas[i])) continue;
                 var area = (RectTransform)Areas[i].transform;
-                inks[Areas[i]] = new Ink { Rect = Transformed(area.rect, toContent * area.localToWorldMatrix), Feather = feather };
+                var rect = Transformed(area.rect, toContent * area.localToWorldMatrix);
+                Ink known;
+                if (inks.TryGetValue(Areas[i], out known))
+                {
+                    if (Contains(known.Rect, rect)) continue;
+                    rect = Union(known.Rect, rect);
+                }
+                inks[Areas[i]] = new Ink { Rect = rect, Feather = feather };
                 changed = true;
             }
             Areas.Clear();

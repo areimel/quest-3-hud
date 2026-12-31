@@ -92,6 +92,22 @@ describe("rejection", () => {
   });
 });
 
+describe("effect levels in prefs", () => {
+  const { glow, displayTexture, glass, motes, ...older } = example.prefs;
+
+  it("reads the default for one that is left out", () => {
+    const result = parseDocument("prefs", older);
+    expect(result).toMatchObject({
+      ok: true,
+      body: { glow: "Full", displayTexture: "Full", glass: "Full", motes: "Low" },
+    });
+  });
+
+  it("refuses a value that is not a level", () => {
+    expect(reject("prefs", { ...example.prefs, glow: "Medium" })).toBe("invalid");
+  });
+});
+
 describe("cleaning", () => {
   const messy: Record<DocumentKind, any> = {
     profile: {

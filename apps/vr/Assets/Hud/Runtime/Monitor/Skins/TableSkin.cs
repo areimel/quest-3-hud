@@ -14,6 +14,8 @@ namespace Hud
     {
         /// <summary>Longest graphic and tallest row, in list rows.</summary>
         const float MaxLengthRows = 5f, MaxHeightRows = 1.5f;
+        /// <summary>A row hairline's opacity as a share of a rail's.</summary>
+        const float HairlineStrength = 0.4f;
 
         sealed class Entry
         {
@@ -36,6 +38,12 @@ namespace Hud
         /// <summary>Creates the graphic and returns what writes a reading (null if unknown) into it.</summary>
         protected abstract Action<ResourceReading, bool> CreateGraphic(Ui ui, Transform parent, float thickness,
             out RectTransform rect);
+
+        /// <summary>
+        /// Lets a skin mark a scale under its placed graphic, within the <paramref name="below"/> units
+        /// that are free there.
+        /// </summary>
+        protected virtual void AddScale(Ui ui, RectTransform rect, float below) { }
 
         public void Build(ResourceSkinContext skinContext)
         {
@@ -122,9 +130,23 @@ namespace Hud
                     RectTransform rect;
                     entry.Graphic = CreateGraphic(ui, context.Root, thickness, out rect);
                     SkinParts.Place(rect, origin.x + start, y + (row - thickness) * 0.5f, graphic, thickness);
+                    AddScale(ui, rect, (row - thickness) * 0.5f);
                 }
+                if (i < count - 1) AddHairline(ui, origin.x, y + row + spacing * 0.5f, block);
                 entries.Add(entry);
             }
+        }
+
+        /// <summary>A faint line between two rows, so the eye keeps to one from label to figure.</summary>
+        void AddHairline(Ui ui, float x, float middle, float width)
+        {
+            var line = ui.Rail(context.Root);
+            var color = line.color;
+            color.a *= HairlineStrength;
+            line.color = color;
+            var rt = line.rectTransform;
+            float height = rt.sizeDelta.y;
+            SkinParts.Place(rt, x, middle - height * 0.5f, width, height);
         }
 
         /// <summary>Cells of label over figure over graphic, as many as fit side by side.</summary>
@@ -183,6 +205,7 @@ namespace Hud
                     RectTransform rect;
                     entry.Graphic = CreateGraphic(ui, context.Root, thickness, out rect);
                     SkinParts.Place(rect, x, figureY + valueHeight, cell, thickness);
+                    AddScale(ui, rect, context.ContentSize.y - figureY - valueHeight - thickness);
                 }
                 entries.Add(entry);
                 x += cell + cellGap;

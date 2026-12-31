@@ -4,6 +4,12 @@ namespace Hud.Core
     public enum EnterMotion { Fade, Sequence, Glitch, TypeOn }
     /// <summary>The one instrument detail beside the brow and sill: a fainter second line, or a degree scale.</summary>
     public enum RailDetail { None, Echo, Scale }
+    /// <summary>The helmet frame at the rim of the view.</summary>
+    public enum HelmetRim { None, Light, Heavy }
+    /// <summary>The side of the solid tab on dialogs.</summary>
+    public enum DialogTab { None, Left, Right }
+    /// <summary>The fill pattern in dialog title strips.</summary>
+    public enum PanelPattern { None, Halftone, Checker }
     public enum TextRole { Caption, Body, Value, Hero }
 
     /// <summary>
@@ -14,6 +20,7 @@ namespace Hud.Core
     {
         /// <summary>Comfort floor for any text, in canvas units.</summary>
         public const float MinTextSize = 14f;
+        const string DefaultGlassTint = "#8FD6D0";
 
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
@@ -78,6 +85,42 @@ namespace Hud.Core
         public float PatchOpacityBright { get; set; } = 0.8f;
         public float GlowStrength { get; set; } = 0.25f;
 
+        // Visor effects. EffectDials combines these with the wearer's settings.
+        /// <summary>Share of the font atlas room the text glow uses.</summary>
+        public float GlowReach { get; set; } = 0.6f;
+        /// <summary>How far bright pixels add light instead of covering.</summary>
+        public float Emission { get; set; } = 0.3f;
+        /// <summary>Scanline depth on sprites; text gets a quarter.</summary>
+        public float ScanlineStrength { get; set; }
+        /// <summary>Canvas units per scanline.</summary>
+        public float ScanlinePitch { get; set; } = 4f;
+        /// <summary>Noise on sprites and the text glow only.</summary>
+        public float Grain { get; set; }
+        /// <summary>Pixels of colour split at the rim.</summary>
+        public float Fringe { get; set; }
+        /// <summary>Brightness surge on an event.</summary>
+        public float PulseStrength { get; set; } = 0.3f;
+        /// <summary>Canvas units that bands shift during a pulse.</summary>
+        public float SliceShift { get; set; }
+        /// <summary>Hue of the glass and its smudges.</summary>
+        public string GlassTint { get; set; } = DefaultGlassTint;
+        /// <summary>Glass tint at the rim.</summary>
+        public float GlassOpacity { get; set; } = 0.06f;
+        /// <summary>Darkening at the rim.</summary>
+        public float GlassVignette { get; set; } = 0.3f;
+        /// <summary>Light of the smudges on the glass.</summary>
+        public float GlassSmudge { get; set; } = 0.04f;
+        public HelmetRim Rim { get; set; } = HelmetRim.None;
+        /// <summary>Share of the 24 dust motes.</summary>
+        public float MoteDensity { get; set; } = 0.3f;
+        public DialogTab DialogTab { get; set; } = DialogTab.Left;
+        public PanelPattern PanelPattern { get; set; } = PanelPattern.Halftone;
+        public float PatternOpacity { get; set; } = 0.08f;
+        /// <summary>How far a bar's core strip is lightened toward the text colour.</summary>
+        public float BarCore { get; set; } = 0.6f;
+        /// <summary>Gap between bar segments, in canvas units.</summary>
+        public float SegmentGap { get; set; } = 1.6f;
+
         // Type sizes in canvas units, before FontScale. Read them through Size().
         public float SizeCaption { get; set; } = 14f;
         public float SizeBody { get; set; } = 17f;
@@ -124,6 +167,23 @@ namespace Hud.Core
             PatchOpacity = FollowMath.Clamp(PatchOpacity, 0f, 0.8f);
             PatchOpacityBright = FollowMath.Clamp(PatchOpacityBright, 0.4f, 0.95f);
             GlowStrength = FollowMath.Clamp(GlowStrength, 0f, 1f);
+            GlowReach = FollowMath.Clamp(GlowReach, 0f, 1f);
+            Emission = FollowMath.Clamp(Emission, 0f, 0.8f);
+            ScanlineStrength = FollowMath.Clamp(ScanlineStrength, 0f, 0.4f);
+            ScanlinePitch = FollowMath.Clamp(ScanlinePitch, 3f, 10f);
+            Grain = FollowMath.Clamp(Grain, 0f, 0.3f);
+            Fringe = FollowMath.Clamp(Fringe, 0f, 3f);
+            PulseStrength = FollowMath.Clamp(PulseStrength, 0f, 0.5f);
+            SliceShift = FollowMath.Clamp(SliceShift, 0f, 12f);
+            float r, g, b, a;
+            if (!HexColor.TryParse(GlassTint, out r, out g, out b, out a)) GlassTint = DefaultGlassTint;
+            GlassOpacity = FollowMath.Clamp(GlassOpacity, 0f, 0.2f);
+            GlassVignette = FollowMath.Clamp(GlassVignette, 0f, 0.7f);
+            GlassSmudge = FollowMath.Clamp(GlassSmudge, 0f, 0.15f);
+            MoteDensity = FollowMath.Clamp(MoteDensity, 0f, 1f);
+            PatternOpacity = FollowMath.Clamp(PatternOpacity, 0f, 0.25f);
+            BarCore = FollowMath.Clamp(BarCore, 0f, 1f);
+            SegmentGap = FollowMath.Clamp(SegmentGap, 0.5f, 4f);
             SizeCaption = FollowMath.Clamp(SizeCaption, MinTextSize, 20f);
             SizeBody = FollowMath.Clamp(SizeBody, MinTextSize, 24f);
             SizeValue = FollowMath.Clamp(SizeValue, 20f, 36f);

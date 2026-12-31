@@ -9,14 +9,17 @@ namespace Hud
     /// </summary>
     public interface ISettingsPage
     {
+        /// <summary>The name in the panel's title strip.</summary>
+        string Title { get; }
+
         /// <summary>The row labels.</summary>
         IEnumerable<string> Labels { get; }
 
         /// <summary>Values a cycle button may have to show.</summary>
         IEnumerable<string> CycleValues { get; }
 
-        /// <summary>The widest each stepper's value can get.</summary>
-        IEnumerable<string> StepperValues { get; }
+        /// <summary>The widest each slider's value can get.</summary>
+        IEnumerable<string> SliderValues { get; }
 
         /// <summary>Names of buttons sharing a line of three.</summary>
         IEnumerable<string> ButtonNames { get; }

@@ -25,10 +25,11 @@ namespace Hud
         static readonly int WorldToSurfaceId = Shader.PropertyToID("_HudVisorWorldToSurface");
         static readonly int SurfaceToWorldId = Shader.PropertyToID("_HudVisorSurfaceToWorld");
         static readonly int RadiusId = Shader.PropertyToID("_HudVisorRadius");
+        static readonly int FxAmountId = Shader.PropertyToID("_FxAmount");
 
         static readonly Dictionary<string, Material> TextMaterials = new Dictionary<string, Material>();
         static Shader textShader;
-        static Material uiMaterial;
+        static Material uiMaterial, pictureMaterial;
         static bool loaded, available;
 
         /// <summary>False when the HUD is drawn flat because a shader could not be loaded.</summary>
@@ -48,6 +49,19 @@ namespace Hud
             {
                 Load();
                 return uiMaterial;
+            }
+        }
+
+        /// <summary>
+        /// The material for camera crops and other pictures: bent like <see cref="Ui"/> but with no
+        /// effects, so they show true. Null when unavailable.
+        /// </summary>
+        public static Material Picture
+        {
+            get
+            {
+                Load();
+                return pictureMaterial;
             }
         }
 
@@ -73,15 +87,43 @@ namespace Hud
             float share = Mathf.Min(1f, theme.Size(TextRole.Body) / Mathf.Max(1f, fontSize));
             string key = font.GetInstanceID() + "/" + theme.Halo + "/" + theme.HaloWidth + "/" + theme.HaloOpacity
                 + "/" + share.ToString("0.000") + "/" + bent;
+            var dials = VisorEffects.Current;
+            float glow = bent ? dials.Glow : 0f;
+            if (glow > 0f) key += "/" + theme.Primary + "/" + glow.ToString("0.000") + "/" + dials.GlowReach.ToString("0.000");
             Material material;
             if (TextMaterials.TryGetValue(key, out material) && material != null) return material;
 
             material = new Material(font.material) { name = font.name + (bent ? " Visor" : " Flat"), hideFlags = HideFlags.HideAndDontSave };
             var shader = bent ? textShader : Shader.Find(FlatTextShaderName);
             if (shader != null) material.shader = shader;
-            ApplyHalo(material, theme, bent, share);
+            // Halo and bold weight are shares of the atlas padding, so the wider padding the glow
+            // needs would thicken both.
+            float fit = font.atlasPadding == FontLibrary.AtlasPadding
+                ? (float)FontLibrary.HaloPadding / FontLibrary.AtlasPadding : 1f;
+            material.SetFloat(ShaderUtilities.ID_WeightBold, material.GetFloat(ShaderUtilities.ID_WeightBold) * fit);
+            ApplyGlow(material, theme, glow, dials.GlowReach);
+            ApplyHalo(material, theme, bent, share * fit);
             TextMaterials[key] = material;
             return material;
+        }
+
+        /// <summary>
+        /// Coloured light around bent text. TextMeshPro pads glyphs for it when the keyword is on,
+        /// and <see cref="ApplyHalo"/> then works out the shader ratios.
+        /// </summary>
+        static void ApplyGlow(Material material, ThemeTokens theme, float strength, float reach)
+        {
+            if (strength <= 0f)
+            {
+                material.DisableKeyword(ShaderUtilities.Keyword_Glow);
+                return;
+            }
+            Color color = Hud.Ui.ToColor(theme.Primary, Color.white);
+            color.a = strength;
+            material.EnableKeyword(ShaderUtilities.Keyword_Glow);
+            material.SetColor(ShaderUtilities.ID_GlowColor, color);
+            material.SetFloat(ShaderUtilities.ID_GlowOffset, 0f);
+            material.SetFloat(ShaderUtilities.ID_GlowOuter, reach);
         }
 
         /// <summary>
@@ -134,6 +176,8 @@ namespace Hud
                 return;
             }
             uiMaterial = new Material(uiShader) { name = "Hud Visor UI", hideFlags = HideFlags.HideAndDontSave };
+            pictureMaterial = new Material(uiShader) { name = "Hud Visor Picture", hideFlags = HideFlags.HideAndDontSave };
+            pictureMaterial.SetFloat(FxAmountId, 0f);
         }
     }
 }

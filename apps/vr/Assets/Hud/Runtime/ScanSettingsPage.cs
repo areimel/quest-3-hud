@@ -27,9 +27,10 @@ namespace Hud
             this.refresh = refresh;
         }
 
+        public string Title { get { return "Scan"; } }
         public IEnumerable<string> Labels { get { return RowLabels; } }
         public IEnumerable<string> CycleValues { get { return CycledNames; } }
-        public IEnumerable<string> StepperValues { get { return Array.Empty<string>(); } }
+        public IEnumerable<string> SliderValues { get { return Array.Empty<string>(); } }
         public IEnumerable<string> ButtonNames { get { return Array.Empty<string>(); } }
 
         DescriberService Describer { get { return app.Services.Get<DescriberService>(); } }

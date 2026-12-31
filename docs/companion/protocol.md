@@ -493,11 +493,14 @@ All fields of `TimerState` but `defaultModeKey`, of which the headset keeps its 
 ```json
 {
   "activeProfileId": "workbench", "use24Hour": true, "brightness": 1, "effectsEnabled": true, "soundEnabled": true,
-  "brightRoom": false, "visor": { "curveRadius": 0.8 }
+  "brightRoom": false, "visor": { "curveRadius": 0.8 },
+  "glow": "Full", "displayTexture": "Full", "glass": "Full", "motes": "Low"
 }
 ```
 
 Each field has the name and place it has in `AppState`. `brightness` is 0.3 to 1, `visor.curveRadius` 0.6 to 1. `activeProfileId` is a profile id. If the headset does not have that profile, it applies the rest, keeps its active profile, and sends `prefs` back with a new revision.
+
+`glow`, `displayTexture`, `glass` and `motes` are *optional* `EffectLevel` values: `"Off"`, `"Low"` or `"Full"`. A headset that receives `prefs` without one of them keeps its own value. The PC reads an absent one as its default: `"Low"` for `motes`, `"Full"` for the others. A peer from before these fields ignores them.
 
 ### 5.7 `scan/<id>`
 

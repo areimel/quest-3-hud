@@ -33,7 +33,8 @@ namespace Hud.Tests
   ""longitude"": -1.54785, ""hasLocation"": true, ""unit"": ""Celsius"" }";
 
         const string PrefsExample = @"{ ""activeProfileId"": ""workbench"", ""use24Hour"": true, ""brightness"": 1,
-  ""effectsEnabled"": true, ""soundEnabled"": true, ""brightRoom"": false, ""visor"": { ""curveRadius"": 0.8 } }";
+  ""effectsEnabled"": true, ""soundEnabled"": true, ""brightRoom"": false, ""visor"": { ""curveRadius"": 0.8 },
+  ""glow"": ""Low"", ""displayTexture"": ""Off"", ""glass"": ""Low"", ""motes"": ""Full"" }";
 
         const string ScanId = "3f2a9c0e5b7d4e1f8a6b0c9d8e7f6a5b";
 
@@ -164,6 +165,37 @@ namespace Hud.Tests
             IncomingScan scan = Value(HudDocuments.ReadScan("scan/" + ScanId, Parse(ScanExample), null));
             Assert.AreEqual("", scan.Entry.ImageFile);
             AssertSame(Parse(ScanExample), HudDocuments.Write(scan.Entry, scan.Picture));
+        }
+
+        [Test]
+        public void PrefsWithoutTheEffectLevelsLeaveThemAlone()
+        {
+            JObject body = Parse(PrefsExample);
+            foreach (string key in new[] { "glow", "displayTexture", "glass", "motes" }) body.Remove(key);
+            body["glass"] = JValue.CreateNull();    // counts as absent
+
+            var state = new AppState { Glow = EffectLevel.Off, Glass = EffectLevel.Low, Motes = EffectLevel.Full };
+            Value(HudDocuments.ReadPrefs("prefs", body)).ApplyTo(state);
+            Assert.AreEqual(EffectLevel.Off, state.Glow);
+            Assert.AreEqual(EffectLevel.Full, state.DisplayTexture);
+            Assert.AreEqual(EffectLevel.Low, state.Glass);
+            Assert.AreEqual(EffectLevel.Full, state.Motes);
+
+            JObject written = HudDocuments.WritePrefs(state);
+            Assert.AreEqual("Off", (string)written["glow"]);
+            Assert.AreEqual("Full", (string)written["displayTexture"]);
+            Assert.AreEqual("Low", (string)written["glass"]);
+            Assert.AreEqual("Full", (string)written["motes"]);
+        }
+
+        [Test]
+        public void AnUnknownEffectLevelIsInvalid()
+        {
+            foreach (string key in new[] { "glow", "displayTexture", "glass", "motes" })
+            {
+                AssertRejected(HudDocuments.ReadPrefs("prefs", With(PrefsExample, key, "low")), RejectCodes.Invalid);
+                AssertRejected(HudDocuments.ReadPrefs("prefs", With(PrefsExample, key, 1)), RejectCodes.Invalid);
+            }
         }
 
         // ---- What stays on the headset

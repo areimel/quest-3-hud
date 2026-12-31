@@ -49,7 +49,8 @@ namespace Hud
             var shown = entry.Option;
 
             // Stands where the section's name is in other states, to leave the height to the values.
-            var title = ui.Label(rows.NewRow(), entry.Title, TextStyle.Small);
+            // In the main hue, to read as the heading of the values under it.
+            var title = ui.Label(rows.NewRow(), entry.Title, TextStyle.Small, color: ui.Primary);
 
             var valueRows = new List<RectTransform> { rows.NewRow() };
             var chosen = shown.Chosen(group.Widgets[entry.Index]);

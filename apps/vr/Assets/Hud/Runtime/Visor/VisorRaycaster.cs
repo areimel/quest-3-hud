@@ -14,7 +14,8 @@ namespace Hud
     /// <remarks>
     /// Poking with a finger or controller tip is ignored on the bent HUD: it would act on the flat
     /// layout, which can be centimetres behind what is drawn.
-    /// Drags within an element (sliders, scroll views) would need the same treatment; the HUD has none.
+    /// A drag within an element needs the same treatment: <see cref="HudSlider"/> takes its position
+    /// through <see cref="ToFlatWorld"/>. A stock slider or scroll view would not work here.
     /// </remarks>
     public sealed class VisorRaycaster : TrackedDeviceGraphicRaycaster
     {
@@ -34,6 +35,19 @@ namespace Hud
             WorldToSurface = worldToSurface;
             SurfaceToWorld = surfaceToWorld;
             Radius = radius;
+        }
+
+        /// <summary>
+        /// Where a point reported on the curved glass lies on the flat layout, in the world. Returns
+        /// the point unchanged while the HUD is drawn flat.
+        /// </summary>
+        public static Vector3 ToFlatWorld(Vector3 world)
+        {
+            if (Radius <= 0f) return world;
+            float u, v, depth;
+            VisorSurface.Unbend(ToCore(WorldToSurface.MultiplyPoint3x4(world)), Radius, out u, out v, out depth);
+            return SurfaceToWorld.MultiplyPoint3x4(
+                new Vector3(u / VisorSurface.UnitsPerMetre, v / VisorSurface.UnitsPerMetre, depth));
         }
 
         public override void Raycast(PointerEventData eventData, List<RaycastResult> resultAppendList)

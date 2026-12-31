@@ -20,6 +20,9 @@ namespace Hud
 
         /// <summary>Space between rows, as a share of the theme's gap: the label already parts them.</summary>
         const float RowGapShare = 0.5f;
+        /// <summary>Quarters around the ring. No tick comes to three or nine o'clock, where the figure
+        /// is widest.</summary>
+        const int RingSteps = 4, HalfSteps = 2;
 
         sealed class Entry
         {
@@ -100,6 +103,7 @@ namespace Hud
                 float left = x + (cell - diameter) * 0.5f;
                 entry.Dial = context.Ui.Dial(context.Root, diameter);
                 SkinParts.Place(entry.Dial.Root, left, y, diameter, diameter);
+                context.Ui.ArcTicks(entry.Dial.Root, RingSteps, HalfSteps);
                 var value = entry.Dial.Value;
                 value.name = "Value " + id;
                 // One line across the middle, leaving the gap of the ring free for the alert mark.

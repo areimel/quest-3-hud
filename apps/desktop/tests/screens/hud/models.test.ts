@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { defaultPrefs } from "@quest3hud/schema/documents/prefs";
-import { sliderFields, toggleFields } from "../../../renderer/screens/hud/prefsModel";
+import { levelFields, sliderFields, toggleFields } from "../../../renderer/screens/hud/prefsModel";
 import { emptySearch, formatCoordinates, searchReducer, searchStatus, waiting } from "../../../renderer/screens/hud/searchModel";
 
 describe("prefs fields", () => {
   it("covers every preference but the active profile", () => {
     const { activeProfileId, visor, ...rest } = defaultPrefs();
-    const keys = [...toggleFields, ...sliderFields].map((field) => field.key);
+    const keys = [...toggleFields, ...levelFields, ...sliderFields].map((field) => field.key);
     expect(keys.sort()).toEqual([...Object.keys(rest), ...Object.keys(visor)].sort());
   });
   it("reads and words each slider", () => {

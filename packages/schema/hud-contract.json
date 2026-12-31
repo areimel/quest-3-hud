@@ -79,14 +79,18 @@
     "SectionId": ["TopLeft", "TopCenter", "TopRight", "Left", "Right", "BottomLeft", "BottomCenter", "BottomRight", "Centre"],
     "FlowAxis": ["Vertical", "Horizontal"],
     "SectionAnchor": ["Left", "Right", "Top", "Bottom", "Centre"],
-    "DescribeStatus": ["None", "Pending", "Done", "Failed"]
+    "DescribeStatus": ["None", "Pending", "Done", "Failed"],
+    "EffectLevel": ["Off", "Low", "Full"]
   },
   "flagEnums": {
     "SlotSize": { "None": 0, "Corner": 1, "Edge": 2, "Strip": 4, "Any": 7 }
   },
   "themes": {
-    "order": ["aegis", "neon-fault", "phosphor"],
-    "names": { "aegis": "Aegis", "neon-fault": "Neon Fault", "phosphor": "Phosphor" },
+    "order": ["aegis", "neon-fault", "phosphor", "iron-vigil", "brass-survey"],
+    "names": {
+      "aegis": "Aegis", "neon-fault": "Neon Fault", "phosphor": "Phosphor", "iron-vigil": "Iron Vigil",
+      "brass-survey": "Brass Survey"
+    },
     "default": "aegis"
   },
   "shippedProfiles": {
@@ -287,7 +291,8 @@
   "defaults": {
     "prefs": {
       "activeProfileId": "workbench", "use24Hour": true, "brightness": 1, "effectsEnabled": true,
-      "soundEnabled": true, "brightRoom": false, "visor": { "curveRadius": 0.8 }
+      "soundEnabled": true, "brightRoom": false, "visor": { "curveRadius": 0.8 },
+      "glow": "Full", "displayTexture": "Full", "glass": "Full", "motes": "Low"
     },
     "weather": { "placeName": "", "latitude": 0, "longitude": 0, "hasLocation": false, "unit": "Celsius" },
     "timer": {

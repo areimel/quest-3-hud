@@ -14,6 +14,10 @@ namespace Hud
         const float LineRatio = 1.3f;
         /// <summary>Gauge length in list rows.</summary>
         const float CornerGaugeRows = 4f, StripGaugeRows = 3f;
+        /// <summary>The gauge's scale: quarters, with a long tick at the half.</summary>
+        const int ScaleSteps = 4, QuarterSteps = 2;
+        /// <summary>Clear space between the gauge and its scale, and the scale's height, in gaps.</summary>
+        const float ScaleClear = 0.35f, ScaleHeight = 0.5f;
 
         TMP_Text percent, status, session;
         HudBar bar;
@@ -41,12 +45,25 @@ namespace Hud
             // The gauge goes between the value and its caption, in a row so it keeps its own length.
             var gaugeRow = Ui.Row(readout.Root, 0f, anchor);
             gaugeRow.SetSiblingIndex(percent.transform.GetSiblingIndex() + 1);
-            BuildGauge(gaugeRow, CornerGaugeRows);
 
             float withSession = (Ui.FontSize(TextStyle.Value) + 2f * Ui.FontSize(TextStyle.Small)) * LineRatio
                 + 2f * Ui.Theme.Gap;
-            if (Ctx.ContentSize.y >= withSession)
-                session = Ui.Label(column, "", TextStyle.Small, align);
+            bool timed = Ctx.ContentSize.y >= withSession;
+
+            // The scale comes second to the session time: it goes only where both fit.
+            float line = Ui.FontSize(TextStyle.Small) * LineRatio;
+            float withScale = Ui.FontSize(TextStyle.Value) + 2f * Ui.Theme.Gap + line
+                + (timed ? Ui.Theme.Gap + line : 0f);
+            bool scaled = Ctx.ContentSize.y >= withScale;
+            if (scaled)
+            {
+                // Figures have no descenders, so their line gives up the height the scale needs.
+                percent.overflowMode = TextOverflowModes.Overflow;
+                global::Hud.Ui.Layout(percent, height: Ui.FontSize(TextStyle.Value));
+            }
+            BuildGauge(gaugeRow, CornerGaugeRows, scaled);
+
+            if (timed) session = Ui.Label(column, "", TextStyle.Small, align);
         }
 
         void BuildStrip()
@@ -54,14 +71,18 @@ namespace Hud
             var column = Ui.Column(Root, 0f, global::Hud.Ui.AnchorFor(Ctx.Section));
             var row = Ui.Row(column, Ui.Theme.Gap, TextAnchor.MiddleCenter);
             percent = Ui.Label(row, "", TextStyle.Value);
-            BuildGauge(row, StripGaugeRows);
+            BuildGauge(row, StripGaugeRows, true);
             status = Ui.Label(row, "", TextStyle.Small);
         }
 
-        void BuildGauge(Transform row, float lengthInRows)
+        void BuildGauge(Transform row, float lengthInRows, bool scaled)
         {
-            bar = Ui.Gauge(row, false, Ui.Theme.Gap);
-            global::Hud.Ui.Layout(bar.Root, width: Ui.Theme.RowHeight * lengthInRows, flexWidth: 0f);
+            float length = Ui.Theme.RowHeight * lengthInRows;
+            var stack = Ui.Column(row, scaled ? Ui.Theme.Gap * ScaleClear : 0f);
+            global::Hud.Ui.Layout(stack, width: length, flexWidth: 0f, flexHeight: 0f);
+            bar = Ui.Gauge(stack, false, Ui.Theme.Gap);
+            global::Hud.Ui.Layout(bar.Root, width: length, flexWidth: 0f);
+            if (scaled) Ui.Ruler(stack, false, length, Ui.Theme.Gap * ScaleHeight, ScaleSteps, QuarterSteps);
         }
 
         public override void Tick(HudTime now)

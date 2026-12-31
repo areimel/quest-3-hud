@@ -1,5 +1,6 @@
-// Unity's UI/Default with the vertex bent onto the visor. Everything else behaves the same, so
-// Images look identical apart from their position. Clipping stays in flat canvas space.
+// Unity's UI/Default with the vertex bent onto the visor and the visor effects (HudVisorFx.cginc)
+// added. With the effects off Images look identical apart from their position. Clipping stays in
+// flat canvas space.
 
 Shader "Hud/Visor UI"
 {
@@ -17,6 +18,8 @@ Shader "Hud/Visor UI"
         _ColorMask ("Color Mask", Float) = 15
 
         [Toggle(UNITY_UI_ALPHACLIP)] _UseUIAlphaClip ("Use Alpha Clip", Float) = 0
+
+        _FxAmount ("Effects", Float) = 1
     }
 
     SubShader
@@ -53,14 +56,17 @@ Shader "Hud/Visor UI"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 2.0
+            #pragma target 3.0
 
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
             #include "HudVisor.cginc"
+            #include "HudVisorFx.cginc"
 
             #pragma multi_compile_local _ UNITY_UI_CLIP_RECT
             #pragma multi_compile_local _ UNITY_UI_ALPHACLIP
+            // Global, set by Hud.VisorEffects for themes that split colour at the rim.
+            #pragma multi_compile_fragment __ HUD_FX_FRINGE
 
             struct appdata_t
             {
@@ -76,6 +82,7 @@ Shader "Hud/Visor UI"
                 fixed4 color    : COLOR;
                 float2 texcoord : TEXCOORD0;
                 float4 mask     : TEXCOORD1;
+                float2 fx       : TEXCOORD2;    // Flat surface position, in rig units
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -88,6 +95,7 @@ Shader "Hud/Visor UI"
             float _UIMaskSoftnessX;
             float _UIMaskSoftnessY;
             int _UIVertexColorAlwaysGammaSpace;
+            float _FxAmount;
 
             v2f vert(appdata_t v)
             {
@@ -98,6 +106,9 @@ Shader "Hud/Visor UI"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
 
                 float3 worldPosition = mul(unity_ObjectToWorld, float4(v.vertex.xyz, 1.0)).xyz;
+                // Pictures have no effects, so a pulse must not slice them either.
+                worldPosition = lerp(worldPosition, HudFxSlice(worldPosition), _FxAmount);
+                OUT.fx = HudFxSurface(worldPosition);
                 OUT.vertex = UnityWorldToClipPos(HudVisorBend(worldPosition));
 
                 float2 pixelSize = OUT.vertex.w;
@@ -128,18 +139,27 @@ Shader "Hud/Visor UI"
                 IN.color.a = round(IN.color.a * alphaPrecision) * invAlphaPrecision;
 
                 half4 color = IN.color * (tex2D(_MainTex, IN.texcoord) + _TextureSampleAdd);
+                color.rgb *= color.a;
+
+                #ifdef HUD_FX_FRINGE
+                // Red and blue are read a few screen pixels to either side.
+                float2 split = ddx(IN.texcoord) * (_HudFxFringe.x * _FxAmount * saturate(HudFxRim(IN.fx) + _HudFxPulse.x));
+                half4 redSample = tex2D(_MainTex, IN.texcoord + split) + _TextureSampleAdd;
+                half4 blueSample = tex2D(_MainTex, IN.texcoord - split) + _TextureSampleAdd;
+                color.r = IN.color.r * IN.color.a * redSample.r * redSample.a;
+                color.b = IN.color.b * IN.color.a * blueSample.b * blueSample.a;
+                #endif
 
                 #ifdef UNITY_UI_CLIP_RECT
                 half2 m = saturate((_ClipRect.zw - _ClipRect.xy - abs(IN.mask.xy)) * IN.mask.zw);
-                color.a *= m.x * m.y;
+                color *= m.x * m.y;
                 #endif
 
                 #ifdef UNITY_UI_ALPHACLIP
                 clip(color.a - 0.001);
                 #endif
 
-                color.rgb *= color.a;
-                return color;
+                return HudFxFinish(color, IN.fx.y, _HudFxScan.x, _HudFxLight.x, HudFxGrain(IN.fx), _FxAmount);
             }
             ENDCG
         }

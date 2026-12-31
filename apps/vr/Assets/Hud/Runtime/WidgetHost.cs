@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using Hud.Core;
 using UnityEngine;
@@ -25,6 +24,7 @@ namespace Hud
         readonly HudApp app;
         readonly List<Entry> entries = new List<Entry>();
         readonly List<SectionId> occupied = new List<SectionId>();
+        readonly EntranceMotion entrance = new EntranceMotion();
         bool dimmed;
 
         public WidgetHost(HudApp app) { this.app = app; }
@@ -107,6 +107,7 @@ namespace Hud
         /// <summary>Disposes every widget and empties every section.</summary>
         public void Clear()
         {
+            entrance.Finish();
             app.StopAllCoroutines();
             foreach (var entry in entries) Dispose(entry.Widget);
             entries.Clear();
@@ -137,6 +138,8 @@ namespace Hud
                 try { entries[i].Widget.Frame(now); }
                 catch (Exception e) { Disable(entries[i], e); }
             }
+            // After the widgets, so it lies over what they have just drawn.
+            entrance.Tick(now);
         }
 
         public void Tick(HudTime now)
@@ -163,10 +166,26 @@ namespace Hud
         /// <summary>Shows the frame and sections, with the theme's entrance if asked for and allowed.</summary>
         public void Reveal(ThemeTokens theme, bool animate)
         {
-            bool play = animate && !dimmed && app.State.EffectsEnabled && theme.EnterSeconds > 0f;
-            FrameGroup.alpha = play ? 0f : 1f;
-            SetSectionAlpha(play ? 0f : RestingAlpha);
-            if (play) app.StartCoroutine(Enter(theme.EnterSeconds, theme.EnterStaggerSeconds));
+            entrance.Finish();
+            FrameGroup.alpha = 1f;
+            SetSectionAlpha(RestingAlpha);
+            if (animate && !dimmed && app.State.EffectsEnabled)
+                entrance.Begin(theme, EntranceTargets(), HudTime.Now);
+        }
+
+        /// <summary>The frame first, then the sections in layout order.</summary>
+        List<EntranceTarget> EntranceTargets()
+        {
+            var targets = new List<EntranceTarget> { new EntranceTarget(FrameGroup) };
+            foreach (var id in occupied)
+            {
+                var section = app.Rig.Section(id);
+                var roots = new List<RectTransform>();
+                foreach (var entry in entries)
+                    if (entry.Root.parent == section) roots.Add(entry.Root);
+                targets.Add(new EntranceTarget(Group(id), roots));
+            }
+            return targets;
         }
 
         /// <summary>
@@ -175,6 +194,7 @@ namespace Hud
         /// </summary>
         public void SetDimmed(bool value)
         {
+            entrance.Finish();
             dimmed = value;
             app.StopAllCoroutines();
             FrameGroup.alpha = 1f;
@@ -185,23 +205,6 @@ namespace Hud
                 group.interactable = !value;
                 group.blocksRaycasts = !value;
             }
-        }
-
-        /// <summary>The frame fades in first, then the sections one after another.</summary>
-        IEnumerator Enter(float seconds, float stagger)
-        {
-            float start = Time.unscaledTime;
-            float total = 2f * seconds + Mathf.Max(0, occupied.Count - 1) * stagger;
-            float elapsed = 0f;
-            while (elapsed < total)
-            {
-                elapsed = Time.unscaledTime - start;
-                FrameGroup.alpha = Mathf.Clamp01(elapsed / seconds);
-                for (int i = 0; i < occupied.Count; i++)
-                    Group(occupied[i]).alpha = Mathf.Clamp01((elapsed - seconds - i * stagger) / seconds);
-                yield return null;
-            }
-            SetSectionAlpha(RestingAlpha);
         }
 
         float RestingAlpha { get { return dimmed ? DimmedAlpha : 1f; } }

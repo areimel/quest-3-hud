@@ -97,6 +97,8 @@ namespace Hud
         void Update()
         {
             var now = HudTime.Now;
+            // Seconds since launch: epoch seconds are too large for a float to step smoothly.
+            VisorEffects.Tick((now.UtcMs - startedMs) / 1000f);
             Services.Tick(now);
             Alerts.Tick();
             Edit.Tick();
@@ -220,6 +222,9 @@ namespace Hud
 
         // ---- Building --------------------------------------------------------------------
 
+        readonly long startedMs = HudTime.Now.UtcMs;
+        string shownThemeId;
+
         /// <summary>Destroys and recreates every widget for the active profile and theme.</summary>
         public void Rebuild(bool animate = false)
         {
@@ -229,6 +234,12 @@ namespace Hud
             Rig.SwayEnabled = State.EffectsEnabled;
 
             var theme = Themes.Get(Active.ThemeId);
+            // Materials and sprites read the dials as they are made, so the dials come first.
+            var dials = EffectDials.Resolve(theme, State);
+            VisorEffects.Apply(dials);
+            Rig.Glass.Apply(theme, dials, State.Brightness);
+            if (animate && shownThemeId != null && shownThemeId != theme.Id) VisorEffects.Kick(0.6f);
+            shownThemeId = theme.Id;
             Ui = new Ui(theme, State.Brightness, State.BrightRoom);
             FlatUi = new Ui(theme, State.Brightness, State.BrightRoom, bent: false);
 

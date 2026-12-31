@@ -11,6 +11,11 @@ namespace Hud.Core
         public bool EffectsEnabled { get; set; }
         public bool SoundEnabled { get; set; }
         public bool BrightRoom { get; set; }
+        /// <summary>The four effect levels are null when an older PC left them out.</summary>
+        public EffectLevel? Glow { get; set; }
+        public EffectLevel? DisplayTexture { get; set; }
+        public EffectLevel? Glass { get; set; }
+        public EffectLevel? Motes { get; set; }
         public VisorSettings Visor { get; set; } = new VisorSettings();
 
         /// <summary>
@@ -24,6 +29,10 @@ namespace Hud.Core
             state.EffectsEnabled = EffectsEnabled;
             state.SoundEnabled = SoundEnabled;
             state.BrightRoom = BrightRoom;
+            if (Glow.HasValue) state.Glow = Glow.Value;
+            if (DisplayTexture.HasValue) state.DisplayTexture = DisplayTexture.Value;
+            if (Glass.HasValue) state.Glass = Glass.Value;
+            if (Motes.HasValue) state.Motes = Motes.Value;
             if (state.Visor == null) state.Visor = new VisorSettings();
             state.Visor.CurveRadius = Visor.CurveRadius;
         }
