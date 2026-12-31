@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,11 +23,13 @@ import com.areimel.quest3hud.phone.ui.Hint
 import com.areimel.quest3hud.phone.ui.Loading
 import com.areimel.quest3hud.phone.ui.ScreenColumn
 import com.areimel.quest3hud.phone.ui.ShowMessages
-import com.areimel.quest3hud.phone.ui.rememberHolder
+import com.areimel.quest3hud.phone.ui.rememberSavedHolder
 
 @Composable
 fun NotesScreen(graph: AppGraph) {
-    val holder = rememberHolder("notes") { NotesHolder(graph.documents, graph.actions, it) }
+    val holder = rememberSavedHolder("notes") { scope, saved ->
+        NotesHolder(graph.documents, graph.actions, scope, saved)
+    }
     ShowMessages(holder)
     val model = holder.state.collectAsStateWithLifecycle().value ?: return Loading()
     val open = model.open
@@ -37,9 +40,11 @@ fun NotesScreen(graph: AppGraph) {
         ScreenColumn {
             if (model.lists.isEmpty()) Text(stringResource(R.string.notes_none))
             for (list in model.lists) ListRow(list) { holder.open(list.id) }
-            Hint(stringResource(R.string.notes_lists_elsewhere))
+            Button(onClick = holder::startNewList) { Text(stringResource(R.string.notes_new_list)) }
         }
     }
+    val naming by holder.naming.collectAsStateWithLifecycle()
+    naming?.let { NameDialog(it, holder) }
 }
 
 @Composable

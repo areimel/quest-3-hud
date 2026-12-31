@@ -8,7 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -24,24 +26,39 @@ class HolderViewModel<T : ScreenHolder>(build: (CoroutineScope) -> T) : ViewMode
 /** The screen's holder, kept across rotation; its edits run in the view model's scope. */
 @Composable
 fun <T : ScreenHolder> rememberHolder(key: String, build: (CoroutineScope) -> T): T =
+    rememberSavedHolder(key) { scope, _ -> build(scope) }
+
+/** As [rememberHolder], for a holder that also keeps values through process death. */
+@Composable
+fun <T : ScreenHolder> rememberSavedHolder(key: String, build: (CoroutineScope, SavedValues) -> T): T =
     viewModel<HolderViewModel<T>>(
         key = key,
-        factory = viewModelFactory { initializer { HolderViewModel(build) } },
+        factory = viewModelFactory {
+            initializer {
+                val saved = createSavedStateHandle().asSavedValues()
+                HolderViewModel { build(it, saved) }
+            }
+        },
     ).holder
+
+private fun SavedStateHandle.asSavedValues(): SavedValues = object : SavedValues {
+    override fun get(key: String): Any? = this@asSavedValues.get<Any?>(key)
+    override fun set(key: String, value: Any?) = this@asSavedValues.set(key, value)
+}
 
 @Composable
 fun ShowMessages(holder: ScreenHolder) {
     val snackbar = LocalSnackbar.current
     val context = LocalContext.current
     LaunchedEffect(holder) {
-        holder.messages.collect { message ->
+        holder.messages.showLatest { message ->
             val action = if (message.actionRes == 0) null else context.getString(message.actionRes)
             val result = snackbar.showSnackbar(
                 message = message.text ?: context.getString(message.textRes),
                 actionLabel = action,
                 duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long,
             )
-            if (result == SnackbarResult.ActionPerformed) message.action()
+            result == SnackbarResult.ActionPerformed
         }
     }
 }
