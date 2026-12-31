@@ -175,7 +175,7 @@ The HUD should read as light inside a helmet. Theme tokens also set these effect
 
 Each theme has one hue family. The warm **live** colour marks only running or selected things; the alert colour only alerts. Where the primary hue is already warm, as in Brass Survey, the live colour is cool instead.
 
-Entrances are a fade, rails first and then the sections, with per-theme timing. Of the signature motions first planned, the slice glitch is now the pulse's slice shift; segment refill and type-on are not implemented.
+Entrances draw the rails first and then the sections, with per-theme timing, in the style of the theme's `enter` token: **Fade**; **Sequence** (bars, dials and traces refill from empty); **Glitch** (a brief sideways jolt with the pulse's slice shift); **TypeOn** (text types on). They are skipped when Effects is off.
 
 Later themes: **Blueprint** (white-on-blue maker drawings, self-drawing strokes), **Quiet Glass** (high-legibility, soft pills, Atkinson Hyperlegible).
 
@@ -212,10 +212,13 @@ The file format is **version 2**. A version 1 file (one widget per slot) loads a
 - Selecting a group offers **Move**, **Earlier** / **Later** (order within the section), **Split** (the last widget becomes its own group) and **Remove**. A group whose widget has options (such as Resources) also offers **Options**, which lists those options in place of the group's actions.
 - After **Move**, each other section offers **Place here** or **Join** (merge into a group there), or says why not.
 
-**Settings** appear in the middle of the view during edit mode, on two pages:
-- Profile (with duplicate, rename, and reset or delete), theme, follow mode, sway strength or lazy dead zone and ease time, distance, size.
-- Curve radius, brightness, bright room, effects, sound, 12/24 h, °C/°F.
-- Glow, display texture, glass and motes, each **off**, **low** or **full** (full by default; motes low). Turning **Effects** off turns them all off.
+**Settings** appear in the middle of the view during edit mode, as a titled panel of seven short pages with a page indicator and **Previous**, **More** and **Done**. Numbers are set with a slider (drag with the ray, or step with its **-** and **+**).
+- **Profile:** profile (with duplicate, rename, and reset or delete) and theme.
+- **Motion:** follow mode, sway strength or lazy dead zone and ease time, distance, size.
+- **Display:** curve radius, brightness, bright room.
+- **Effects:** effects, then glow, display texture, glass and motes, each **off**, **low** or **full** (full by default; motes low). Turning **Effects** off turns them all off.
+- **General:** sound, 12/24 h, °C/°F.
+- **Scan** and **PC**: the server and pairing settings.
 
 Free-form dragging, a layer tree and nested groups are not in this version.
 

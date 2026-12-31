@@ -27,7 +27,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png` and `options-<section>-readings.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png` and `options-<section>-readings.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -41,7 +41,8 @@ Assets/Hud/
               Monitor/ (resource feed: catalog, samples, monitor, snapshot)
   Runtime/    HudBootstrap -> HudApp (composition root), HudRig (section canvases), HudFollow,
               WidgetHost, AlertOverlay, EditMode + SectionOverlay, SettingsPanel, HudInput,
-              Ui/ (themed element factory), Visor/ (rails, materials, mesh subdivision, ray-caster),
+              Ui/ (themed element factory and instrument kit), Visor/ (rails, materials, mesh subdivision,
+              ray-caster, VisorEffects, VisorGlass), EntranceMotion,
               Widgets/ (one file each), Services/, Monitor/ (resource sources, Skins/),
               Modes/ (IVisorMode, VisorModeRegistry, VisorModeHost),
               Scan/ (ScanMode, overlay, readout, camera feeds, ObjectDetector, DepthLocator),
@@ -96,6 +97,11 @@ Assets/Hud/
 - `HudApp.Rebuild()` calls `StopAllCoroutines()` on the app. Do not run long-lived coroutines on `HudApp` from a service; use request callbacks (see `WeatherService`).
 - `HudApp.FlatUi` and `HudApp.Ui` are replaced on every rebuild. Never cache them across rebuilds.
 - Inside a widget, `Ui` is the instance property, so static helpers need an alias: `using HudUi = Hud.Ui;` then `HudUi.Layout(...)`.
+- Effects (glow, emission, scanlines, grain, fringe, pulse) live in `Resources/hud/shaders/HudVisorFx.cginc` and are driven only by shader globals that `VisorEffects.Apply` sets from `EffectDials.Resolve(theme, state)` in `HudApp.Rebuild`. Add no post-processing and no new shader keywords (`GLOW_ON` and `HUD_FX_FRINGE` already double the variants). Text materials and line sprites read `VisorEffects.Current` when they are made, so the dials must be applied before the `Ui` is built.
+- `VisorEffects.Tick` takes seconds since launch, not epoch seconds (a float cannot step those smoothly). `VisorEffects.Kicked` is a static event: unsubscribe.
+- `VisorGlass` (tint, vignette, rim, smudge, motes) is plain meshes under the rig's head-locked centre, not a canvas, so no ray can hit it. Its ring shape is shared with `MoteField.RingPoint`.
+- Sliders (`HudSlider`) commit on release, because committing rebuilds the panel under the ray.
+- Entrances are ticked by `WidgetHost.Frame` through `EntranceMotion`; anything that animates on entry implements `IRevealable` and rests at 1.
 - The bend exists twice: `VisorSurface.Bend` (C#) and `Resources/hud/shaders/HudVisor.cginc` (HLSL). Change them together.
 - The forked shaders live in `Resources` so builds include them, and their TMP outline and underlay keywords are `multi_compile` (materials are made at runtime).
 - A label placed with a hand-set size must set `overflowMode` to `Overflow`, or the kit's ellipsis can hide it entirely in fonts with tall lines.
