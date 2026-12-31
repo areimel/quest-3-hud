@@ -1,0 +1,8 @@
+[
+  {"id": "potted-plant", "label": "potted plant", "file": "potted-plant/potted-plant.fbx", "source": "https://polyhaven.com/a/potted_plant_04"},
+  {"id": "chair", "label": "chair", "file": "chair/chair.fbx", "source": "https://polyhaven.com/a/plastic_monobloc_chair_01"},
+  {"id": "laptop", "label": "laptop", "file": "laptop/laptop.fbx", "source": "https://polyhaven.com/a/classic_laptop"},
+  {"id": "tv", "label": "tv", "file": "tv/tv.fbx", "source": "https://polyhaven.com/a/television_02"},
+  {"id": "clock", "label": "clock", "file": "clock/clock.fbx", "source": "https://polyhaven.com/a/alarm_clock_01"},
+  {"id": "vase", "label": "vase", "file": "vase/vase.fbx", "source": "https://polyhaven.com/a/antique_ceramic_vase_01"}
+]
