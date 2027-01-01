@@ -12,7 +12,8 @@ apps/docs/      placeholder for a later documentation website
 packages/schema/  data shapes, limits, link protocol, hud-contract.json, test vectors (TypeScript, zod)
 packages/core/    operations, store, sync, link server, AI, local service
 packages/cli/     hud: terminal commands and MCP server
-docs/           design docs; docs/companion/protocol.md is the headset-PC wire contract
+docs/           design docs; docs/companion/protocol.md is the headset-PC wire contract;
+                docs/headset-wifi/ holds the guides for installing, logs and casting over Wi-Fi
 PRD.md          product source of truth (VR app, and the companion in section 11)
 ```
 

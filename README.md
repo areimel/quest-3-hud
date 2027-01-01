@@ -55,8 +55,10 @@ cd apps/vr
 tools/test.sh             # logic tests
 tools/test.sh PlayMode    # scene tests; saves pictures to Logs/shots/
 tools/build.sh            # builds Builds/quest3hud.apk (about 8 minutes)
-tools/deploy.sh           # installs and launches on the connected headset
+tools/deploy.sh           # installs and launches on the connected headset (USB or Wi-Fi)
 ```
+
+After one USB setup you can install, read logs, take screenshots and cast over Wi-Fi: see [docs/headset-wifi](docs/headset-wifi/README.md).
 
 The app is built from Unity's Mixed Reality project template. Folders `Assets/MRTemplateAssets`, `Assets/Samples` and `Assets/XR` are Unity template content under Unity's own licence terms; the app's code is in `apps/vr/Assets/Hud`.
 

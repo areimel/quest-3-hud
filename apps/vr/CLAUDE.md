@@ -23,14 +23,17 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/test.sh PlayMode` | Loads the real scene, builds every profile and theme, saves pictures to `Logs/shots/` | about 1 min |
 | `tools/test.sh EditMode <filter>` | Tests whose names match the filter | |
 | `tools/build.sh` | Android APK to `Builds/quest3hud.apk` (`--dev` for a development build) | about 8 min |
-| `tools/deploy.sh` | `adb install -r` and launch on the connected headset; `--align` also turns on the controller alignment view (development builds only) | |
+| `tools/headset/headset.sh <command>` | Everything over USB or Wi-Fi adb: `connect`, `deploy`, `logs`, `capture`, `cast`; `--help` lists them | |
+| `tools/deploy.sh` | Installs and launches on the connected headset (shortcut for `headset.sh deploy`); `--align` also turns on the controller alignment view (development builds only) | about 10 s over Wi-Fi |
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
-| `tools/screenshot.sh` | Pulls a headset screenshot over adb into `Logs/` | |
-| `tools/logs.sh` | Pulls the headset's session logs into `Logs/headset/`; `--summary` also summarises the newest, `--watch` only follows logcat | |
+| `tools/screenshot.sh` | Saves a headset screenshot into `Logs/`: one view as `.jpg`, or `--both-eyes` as `.png` | |
+| `tools/logs.sh` | Pulls the headset's session logs into `Logs/headset/`; `--summary` also summarises the newest, `--watch` only follows logcat, `--perf` the frame rate, `--crash` and `--save` keep logcat | |
 | `tools/export-detector.sh` | Re-exports the YOLO11n detector, in a Python venv outside the repo | |
 | `tools/fetch-meta-controllers.sh` | Copies Meta's Touch Plus controller models into the git-ignored `Assets/ThirdParty/` (asks to accept Meta's SDK licence) | 184 MB download |
 
 On the headset the app is called **VR HUD - dev** and is listed under Library > Unknown Sources (not with Store apps). `Editor/AppIdentity.cs` sets that name and the icon on every APK build, from `Assets/Hud/Icon/` (source: Iconify `fluent:headset-vr-24-filled`, MIT). Change them there, not in Player Settings. Keep the application id `com.areimel.quest3hud`: a new id installs a second app without the saved settings and pairings.
+
+**Headset over Wi-Fi:** after each headset restart, plug in USB once and run `tools/headset/headset.sh connect setup`; then the cable can come out. About two minutes after the headset goes to sleep it stops answering until it is put on again. Never uninstall the app to get past a signature error: that erases its saved data. Guides: `docs/headset-wifi/`. After changing the scripts run `tools/headset/tests/run.sh` (no headset needed).
 
 Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png` (1 to 10), `settings-menus.png`, `radial-modes.png`, `radial-profiles.png`, `settings-logs.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png`, `controllers.png`, `controllers-align.png`, `controller-align-side.png` and `controller-align-top.png`, on a flat grey stand-in for the room.
 
