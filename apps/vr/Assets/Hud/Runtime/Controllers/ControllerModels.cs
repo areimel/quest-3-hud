@@ -36,6 +36,7 @@ namespace Hud
 
         readonly Hand[] hands;
         readonly bool available;
+        readonly ControllerAlignmentView alignment;     // null unless a development build asked for it
         Color accent = Color.white;
 
         public ControllerModels(HudApp app, string folder = DefaultFolder)
@@ -50,6 +51,7 @@ namespace Hud
                 HudLog.Info("controllers", MissingMessage);
                 return;
             }
+            if (ControllerAlignmentView.Requested) alignment = new ControllerAlignmentView();
             // The HUD outlives scene loads; the controllers do not.
             SceneManager.sceneLoaded += OnSceneLoaded;
             Attach();
@@ -75,6 +77,11 @@ namespace Hud
                 if (hand.Visual != null) hand.Visual.SetAccent(accent);
         }
 
+        public void Tick()
+        {
+            if (alignment != null) alignment.Tick();
+        }
+
         public void Dispose()
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -83,6 +90,7 @@ namespace Hud
                 Detach(hand);
                 if (hand.Material != null) Object.Destroy(hand.Material);
             }
+            if (alignment != null) alignment.Dispose();
         }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode) { Attach(); }
@@ -151,6 +159,7 @@ namespace Hud
 
             hand.Visual = model.AddComponent<ControllerVisual>();
             hand.Visual.Bind(animator, hand.Left, accent);
+            if (alignment != null) alignment.Attach(model, hand.Left);
 
             var template = visual.Find(TemplateName);
             if (template == null) return;

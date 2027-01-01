@@ -132,6 +132,7 @@ namespace Hud
             Alerts.Tick();
             Edit.Tick();
             Pointers.Tick();
+            Controllers.Tick();
             Modes.Tick(now);
             Menus.Tick();
 
