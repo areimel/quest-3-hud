@@ -52,7 +52,7 @@ You rarely need this: every other command reconnects by itself first. Deploy, lo
 **Tested**:
 
 - Unplugging the cable does not drop the connection.
-- Taking the headset off puts it in standby. It kept answering for about 2 minutes, then stopped. `adb devices` still listed it as `device`.
+- Taking the headset off puts it in standby. Unplugged, it kept answering for about 2 minutes, then stopped. With the cable in, it was still answering over Wi-Fi while asleep. `adb devices` still listed it as `device`.
 - Putting it back on restored the same connection by itself in about 5 s.
 
 The scripts wait for a reply, and if there is none they say the headset is probably asleep.
@@ -88,7 +88,7 @@ This closes port 5555. Later connection attempts are refused. USB comes back in 
 - **"unauthorized"**: put the headset on and accept the USB debugging prompt with "Always allow". **Documented, not tested**: [Use ADB](https://developers.meta.com/horizon/documentation/native/android/ts-adb/).
 - **"offline"**: wake the headset, or unplug and plug in again. `adb reconnect offline` resets offline devices. **Documented, not tested**: [adb man page](https://android.googlesource.com/platform/packages/modules/adb/+/HEAD/docs/user/adb.1.md).
 - **"Connection refused" on port 5555** after it worked before: the headset restarted. **Tested**. Use the cable and `connect setup`.
-- **USB not seen at all**: run `lsusb | grep 2833`. ID 2833 is Oculus VR, Inc., and a connected Quest 3 shows up as `2833:5012`. **Tested.** If nothing is listed, the PC does not see the headset at all, so it is not a permission problem. Wake the headset, then try another data cable and port. Source for the cable advice: [Use ADB](https://developers.meta.com/horizon/documentation/native/android/ts-adb/).
+- **USB not seen at all**: run `lsusb | grep 2833`. ID 2833 is Oculus VR, Inc., and a connected Quest 3 shows up as `2833:5012` or `2833:5013`. **Tested.** If nothing is listed, the PC does not see the headset at all, so it is not a permission problem. Wake the headset, then try another data cable and port. Source for the cable advice: [Use ADB](https://developers.meta.com/horizon/documentation/native/android/ts-adb/).
 - **Not on the same network**: the PC and the headset must be on the same Wi-Fi. Some access points and firewalls block adb. **Documented, not tested**: [Android adb](https://developer.android.com/tools/adb). The script's message says the same.
 - **VPN on the PC**: Meta says a VPN can block adb. Disconnect it and try again. **Documented, not tested**: [MVDH troubleshooting](https://developers.meta.com/horizon/documentation/unity/ts-mqdh-troubleshooting/).
 - **Router client isolation** (guest or some mesh Wi-Fi): can stop the PC reaching the headset even though both have internet. Not tested here, and we have no source for a check command yet.
