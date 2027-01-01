@@ -90,9 +90,23 @@ namespace Hud.PlayTests
         }
 
         [UnityTest]
-        public IEnumerator Controllers_Shot()
+        public IEnumerator Controllers_Shot() { yield return Shot("controllers.png", false); }
+
+        /// <summary>The see-through look of a development build started with tools/deploy.sh --align.</summary>
+        [UnityTest]
+        public IEnumerator Alignment_Shot()
+        {
+            if (!FilesPresent) Assert.Ignore("Meta's controller files have not been fetched.");
+            yield return Shot("controllers-align.png", true);
+        }
+
+        static IEnumerator Shot(string file, bool align)
         {
             var app = HudApp.Instance;
+            var view = align ? new ControllerAlignmentView() : null;
+            if (align)
+                foreach (var visual in Visuals())
+                    view.Attach(visual.GetComponentInChildren<ControllerVisual>(true).gameObject, visual.name.StartsWith("Left"));
             app.SwitchProfile("workbench");
             yield return new WaitForSecondsRealtime(1.6f);
             LogAssert.ignoreFailingMessages = true;
@@ -112,7 +126,8 @@ namespace Hud.PlayTests
                 foreach (var mark in visual.GetComponentsInChildren<SpriteRenderer>(true)) mark.enabled = true;
             }
             Directory.CreateDirectory("Logs/shots");
-            HudSmokeTests.Capture(app, "Logs/shots/controllers.png", 45f);
+            HudSmokeTests.Capture(app, "Logs/shots/" + file, 45f);
+            if (view != null) view.Dispose();
             LogAssert.ignoreFailingMessages = false;
         }
 

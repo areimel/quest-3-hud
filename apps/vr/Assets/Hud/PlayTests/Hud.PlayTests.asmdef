@@ -8,7 +8,9 @@
     "Unity.TextMeshPro",
     "UnityEngine.UI",
     "Unity.XR.Interaction.Toolkit",
-    "Unity.InferenceEngine"
+    "Unity.InferenceEngine",
+    "Unity.InputSystem",
+    "Unity.XR.OpenXR"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

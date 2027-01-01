@@ -24,7 +24,7 @@ The project was generated from Unity's Mixed Reality template (OpenXR, OpenXR: M
 | `tools/test.sh EditMode <filter>` | Tests whose names match the filter | |
 | `tools/build.sh` | Android APK to `Builds/quest3hud.apk` (`--dev` for a development build) | about 8 min |
 | `tools/headset/headset.sh <command>` | Everything over USB or Wi-Fi adb: `connect`, `deploy`, `logs`, `capture`, `cast`; `--help` lists them | |
-| `tools/deploy.sh` | Installs and launches on the connected headset (shortcut for `headset.sh deploy`) | about 10 s over Wi-Fi |
+| `tools/deploy.sh` | Installs and launches on the connected headset (shortcut for `headset.sh deploy`); `--align` also turns on the controller alignment view (development builds only) | about 10 s over Wi-Fi |
 | `tools/scene.sh` | Regenerates `Assets/Scenes/Hud.unity` | |
 | `tools/screenshot.sh` | Saves a headset screenshot into `Logs/`: one view as `.jpg`, or `--both-eyes` as `.png` | |
 | `tools/logs.sh` | Pulls the headset's session logs into `Logs/headset/`; `--summary` also summarises the newest, `--watch` only follows logcat, `--perf` the frame rate, `--crash` and `--save` keep logcat | |
@@ -35,7 +35,7 @@ On the headset the app is called **VR HUD - dev** and is listed under Library > 
 
 **Headset over Wi-Fi:** after each headset restart, plug in USB once and run `tools/headset/headset.sh connect setup`; then the cable can come out. About two minutes after the headset goes to sleep it stops answering until it is put on again. Never uninstall the app to get past a signature error: that erases its saved data. Guides: `docs/headset-wifi/`. After changing the scripts run `tools/headset/tests/run.sh` (no headset needed).
 
-Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png` (1 to 10), `settings-menus.png`, `radial-modes.png`, `radial-profiles.png`, `settings-logs.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png` and `controllers.png`, on a flat grey stand-in for the room.
+Logs go to `Logs/`. After changing UI code, run `tools/test.sh PlayMode` and look at the pictures in `Logs/shots/`. It writes `profile-<id>.png`, `visor-<id>-wide.png`, `theme-<id>.png`, `edit-mode.png`, `edit-move.png`, `alert.png`, `scan-lock.png`, `scan-readout.png`, `scan-crop.png`, `scan-sim-<id>.png`, `catalog.png`, `catalog-entry.png`, `catalog-notes.png`, `settings-scan.png`, `settings-page-<n>.png` (1 to 10), `settings-menus.png`, `radial-modes.png`, `radial-profiles.png`, `settings-logs.png`, `pair-mode.png`, `settings-pairing.png`, `resources-<skin>-<section|theme|alert>.png` (skin in lower case), `options-<section>.png`, `options-<section>-readings.png`, `phone-<widget>-<section>.png`, `phone-widgets-<theme>.png`, `heading-phone-<theme>.png`, `weather-phone.png`, `settings-phone.png`, `pair-mode-phone.png`, `pointer-hit.png`, `pointer-edge.png`, `pointer-idle.png`, `hands.png`, `controllers.png`, `controllers-align.png`, `controller-align-side.png` and `controller-align-top.png`, on a flat grey stand-in for the room.
 
 ## Architecture
 
@@ -63,7 +63,7 @@ Assets/Hud/
               CatalogPanel, ScanSettingsPage, LogsSettingsPage, PairingSettingsPage, PhoneSettingsPage,
               Link/ (LinkService, its connection, content, pictures and Scan server, pair overlay)
               Pointer/ (HudPointers: ray style, landing dot and haptics for each interactor),
-              Hands/ (HudHands: restyles the rig's hand visuals), Controllers/ (ControllerModels, ControllerVisual),
+              Hands/ (HudHands: restyles the rig's hand visuals), Controllers/ (ControllerModels, ControllerVisual, ControllerGrip, ControllerAlignmentView),
               Menus/ (RadialMenus, RadialMenuView), MenusSettingsPage
   Editor/     HudSceneBuilder, BuildScript, AppIdentity, SystemKeyboardManifest, ScanBuildSettings, CleartextManifest
   Tests/      EditMode tests for Core        PlayTests/  scene smoke tests, Models/ (CC0 test models)
@@ -85,7 +85,7 @@ Assets/Hud/
 - `ResourceService` (in `HudServices.CreateAll`) reads the headset once a second through an `IResourceSource` (`QuestResourceSource` on the headset, `SimulatedResourceSource` elsewhere) into `ResourceMonitor`, which keeps the resource feed: `Latest` (typed) and `Json`. The feed stays inside the app; `docs/resource-feed.md` describes it.
 - Saved scans and the server key live in the app's internal no-backup folder on the headset (`HudStorage`), never in `state.json`. The key is bound to the server it was typed for.
 - `HudApp.Pointers`, `HudApp.Hands` and `HudApp.Controllers` restyle the XR rig from code: they find the rig's interactors, hand visuals and controller visuals after scene load, and `Rebuild` hands them the theme accent. The scene is not edited for them. Sizes and touch logic are in `Core/Pointer/PointerMath` and `Core/Controllers/ControllerTouchState`.
-- `ControllerModels` loads Meta's Touch Plus models from `Resources/MetaTouchPlus` when `tools/fetch-meta-controllers.sh` has put them in `Assets/ThirdParty/` (git-ignored, Meta's SDK licence, see `Assets/Hud/Licenses/META-SDK-NOTICE.md`). Without them it keeps the template controller. Never commit or modify those files.
+- `ControllerModels` loads Meta's Touch Plus models from `Resources/MetaTouchPlus` when `tools/fetch-meta-controllers.sh` has put them in `Assets/ThirdParty/` (git-ignored, Meta's SDK licence, see `Assets/Hud/Licenses/META-SDK-NOTICE.md`). Without them it keeps the template controller. Never commit or modify those files. The models and the stick-menu ring hang from a `ControllerGrip` (see Gotchas), because Meta's offset is measured from the grip pose, not aim. `ControllerAlignmentView` is a development-only diagnostic: see-through models, with poses logged to `controller.poses`, `aim` and `head`.
 - Canvas units are millimetres at 1 m viewing distance. Sections are defined once in `Core/Layout/Sections.cs`.
 - `HudApp.Menus` (`RadialMenus`) runs one thumbstick menu per controller: modes on the left, profiles on the right by default (`AppState.Menus`). The ring is a world-space canvas on the controller, built with `FlatUi`; the slots come from `MenuSlots` in `Hud.Core`, which greys a mode slot whose id is not registered. Scene tests drive it with `RadialMenus.Feed`.
 
@@ -120,6 +120,7 @@ Assets/Hud/
 ## Gotchas
 
 - C# 9 only: no file-scoped namespaces, raw string literals or global usings.
+- `XRSimulationPreferences` and `XRSimulationRuntimeSettings` under `Assets/XR` are generated by Unity and git-ignored. Each build moves them to `Assets/XR/Temp` and back; `tools/build.sh` clears that folder when an interrupted build has left it behind.
 - `HudApp.Rebuild()` calls `StopAllCoroutines()` on the app. Do not run long-lived coroutines on `HudApp` from a service; use request callbacks (see `WeatherService`).
 - `HudApp.FlatUi` and `HudApp.Ui` are replaced on every rebuild. Never cache them across rebuilds.
 - Inside a widget, `Ui` is the instance property, so static helpers need an alias: `using HudUi = Hud.Ui;` then `HudUi.Layout(...)`.
@@ -160,6 +161,7 @@ Assets/Hud/
 - Shipped JSON lives in `Resources`, not `StreamingAssets`, because `StreamingAssets` cannot be read with `System.IO` on Android.
 - Unity re-serialises template `.meta` and material files on import; that noise is expected.
 - The scene builder removes the template rig's `Locomotion` and `Teleport Interactor` objects and clears the stick actions on each `ControllerInputActionManager`: the sticks belong to the menus, and the template's teleport mode hides the pointer. Run `tools/scene.sh` after changing that list.
+- Anything attached to a controller's body goes under a `ControllerGrip`, never directly under the controller object, which is at the aim pose.
 
 ## Git
 

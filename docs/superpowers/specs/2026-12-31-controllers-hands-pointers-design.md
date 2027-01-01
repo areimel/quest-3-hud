@@ -84,6 +84,7 @@ New folder `Assets/Hud/Runtime/Pointer/`, new Core file `Core/Pointer/PointerMat
 - `Runtime/Controllers/ControllerVisual.cs`, one component used for both hands, feeds the animator's seven floats (`Button 1`, `Button 2`, `Button 3`, `Trigger`, `Grip`, `Joy X`, `Joy Y`) from Input System actions.
 - **Touch marks:** a small soft glow in the theme accent on the bone of each control that reports touch: A/B or X/Y, thumbstick, thumbrest, trigger. Which marks are lit is decided by `Core/Controllers/ControllerTouchState.cs` (tested). The Quest reports touch per control, not finger position, so this is "which button", not a moving fingertip.
 - **Alignment:** start from the derived offset (+60 degrees about X, position 0, -0.020, 0.046 under the grip pose) and tune with the owner in the headset. The offset lives in one constant.
+  - **Correction (2027-01-01):** the rig's Left and Right Controller objects follow the OpenXR aim pose, not the grip pose, and Meta's offset was measured from the grip. So the controller models and the stick-menu ring sat about 60 degrees and some centimetres off. Fixed with a `ControllerGrip` component that keeps an object at the grip pose under each controller visual; `ControllerModels` and `RadialMenuView` hang from it. The pointer still uses aim. Still needs confirming on the headset.
 
 ### 3. Hands
 

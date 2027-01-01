@@ -151,6 +151,9 @@ check "other failure shows adb's text" 1 "INSUFFICIENT_STORAGE" "$headset" deplo
 reset "$usb"
 check "deploy.sh" 0 "Success" "$vr/tools/deploy.sh" --no-launch
 not_called "--no-launch" "am start"
+check "deploy.sh --align" 0 "Launched" "$vr/tools/deploy.sh" --align
+called "--align passes the extra" "UnityPlayerGameActivity --ez alignment true"
+check "--align needs a launch" 2 "cannot go with" "$vr/tools/deploy.sh" --align --no-launch
 newest="$vr/Logs/headset/session-20270101.jsonl"
 check "logs.sh" 0 "$newest" "$vr/tools/logs.sh"
 check "newest path alone on stdout" 0 "" bash -c '[ "$("$0" 2>/dev/null)" = "$1" ]' "$vr/tools/logs.sh" "$newest"

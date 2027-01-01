@@ -15,7 +15,9 @@ namespace Hud
         const string TemplateName = "UniversalController";
         const string MissingMessage = "Meta controller models not found; run tools/fetch-meta-controllers.sh";
 
-        // From Meta's model space to the OpenXR grip pose. Neither value needs mirroring: X is zero.
+        // Meta's model space seen from the OpenXR grip pose: the inverse of what Meta's SDK v210 puts
+        // between its controller anchor and the grip, (0, -0.03, -0.04) and -60 degrees about X.
+        // Neither value needs mirroring: X is zero.
         static readonly Vector3 GripOffsetPosition = new Vector3(0f, -0.020f, 0.046f);
         static readonly Vector3 GripOffsetEuler = new Vector3(60f, 0f, 0f);
 
@@ -26,13 +28,15 @@ namespace Hud
             public GameObject Prefab;
             public RuntimeAnimatorController Animation;
             public Material Material;
-            public GameObject Holder, Template;
+            public ControllerGrip Grip;
+            public GameObject Template;
             public ControllerVisual Visual;
             public bool TemplateWasActive;
         }
 
         readonly Hand[] hands;
         readonly bool available;
+        readonly ControllerAlignmentView alignment;     // null unless a development build asked for it
         Color accent = Color.white;
 
         public ControllerModels(HudApp app, string folder = DefaultFolder)
@@ -47,6 +51,7 @@ namespace Hud
                 HudLog.Info("controllers", MissingMessage);
                 return;
             }
+            if (ControllerAlignmentView.Requested) alignment = new ControllerAlignmentView();
             // The HUD outlives scene loads; the controllers do not.
             SceneManager.sceneLoaded += OnSceneLoaded;
             Attach();
@@ -58,7 +63,7 @@ namespace Hud
             get
             {
                 foreach (var hand in hands)
-                    if (hand.Holder == null) return false;
+                    if (hand.Grip == null) return false;
                 return true;
             }
         }
@@ -72,6 +77,11 @@ namespace Hud
                 if (hand.Visual != null) hand.Visual.SetAccent(accent);
         }
 
+        public void Tick()
+        {
+            if (alignment != null) alignment.Tick();
+        }
+
         public void Dispose()
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -80,6 +90,7 @@ namespace Hud
                 Detach(hand);
                 if (hand.Material != null) Object.Destroy(hand.Material);
             }
+            if (alignment != null) alignment.Dispose();
         }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode) { Attach(); }
@@ -111,7 +122,7 @@ namespace Hud
             Transform[] all = null;
             foreach (var hand in hands)
             {
-                if (hand.Holder != null) continue;
+                if (hand.Grip != null) continue;
                 Detach(hand);
                 // The visuals may be inactive: they are switched on when a controller is picked up.
                 if (all == null) all = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -126,19 +137,10 @@ namespace Hud
 
         void Swap(Hand hand, Transform visual)
         {
-            // The template turns and mirrors its visual. The holder undoes that, so that the offsets
-            // below are in the controller's own space and Meta's models are not mirrored.
-            var holder = new GameObject("Meta Touch Plus").transform;
-            holder.SetParent(visual, false);
-            var scale = visual.localScale;
-            var unturn = Quaternion.Inverse(visual.localRotation);
-            var unscale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-            holder.localScale = unscale;
-            holder.localRotation = unturn;
-            holder.localPosition = Vector3.Scale(unscale, unturn * -visual.localPosition);
+            hand.Grip = ControllerGrip.Create(visual, hand.Left, "Meta Touch Plus");
 
             var offset = new GameObject("Grip offset").transform;
-            offset.SetParent(holder, false);
+            offset.SetParent(hand.Grip.transform, false);
             offset.localPosition = GripOffsetPosition;
             offset.localEulerAngles = GripOffsetEuler;
 
@@ -157,7 +159,7 @@ namespace Hud
 
             hand.Visual = model.AddComponent<ControllerVisual>();
             hand.Visual.Bind(animator, hand.Left, accent);
-            hand.Holder = holder.gameObject;
+            if (alignment != null) alignment.Attach(model, hand.Left);
 
             var template = visual.Find(TemplateName);
             if (template == null) return;
@@ -178,10 +180,10 @@ namespace Hud
         {
             // Not Unity's null test: a destroyed model that was never active still holds input actions.
             if (!ReferenceEquals(hand.Visual, null)) hand.Visual.Release();
-            if (hand.Holder != null) Object.Destroy(hand.Holder);
+            if (!ReferenceEquals(hand.Grip, null)) hand.Grip.Remove();
             if (hand.Template != null) hand.Template.SetActive(hand.TemplateWasActive);
             hand.Visual = null;
-            hand.Holder = null;
+            hand.Grip = null;
             hand.Template = null;
         }
     }

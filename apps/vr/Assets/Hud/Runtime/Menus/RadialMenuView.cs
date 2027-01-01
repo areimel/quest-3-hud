@@ -16,7 +16,7 @@ namespace Hud
         const float UnitMetres = 0.00045f;
         /// <summary>How far above the thumbstick the ring's middle is, in metres.</summary>
         const float Lift = 0.065f;
-        /// <summary>The top of Meta's thumbstick in the controller's space, for the right hand.</summary>
+        /// <summary>The top of Meta's thumbstick from the grip pose, for the right hand.</summary>
         static readonly Vector3 StickTop = new Vector3(0.006f, -0.020f, 0.060f);
         const float SearchSeconds = 1f;
         const int SortingOrder = 35;
@@ -34,6 +34,7 @@ namespace Hud
         readonly bool left;
         readonly string visualName;
         Transform visual, anchor;
+        ControllerGrip grip;
         GameObject root;
         float nextSearch;
 
@@ -83,7 +84,8 @@ namespace Hud
 
         public void Dispose()
         {
-            if (anchor != null) Object.Destroy(anchor.gameObject);
+            if (!ReferenceEquals(grip, null)) grip.Remove();
+            grip = null;
             anchor = null;
             root = null;
             visual = null;
@@ -111,16 +113,8 @@ namespace Hud
                 return false;
             }
 
-            // The template turns and mirrors its visual. The anchor undoes that, as ControllerModels'
-            // holder does, so that it is in the controller's own space and nothing on it is mirrored.
-            anchor = new GameObject("Stick menu anchor").transform;
-            anchor.SetParent(visual, false);
-            var scale = visual.localScale;
-            var unturn = Quaternion.Inverse(visual.localRotation);
-            var unscale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-            anchor.localScale = unscale;
-            anchor.localRotation = unturn;
-            anchor.localPosition = Vector3.Scale(unscale, unturn * -visual.localPosition);
+            grip = ControllerGrip.Create(visual, left, "Stick menu anchor");
+            anchor = grip.transform;
 
             root = new GameObject("Stick menu ring", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(anchor, false);
