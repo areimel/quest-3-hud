@@ -8,8 +8,6 @@
 /apps/vr/[Uu]ser[Ss]ettings/
 /apps/vr/[Mm]emoryCaptures/
 /apps/vr/[Rr]ecordings/
-# The headset address remembered by apps/vr/tools/headset/headset.sh
-/apps/vr/tools/headset/.address
 # Meta's controller models, fetched by apps/vr/tools/fetch-meta-controllers.sh; never committed
 /apps/vr/Assets/ThirdParty/
 /apps/vr/Assets/ThirdParty.meta

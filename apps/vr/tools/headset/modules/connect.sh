@@ -12,20 +12,21 @@ EOF
 }
 
 setup() {
-  local ip address try
+  local ip address serialno try
   # After "off", the headset takes about three seconds to come back on USB.
   for try in 1 2 3 4; do
     ! select_device usb || break
     sleep 1
   done
   require_device usb
+  serialno="$(device_prop ro.serialno)"
   ip="$(wlan_ip)"
   [ -n "$ip" ] || die "The headset is not on Wi-Fi. Join the same network as this PC and try again."
   address="$ip:$ADB_PORT"
   device_adb tcpip "$ADB_PORT" >&2
   for try in 1 2 3 4 5 6 7 8 9 10; do
     if wifi_connect "$address"; then
-      remember_address "$address"
+      remember_headset "$address" "$serialno"
       say "Connected over Wi-Fi. The cable can come out."
       echo "$address"
       return 0

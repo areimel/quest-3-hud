@@ -5,7 +5,9 @@
 APP_ID="com.areimel.quest3hud"
 VR_DIR="$(cd "$HEADSET_DIR/../.." && pwd)"
 LOG_DIR="$VR_DIR/Logs/headset"
-ADDRESS_FILE="$HEADSET_DIR/.address"
+# The headset set up by cable: its address and serial number. Kept outside the repo, so every
+# worktree shares it and it cannot be committed.
+ADDRESS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/quest3hud/headset"
 ADB_PORT=5555
 DEVICE=""
 DEVICE_KIND=""
@@ -56,12 +58,22 @@ wlan_ip() {
     awk '{ for (i = 1; i < NF; i++) if ($i == "inet") { sub("/.*", "", $(i + 1)); print $(i + 1); exit } }' || true
 }
 
-remember_address() { printf '%s\n' "$1" >"$ADDRESS_FILE"; }
-remembered_address() { [ ! -f "$ADDRESS_FILE" ] || head -n 1 "$ADDRESS_FILE"; }
+# remember_headset <address> <serial number>
+remember_headset() {
+  mkdir -p "$(dirname "$ADDRESS_FILE")"
+  printf '%s\n' "$1" "$2" >"$ADDRESS_FILE"
+}
+remembered_address() { [ ! -f "$ADDRESS_FILE" ] || sed -n 1p "$ADDRESS_FILE"; }
+remembered_serialno() { [ ! -f "$ADDRESS_FILE" ] || sed -n 2p "$ADDRESS_FILE"; }
 forget_address() { rm -f "$ADDRESS_FILE"; }
 
+# serial_of <adb id>: the serial number the device reports. Fails if it does not answer.
+serial_of() { timeout 5 adb -s "$1" shell getprop ro.serialno </dev/null 2>/dev/null | tr -d '\r'; }
+
+# mdns_addresses <serial number>: where that headset says it is now.
 mdns_addresses() {
-  adb mdns services </dev/null 2>/dev/null | tr -d '\r' | awk '$2 ~ /^_adb\._tcp/ { print $3 }' || true
+  adb mdns services </dev/null 2>/dev/null | tr -d '\r' |
+    awk -v name="adb-$1" '$1 == name && $2 ~ /^_adb\._tcp/ { print $3 }' || true
 }
 
 # adb connect can exit 0 when it fails, so its text decides.
@@ -92,12 +104,19 @@ wifi_connect() {
   return 1
 }
 
-# Tries what mDNS announces, then the remembered address.
+# Tries the remembered address, then what mDNS announces for the same headset. Only the headset
+# set up by cable is accepted, never just any device that answers on the network.
 reconnect_wifi() {
-  local address
-  for address in $(mdns_addresses) $(remembered_address); do
+  local address serialno
+  serialno="$(remembered_serialno)"
+  [ -n "$serialno" ] || return 1
+  for address in $(remembered_address) $(mdns_addresses "$serialno"); do
     if wifi_connect "$address"; then
-      remember_address "$address"
+      if [ "$(serial_of "$address")" != "$serialno" ]; then
+        adb disconnect "$address" >/dev/null 2>&1 || true
+        continue
+      fi
+      remember_headset "$address" "$serialno"
       say "Connected over Wi-Fi to $address."
       return 0
     fi
@@ -114,7 +133,7 @@ select_device() {
   SILENT=""
   for id in $(quest_ids); do
     [ -z "$only" ] || [ "$(kind_of "$id")" = "$only" ] || continue
-    if ! serialno="$(timeout 5 adb -s "$id" shell getprop ro.serialno </dev/null 2>/dev/null | tr -d '\r')"; then
+    if ! serialno="$(serial_of "$id")"; then
       SILENT="$id"
       continue
     fi

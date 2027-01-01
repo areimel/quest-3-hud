@@ -17,8 +17,12 @@ $SCRCPY_USAGE
 EOF
 }
 
-# Names in a folder on the headset, newest first.
-remote_files() { device_adb shell "ls -1t '$1' 2>/dev/null || true" </dev/null | tr -d '\r'; }
+# Names in a folder on the headset, newest first. Only plain names, because they go into
+# commands on the headset and paths on this PC.
+remote_files() {
+  device_adb shell "ls -1t '$1' 2>/dev/null || true" </dev/null | tr -d '\r' |
+    { grep -E '^[A-Za-z0-9_][A-Za-z0-9._-]*$' || true; }
+}
 
 remote_size() { device_adb shell "stat -c %s '$1' 2>/dev/null || true" </dev/null | tr -d '\r'; }
 

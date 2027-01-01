@@ -31,7 +31,7 @@ case "$*" in
   install\ *) cat "$FAKE/install" ;;
   "shell pidof"*) echo 4321 ;;
   "shell ls -1t"*Screenshots*) cat "$FAKE/shots" 2>/dev/null ;;
-  "shell ls -1t"*VideoShots*) printf 'new.mp4\nold.mp4\n' ;;
+  "shell ls -1t"*VideoShots*) printf '%s\n' "../bad.mp4" "a'b.mp4" new.mp4 old.mp4 ;;
   "shell am startservice"*) echo new.jpg >"$FAKE/shots" ;;
   "shell stat"*) echo 100 ;;
   pull\ *session*|pull\ */logs/.*) echo x >"$3/session-20270101.jsonl" ;;
@@ -54,7 +54,8 @@ unset HEADSET_SERIAL HEADSET_CROP HEADSET_ANGLE
 
 vr="$tmp/vr"
 headset="$vr/tools/headset/headset.sh"
-address="$vr/tools/headset/.address"
+export XDG_CONFIG_HOME="$tmp/config"
+address="$XDG_CONFIG_HOME/quest3hud/headset"
 ip=192.168.1.50:5555
 usb="SERIAL1 device usb:1-2 product:eureka model:Quest_3"
 wifi="$ip device product:eureka model:Quest_3"
@@ -62,7 +63,7 @@ phone="PHONE1 device usb:1-3 product:x model:Pixel_8"
 failed=0
 
 reset() { # device lines
-  rm -rf "$FAKE"; mkdir -p "$FAKE"; rm -f "$address"
+  rm -rf "$FAKE"; mkdir -p "$FAKE"; rm -f "$address"; mkdir -p "$(dirname "$address")"
   : >"$FAKE/devices"; : >"$FAKE/mdns"; : >"$FAKE/reachable"; : >"$FAKE/calls"
   echo Success >"$FAKE/install"
   [ $# -eq 0 ] || printf '%s\n' "$@" >"$FAKE/devices"
@@ -105,6 +106,15 @@ check "offline" 1 "offline" "$headset" deploy
 
 reset
 printf 'adb-SERIAL1\t_adb._tcp\t%s\n' "$ip" >"$FAKE/mdns"
+check "a headset never set up is not trusted" 1 "connect setup" "$headset" connect
+printf '%s\n' 192.168.1.99:5555 OTHER >"$address"
+check "another headset on the network is not trusted" 1 "connect setup" "$headset" connect
+not_called "never connects to it" "connect $ip"
+printf '%s\n' "$ip" OTHER >"$address"
+echo "$ip" >"$FAKE/reachable"
+check "a stranger at the old address is refused" 1 "connect setup" "$headset" connect
+called "and disconnected" "disconnect $ip"
+printf '%s\n' 192.168.1.99:5555 SERIAL1 >"$address"
 echo "$ip" >"$FAKE/reachable"
 check "mDNS reconnect" 0 "$ip" "$headset" connect
 check "address remembered" 0 "$ip" cat "$address"
