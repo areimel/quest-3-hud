@@ -11,6 +11,13 @@
 # Meta's controller models, fetched by apps/vr/tools/fetch-meta-controllers.sh; never committed
 /apps/vr/Assets/ThirdParty/
 /apps/vr/Assets/ThirdParty.meta
+# XR simulation settings (editor only). Unity recreates them, and moves them to XR/Temp during each build
+/apps/vr/Assets/XR/Temp/
+/apps/vr/Assets/XR/Temp.meta
+/apps/vr/Assets/XR/Resources/
+/apps/vr/Assets/XR/Resources.meta
+/apps/vr/Assets/XR/UserSimulationSettings/Resources/
+/apps/vr/Assets/XR/UserSimulationSettings/Resources.meta
 *.pidb.meta
 *.pdb.meta
 *.mdb.meta

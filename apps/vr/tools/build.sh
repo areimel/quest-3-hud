@@ -5,6 +5,22 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p Builds Logs
 log="Logs/build.log"
+
+# AR Foundation parks its simulation settings in Assets/XR/Temp during a build. An interrupted build
+# leaves the folder behind, which blocks the move in every later build. Unity recreates the settings.
+parked="Assets/XR/Temp"
+if [ -e "$parked" ]; then
+  other=$(find "$parked" -mindepth 1 ! -name 'XRSimulationPreferences.asset' ! -name 'XRSimulationPreferences.asset.meta' \
+    ! -name 'XRSimulationRuntimeSettings.asset' ! -name 'XRSimulationRuntimeSettings.asset.meta') || exit 1
+  if [ -n "$other" ]; then
+    echo "$parked holds files this script does not know. Move them, then build again:" >&2
+    echo "$other" >&2
+    exit 1
+  fi
+  echo "Removing $parked, left by an interrupted build."
+  rm -r "$parked" && rm -f "$parked.meta" || exit 1
+fi
+
 extra=()
 [ "${1:-}" = "--dev" ] && extra=(--args "-hudDevelopment")
 unity build . --target Android --execute-method Hud.Editor.BuildScript.BuildAndroid \
