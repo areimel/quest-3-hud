@@ -26,6 +26,10 @@ setup() {
   device_adb tcpip "$ADB_PORT" >&2
   for try in 1 2 3 4 5 6 7 8 9 10; do
     if wifi_connect "$address"; then
+      if [ "$(serial_of "$address")" != "$serialno" ]; then
+        adb disconnect "$address" >/dev/null 2>&1 || true
+        die "Another device answered at $address, so it was disconnected. Check the network and try again."
+      fi
       remember_headset "$address" "$serialno"
       say "Connected over Wi-Fi. The cable can come out."
       echo "$address"

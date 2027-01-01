@@ -101,6 +101,8 @@ wifi_connect() {
     fi
     [ "$try" -eq 3 ] || sleep 1
   done
+  # Leave nothing half-connected for a later command to pick up unchecked.
+  adb disconnect "$address" >/dev/null 2>&1 || true
   return 1
 }
 
@@ -128,7 +130,8 @@ reconnect_wifi() {
 # A sleeping headset turns its Wi-Fi off after about two minutes, but adb goes on listing it
 # as ready and would wait for it for ever. Those end up in SILENT.
 select_device() {
-  local only="${1:-}" id serialno
+  local only="${1:-}" id serialno known
+  known="$(remembered_serialno)"
   local -A chosen=()
   SILENT=""
   for id in $(quest_ids); do
@@ -139,6 +142,11 @@ select_device() {
     fi
     serialno="${serialno:-$id}"
     [ -z "$SERIAL" ] || [ "$SERIAL" = "$id" ] || [ "$SERIAL" = "$serialno" ] || continue
+    # On Wi-Fi, only the headset set up by cable, unless the user names another with --serial.
+    if [ -z "$SERIAL" ] && [ -n "$known" ] && [ "$serialno" != "$known" ] && [ "$(kind_of "$id")" = wifi ]; then
+      say "Ignoring $id: it is not the headset that was set up by cable."
+      continue
+    fi
     # The same headset twice: Wi-Fi wins.
     if [ -z "${chosen[$serialno]:-}" ] || [ "$(kind_of "$id")" = wifi ]; then
       chosen[$serialno]="$id"

@@ -114,6 +114,10 @@ printf '%s\n' "$ip" OTHER >"$address"
 echo "$ip" >"$FAKE/reachable"
 check "a stranger at the old address is refused" 1 "connect setup" "$headset" connect
 called "and disconnected" "disconnect $ip"
+echo "$wifi" >"$FAKE/devices"
+check "a stranger already connected is ignored" 1 "Ignoring $ip" "$headset" deploy
+check "unless named with --serial" 0 "Launched" "$headset" deploy --serial "$ip"
+: >"$FAKE/devices"
 printf '%s\n' 192.168.1.99:5555 SERIAL1 >"$address"
 echo "$ip" >"$FAKE/reachable"
 check "mDNS reconnect" 0 "$ip" "$headset" connect
@@ -124,6 +128,13 @@ reset "$usb"
 echo "$ip" >"$FAKE/reachable"
 check "setup" 0 "cable can come out" "$headset" connect setup
 called "setup opens the port" "-s SERIAL1 tcpip 5555"
+reset "$usb"
+echo "$ip" >"$FAKE/reachable"; echo OTHER >"$FAKE/serial-$ip"
+check "setup refuses another device" 1 "Another device answered" "$headset" connect setup
+check "and does not remember it" 1 "" test -e "$address"
+reset "$usb"
+echo "$ip" >"$FAKE/reachable"
+check "setup once more" 0 "cable can come out" "$headset" connect setup
 check "status" 0 "Battery:    85%" "$headset" connect status
 : >"$FAKE/reachable"
 check "off confirms closed" 0 "refuses connections" "$headset" connect off
